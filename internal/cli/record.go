@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
-	"github.com/solasamuel/llmtap/internal/logging"
+	"github.com/solasamuel/llmtap/internal/proxy"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -38,10 +39,12 @@ func (a *app) recordCmd() *cobra.Command {
 }
 
 // record owns the proxy's lifecycle: listen, serve until ctx is cancelled,
-// shut down gracefully, then print the capture summary. The proxy handler
-// itself arrives with epic E2; until then every request is answered 501 and
-// nothing is captured.
+// shut down gracefully, then print the capture summary.
 func (a *app) record(ctx context.Context) error {
+	upstream, err := url.Parse(a.cfg.Upstream)
+	if err != nil { // config.Validate has already accepted it
+		return exit.Usagef("upstream: %v", err)
+	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
@@ -52,14 +55,17 @@ func (a *app) record(ctx context.Context) error {
 
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{
-		Handler:           a.notImplementedHandler(),
+		Handler:           proxy.New(proxy.Options{Upstream: upstream, Log: a.log}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnState:         unused.track,
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 	a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
-	a.log.Warn("the capturing proxy is not implemented yet: requests are answered 501 and nothing is captured")
+	if !isLoopback(a.cfg.Listen) {
+		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
+	}
+	a.log.Warn("capture is not implemented yet: traffic is proxied but nothing is stored")
 
 	select {
 	case err := <-serveErr:
@@ -74,23 +80,6 @@ func (a *app) record(ctx context.Context) error {
 		return exit.Runtimef("shutdown: %v", err)
 	}
 	return nil
-}
-
-func (a *app) notImplementedHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		body := []byte(`{"error":{"type":"llmtap_not_implemented","message":"the capturing proxy is not implemented yet"}}` + "\n")
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		n, _ := w.Write(body)
-
-		ex := logging.FromRequest(r)
-		ex.Status = http.StatusNotImplemented
-		ex.RequestBytes = max(r.ContentLength, 0)
-		ex.ResponseBytes = int64(n)
-		ex.Duration = time.Since(start)
-		a.log.Debug("request", "http", ex)
-	})
 }
 
 // unusedConns tracks connections that have been accepted but have not yet
@@ -120,4 +109,18 @@ func (u *unusedConns) close() {
 	for c := range u.conns {
 		_ = c.Close()
 	}
+}
+
+// isLoopback reports whether a host:port listen address is reachable only
+// from this machine.
+func isLoopback(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }

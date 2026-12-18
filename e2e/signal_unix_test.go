@@ -12,6 +12,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/solasamuel/llmtap/internal/fakellm"
 )
 
 type lockedBuffer struct {
@@ -32,6 +34,7 @@ func (l *lockedBuffer) String() string {
 }
 
 type recorder struct {
+	upstream       *fakellm.Server
 	cmd            *exec.Cmd
 	stdout, stderr *lockedBuffer
 }
@@ -39,8 +42,9 @@ type recorder struct {
 // startRecord starts `llmtap record` and returns once it reports that it is listening.
 func startRecord(t *testing.T, extra ...string) *recorder {
 	t.Helper()
-	args := append([]string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0"}, extra...)
-	r := &recorder{cmd: exec.Command(bin, args...), stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
+	up := fakellm.New(t)
+	args := append([]string{"record", "--upstream", up.URL, "--store", "cases.db", "--listen", "127.0.0.1:0"}, extra...)
+	r := &recorder{upstream: up, cmd: exec.Command(bin, args...), stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
 	r.cmd.Dir = t.TempDir()
 	r.cmd.Env = []string{}
 	r.cmd.Stdout, r.cmd.Stderr = r.stdout, r.stderr

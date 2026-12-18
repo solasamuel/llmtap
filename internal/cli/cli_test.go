@@ -304,3 +304,22 @@ func TestRecordShutdownIsNotDelayedByUnusedConnections(t *testing.T) {
 		t.Fatal("record did not stop within 1s while a client held an unused connection")
 	}
 }
+
+// TC-015: binding beyond loopback is allowed but warned about (AC2.1.3).
+// The loopback default itself is asserted in internal/config.
+func TestNonLoopbackListenWarns(t *testing.T) {
+	for listen, wantWarning := range map[string]bool{"127.0.0.1:0": false, "localhost:0": false, "0.0.0.0:0": true, ":0": true} {
+		ctx, cancel := context.WithCancel(context.Background())
+		var out, errb syncBuffer
+		done := make(chan int, 1)
+		go func() {
+			done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", listen}, &out, &errb, noEnv)
+		}()
+		waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+		cancel()
+		<-done
+		if got := strings.Contains(errb.String(), "not a loopback address"); got != wantWarning {
+			t.Errorf("--listen %s: warning shown = %v, want %v\n%s", listen, got, wantWarning, errb.String())
+		}
+	}
+}
