@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -126,5 +129,37 @@ func TestBadInput(t *testing.T) {
 	}
 	if _, _, err := gate(strings.NewReader(""), module, nil); err == nil {
 		t.Error("empty profile accepted")
+	}
+}
+
+// TC-012 end to end: the command exits non-zero and names the package.
+func TestRunExitCodes(t *testing.T) {
+	write := func(body string) string {
+		p := filepath.Join(t.TempDir(), "coverage.out")
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	low := write(profile([3]any{"internal/redact/redact.go", 80, 100}))
+
+	var out, errb bytes.Buffer
+	if code := run(low, module, []string{"internal/redact=95"}, &out, &errb); code != 1 {
+		t.Errorf("below threshold: exit = %d, want 1", code)
+	}
+	if !strings.Contains(out.String(), "FAIL  internal/redact") {
+		t.Errorf("report = %q", out.String())
+	}
+	if code := run(low, module, []string{"internal/redact=80"}, &out, &errb); code != 0 {
+		t.Errorf("at threshold: exit = %d, want 0", code)
+	}
+	if code := run(low, module, []string{"nonsense"}, &out, &errb); code != 2 {
+		t.Errorf("bad rule: exit = %d, want 2", code)
+	}
+	if code := run(filepath.Join(t.TempDir(), "missing.out"), module, nil, &out, &errb); code != 2 {
+		t.Errorf("missing profile: exit = %d, want 2", code)
+	}
+	if code := run(write("garbage\n"), module, nil, &out, &errb); code != 2 {
+		t.Errorf("malformed profile: exit = %d, want 2", code)
 	}
 }

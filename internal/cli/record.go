@@ -41,7 +41,7 @@ func (a *app) recordCmd() *cobra.Command {
 // itself arrives with epic E2; until then every request is answered 501 and
 // nothing is captured.
 func (a *app) record(ctx context.Context) error {
-	ln, err := net.Listen("tcp", a.cfg.Listen)
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
 	}

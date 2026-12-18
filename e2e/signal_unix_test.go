@@ -124,7 +124,7 @@ func sendCanaryRequests(t *testing.T, addr string, n int) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		_ = resp.Body.Close()
 	}
 }
 
