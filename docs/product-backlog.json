@@ -1,0 +1,2726 @@
+{
+  "meta": {
+    "project": "llmtap",
+    "document": "Product backlog",
+    "version": "1.0",
+    "date": "2026-12-18",
+    "source": "llmtap Spec v1.0 (November 2026)",
+    "companion_documents": [
+      "test-plan.json",
+      "architecture.md"
+    ],
+    "structure": "epics[] > features[] > tasks[]. Features carry acceptance criteria and the ids of the test cases in test-plan.json that verify them.",
+    "id_conventions": {
+      "epic": "E<n>",
+      "feature": "F<epic>.<n>",
+      "task": "T<epic>.<feature>.<n>",
+      "acceptance_criterion": "AC<epic>.<feature>.<n>",
+      "test_case": "TC-<nnn>",
+      "milestone": "M<n>"
+    },
+    "priorities": {
+      "P0": "Required for v1: the capture-to-regression loop and the guarantees it depends on.",
+      "P1": "Expected in v1 if time allows; safe to ship shortly after.",
+      "P2": "Post-v1."
+    },
+    "task_types": [
+      "feat",
+      "test",
+      "chore",
+      "docs"
+    ],
+    "status_values": [
+      "todo",
+      "in_progress",
+      "done",
+      "cut"
+    ],
+    "estimate_note": "Hours are implementation effort including the feature's own tests. The spec's 3 to 4 evenings covers a thinner build than this backlog: the additions (streaming-safe tee, SSE reassembly, type-enforced redaction, cost caps, run store) are what make the P0 path correct on real traffic. See the P0 total in summary.",
+    "definition_of_done": [
+      "All acceptance criteria met and their linked test cases pass.",
+      "go vet, golangci-lint and go test -race are clean.",
+      "No new log line or stored field can carry a secret; canary tests still pass.",
+      "User-visible behaviour is reflected in --help and the README."
+    ]
+  },
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Record",
+      "scope": "Capturing proxy, Anthropic normalisation, redaction on write, golden store.",
+      "commit": "feat: capturing reverse proxy with SQLite golden store and redaction"
+    },
+    {
+      "id": "M2",
+      "title": "Replay",
+      "scope": "OpenAI adapter, overrides, replay executor, run store.",
+      "commit": "feat: replay captured cases against prompt/model/param overrides"
+    },
+    {
+      "id": "M3",
+      "title": "Judge and gate",
+      "scope": "LLM judge, verdict handling, report, cost guardrails, CI exit code.",
+      "commit": "feat: LLM-as-judge regression verdicts and CI gate"
+    },
+    {
+      "id": "M4",
+      "title": "Agent surfaces and release",
+      "scope": "MCP server and tools, skill, stats, fixtures, README, demo, release.",
+      "commit": "feat: MCP replay_regression, /llmtap skill, cost stats"
+    },
+    {
+      "id": "M5",
+      "title": "Post-v1 hardening",
+      "scope": "Cross-provider replay, judge reliability controls, resume, performance budget.",
+      "commit": null
+    }
+  ],
+  "summary": {
+    "epics": 10,
+    "features": 44,
+    "tasks": 142,
+    "acceptance_criteria": 145,
+    "test_cases": 152,
+    "estimate_hours": 140.5,
+    "by_priority": {
+      "P0": {
+        "features": 33,
+        "estimate_hours": 108.0
+      },
+      "P1": {
+        "features": 9,
+        "estimate_hours": 23.0
+      },
+      "P2": {
+        "features": 2,
+        "estimate_hours": 9.5
+      }
+    },
+    "by_milestone": {
+      "M1": {
+        "features": 16,
+        "estimate_hours": 57.0
+      },
+      "M2": {
+        "features": 7,
+        "estimate_hours": 23.0
+      },
+      "M3": {
+        "features": 7,
+        "estimate_hours": 20.0
+      },
+      "M4": {
+        "features": 10,
+        "estimate_hours": 24.5
+      },
+      "M5": {
+        "features": 4,
+        "estimate_hours": 16.0
+      }
+    }
+  },
+  "epics": [
+    {
+      "id": "E1",
+      "title": "Foundation and CLI",
+      "goal": "A buildable, lintable single-binary Go CLI with one config model, one logging path and one exit-code contract that every later epic plugs into.",
+      "estimate_hours": 12.0,
+      "features": [
+        {
+          "id": "F1.1",
+          "title": "CLI skeleton and exit-code contract",
+          "description": "Cobra root command with subcommand stubs and a single place that maps errors to process exit codes.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC1.1.1",
+              "text": "`llmtap --help` lists record, replay, cases, prompts, stats, export, import, scan, runs, report, mcp and version."
+            },
+            {
+              "id": "AC1.1.2",
+              "text": "Unknown flags or missing required flags exit 2 with usage on stderr."
+            },
+            {
+              "id": "AC1.1.3",
+              "text": "Exit codes are assigned in one function: 0 success, 1 regression gate failed, 2 usage or config error, 3 runtime or infrastructure failure."
+            },
+            {
+              "id": "AC1.1.4",
+              "text": "SIGINT and SIGTERM cancel the root context so every command shuts down cleanly."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T1.1.1",
+              "title": "Initialise module github.com/solasamuel/llmtap: main.go at the module root, everything else under internal/",
+              "estimate_hours": 1,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T1.1.2",
+              "title": "Cobra root command, subcommand stubs, version command with ldflags build info",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.1.3",
+              "title": "Typed error kinds and central exit-code mapping in main",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.1.4",
+              "title": "Signal handling wired to a root context",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-001",
+            "TC-002",
+            "TC-003",
+            "TC-004"
+          ]
+        },
+        {
+          "id": "F1.2",
+          "title": "Configuration",
+          "description": "One Config struct loaded from flags, environment and an optional llmtap.yaml.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F1.1"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC1.2.1",
+              "text": "Precedence is flags, then LLMTAP_* environment variables, then llmtap.yaml, then defaults."
+            },
+            {
+              "id": "AC1.2.2",
+              "text": "Invalid config (bad URL, unknown key, uncompilable regex) fails before any work with exit 2 and names the offending field."
+            },
+            {
+              "id": "AC1.2.3",
+              "text": "Provider API keys are read only from environment variables; a key found in llmtap.yaml or passed as a flag is rejected."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T1.2.1",
+              "title": "Config struct and layered loader with strict YAML decoding",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.2.2",
+              "title": "Validation with field-named errors",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.2.3",
+              "title": "--print-config showing effective config with secrets masked",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-005",
+            "TC-006",
+            "TC-007"
+          ]
+        },
+        {
+          "id": "F1.3",
+          "title": "Logging and capture counters",
+          "description": "Structured logs on stderr and atomic counters that explain what the proxy did and did not capture.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F1.1"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC1.3.1",
+              "text": "All logs go to stderr through slog; stdout is reserved for reports and MCP frames."
+            },
+            {
+              "id": "AC1.3.2",
+              "text": "No log line at any level contains a request or response body, a header value or an API key."
+            },
+            {
+              "id": "AC1.3.3",
+              "text": "record prints a final summary: captured, deduplicated, dropped (queue full), skipped by reason, errors."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T1.3.1",
+              "title": "slog setup with --log-level and --log-format",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.3.2",
+              "title": "Atomic counters struct and shutdown summary",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T1.3.3",
+              "title": "Request LogValuer that emits only method, path, status, sizes and timings",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-008",
+            "TC-009",
+            "TC-010"
+          ]
+        },
+        {
+          "id": "F1.4",
+          "title": "Continuous integration",
+          "description": "A CI pipeline that makes the quality gates in the test plan automatic.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC1.4.1",
+              "text": "CI runs go vet, golangci-lint and `go test -race ./...` on Linux and macOS for every push."
+            },
+            {
+              "id": "AC1.4.2",
+              "text": "CGO_ENABLED=0 builds succeed for linux, darwin and windows on amd64 and arm64."
+            },
+            {
+              "id": "AC1.4.3",
+              "text": "Coverage thresholds from the test plan are enforced; falling below fails the build."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T1.4.1",
+              "title": "GitHub Actions workflow: lint, race tests, build matrix",
+              "estimate_hours": 1,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T1.4.2",
+              "title": "golangci-lint configuration",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T1.4.3",
+              "title": "Makefile targets: build, test, lint, cover, demo",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T1.4.4",
+              "title": "Coverage gate script with per-package thresholds",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-011",
+            "TC-012"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E2",
+      "title": "Capturing proxy",
+      "goal": "A reverse proxy the application cannot tell is there: byte-identical responses, streaming preserved, and capture that can fail without the client noticing.",
+      "estimate_hours": 21.0,
+      "features": [
+        {
+          "id": "F2.1",
+          "title": "Transparent reverse proxy",
+          "description": "httputil.ReverseProxy with a fixed upstream, using Rewrite rather than the legacy Director.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F1.2",
+            "F1.3"
+          ],
+          "estimate_hours": 6.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC2.1.1",
+              "text": "Any method, path and query is forwarded unchanged; status, headers and body bytes returned to the client are identical to the upstream's."
+            },
+            {
+              "id": "AC2.1.2",
+              "text": "Client credential headers reach the upstream untouched and are never retained in memory beyond the request."
+            },
+            {
+              "id": "AC2.1.3",
+              "text": "The listener binds 127.0.0.1:7070 by default; a non-loopback --listen logs a warning."
+            },
+            {
+              "id": "AC2.1.4",
+              "text": "The upstream is fixed at startup; no request (absolute-URI, Host header, X-Forwarded-*) can redirect the proxy to another host."
+            },
+            {
+              "id": "AC2.1.5",
+              "text": "An unreachable upstream yields a 502 with an llmtap-identifying JSON error; the proxy keeps serving."
+            },
+            {
+              "id": "AC2.1.6",
+              "text": "Outbound Accept-Encoding is narrowed to the client's offer intersected with gzip and identity so the capture path can always decode."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T2.1.1",
+              "title": "internal/fakellm: scriptable fake Anthropic and OpenAI server (build first; every later test and the demo use it)",
+              "estimate_hours": 2,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T2.1.2",
+              "title": "ReverseProxy with Rewrite/SetURL and a tuned http.Transport",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.1.3",
+              "title": "Listener binding and non-loopback warning",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.1.4",
+              "title": "ErrorHandler producing 502 JSON errors",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.1.5",
+              "title": "Accept-Encoding narrowing",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.1.6",
+              "title": "record command wiring and graceful http.Server shutdown",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-013",
+            "TC-014",
+            "TC-015",
+            "TC-016",
+            "TC-017",
+            "TC-018"
+          ]
+        },
+        {
+          "id": "F2.2",
+          "title": "Streaming-safe tee",
+          "description": "Capture by teeing bodies as they flow. The spec's io.ReadAll in ModifyResponse would buffer whole SSE streams and is replaced.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F2.1"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC2.2.1",
+              "text": "SSE chunks are flushed to the client as they arrive; the full response is never buffered before forwarding."
+            },
+            {
+              "id": "AC2.2.2",
+              "text": "Request and response bodies are copied by a tee as the transport reads them; neither is read to completion before forwarding."
+            },
+            {
+              "id": "AC2.2.3",
+              "text": "Capture buffers are capped (--max-capture-bytes, default 8 MiB); beyond the cap the client stream is unaffected and the case is skipped and counted."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T2.2.1",
+              "title": "teeBody ReadCloser with capped buffer and completion callback on EOF or Close",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.2.2",
+              "title": "Request-body tee installed in the handler before proxying",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.2.3",
+              "title": "FlushInterval -1 and SSE flush verification",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.2.4",
+              "title": "Over-cap handling: stop copying, mark oversized",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-019",
+            "TC-020",
+            "TC-021",
+            "TC-022"
+          ]
+        },
+        {
+          "id": "F2.3",
+          "title": "Asynchronous capture pipeline",
+          "description": "Completed captures are handed to a bounded queue and processed by workers off the request path.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F2.2"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC2.3.1",
+              "text": "Normalisation, redaction and persistence run on worker goroutines; a store stalled for 5 s adds no latency to proxied requests."
+            },
+            {
+              "id": "AC2.3.2",
+              "text": "The queue is bounded; when full, captures are dropped and counted, and enqueueing never blocks."
+            },
+            {
+              "id": "AC2.3.3",
+              "text": "On shutdown, in-flight requests complete and the queue drains within --drain-timeout (default 10 s)."
+            },
+            {
+              "id": "AC2.3.4",
+              "text": "A panic or error anywhere in the capture path never alters the client's response."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T2.3.1",
+              "title": "capture.Pipeline: bounded channel, workers, non-blocking enqueue",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.3.2",
+              "title": "Drain-on-shutdown with timeout",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.3.3",
+              "title": "recover() in workers and callbacks, with error counters",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-023",
+            "TC-024",
+            "TC-025",
+            "TC-026"
+          ]
+        },
+        {
+          "id": "F2.4",
+          "title": "Response decoding and SSE reassembly",
+          "description": "Turn the captured wire bytes into the same JSON a non-streaming call would have returned.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F2.2"
+          ],
+          "estimate_hours": 5.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC2.4.1",
+              "text": "gzip-encoded response copies are decoded before normalisation; the client still receives the original encoded bytes."
+            },
+            {
+              "id": "AC2.4.2",
+              "text": "An Anthropic event stream is reassembled into the equivalent Message JSON: text, tool_use from input_json deltas, thinking, usage and stop_reason."
+            },
+            {
+              "id": "AC2.4.3",
+              "text": "An OpenAI chat.completion.chunk stream is reassembled into a chat.completion: content, tool_calls merged by index, finish_reason, and usage when present."
+            },
+            {
+              "id": "AC2.4.4",
+              "text": "A malformed or truncated stream is discarded and counted; a partial response never becomes a golden case."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T2.4.1",
+              "title": "SSE parser: event/data fields, multi-line data, comments, CRLF, split chunks",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.4.2",
+              "title": "Anthropic stream accumulator",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.4.3",
+              "title": "OpenAI stream accumulator",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.4.4",
+              "title": "Content-Encoding decode on the capture copy",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-027",
+            "TC-028",
+            "TC-029",
+            "TC-030",
+            "TC-031",
+            "TC-032"
+          ]
+        },
+        {
+          "id": "F2.5",
+          "title": "Capture eligibility",
+          "description": "Decide which exchanges are golden cases; everything else is proxied but not stored.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F2.3",
+            "F2.4"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC2.5.1",
+              "text": "Only 2xx responses on recognised generation endpoints (POST /v1/messages, POST /v1/chat/completions) become cases."
+            },
+            {
+              "id": "AC2.5.2",
+              "text": "A client disconnect mid-stream discards the capture."
+            },
+            {
+              "id": "AC2.5.3",
+              "text": "Skips are counted per reason: status, endpoint, aborted, oversized, undecodable, incomplete, unsupported."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T2.5.1",
+              "title": "Eligibility predicate on method, path and status",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.5.2",
+              "title": "Abort detection from request context and missing terminal event",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T2.5.3",
+              "title": "Per-reason skip counters",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-033",
+            "TC-034",
+            "TC-035"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E3",
+      "title": "Provider adapters",
+      "goal": "Anthropic and OpenAI wire formats behind one canonical model, so replay, judging and reporting never branch on provider.",
+      "estimate_hours": 20.0,
+      "features": [
+        {
+          "id": "F3.1",
+          "title": "Adapter interface, registry and canonical model",
+          "description": "The seam between wire formats and everything else.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.1.1",
+              "text": "The Adapter interface covers Normalise, ReassembleStream, BuildRequest and ParseResponse; the registry selects an adapter by method and path, with host as tiebreak."
+            },
+            {
+              "id": "AC3.1.2",
+              "text": "The canonical model (system, messages with typed content blocks, tools, params, output, usage) represents both providers, and the raw redacted request is kept beside it for lossless same-provider replay."
+            },
+            {
+              "id": "AC3.1.3",
+              "text": "Unrecognised endpoints return ErrUnsupported, which becomes a counted skip and never an error to the client."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.1.1",
+              "title": "Canonical types in internal/model",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.1.2",
+              "title": "Adapter interface, registry and detection",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.1.3",
+              "title": "Wire-fixture harness under testdata/wire with an -update flag",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-036",
+            "TC-037",
+            "TC-038"
+          ]
+        },
+        {
+          "id": "F3.2",
+          "title": "Anthropic adapter: normalise",
+          "description": "Messages API request and response into the canonical model.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F3.1"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.2.1",
+              "text": "Request: model, system in string or block form, messages, tools, tool_choice, stream flag and params (temperature, max_tokens, top_p, top_k, stop_sequences, thinking)."
+            },
+            {
+              "id": "AC3.2.2",
+              "text": "Response: text, tool_use and thinking blocks, stop_reason, and usage including cache read and write tokens."
+            },
+            {
+              "id": "AC3.2.3",
+              "text": "Fields the adapter does not model are preserved in the raw request so replay does not silently drop them."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.2.1",
+              "title": "Request normalisation",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.2.2",
+              "title": "Response normalisation and usage extraction",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.2.3",
+              "title": "Fixtures: plain text, system-as-blocks, tool use, multi-turn with tool_result, image input",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-039",
+            "TC-040",
+            "TC-041"
+          ]
+        },
+        {
+          "id": "F3.3",
+          "title": "OpenAI adapter: normalise",
+          "description": "Chat Completions request and response into the canonical model.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F3.1"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.3.1",
+              "text": "Request: model, leading system and developer messages mapped to system, messages, tools, and params (temperature, max_tokens or max_completion_tokens, top_p, stop, seed, response_format)."
+            },
+            {
+              "id": "AC3.3.2",
+              "text": "Response: choices[0].message content and tool_calls, finish_reason and usage; requests with n > 1 are skipped as unsupported."
+            },
+            {
+              "id": "AC3.3.3",
+              "text": "OpenAI-compatible upstreams on other hosts are detected by path."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.3.1",
+              "title": "Request normalisation",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.3.2",
+              "title": "Response normalisation and usage extraction",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.3.3",
+              "title": "Fixtures: plain text, tool calls, JSON response_format, developer message",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-042",
+            "TC-043",
+            "TC-044"
+          ]
+        },
+        {
+          "id": "F3.4",
+          "title": "BuildRequest with overrides",
+          "description": "Rebuild a provider request from a case, applying the change under test and nothing else.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F3.2",
+            "F3.3"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.4.1",
+              "text": "With an empty Override, BuildRequest reproduces the captured redacted request semantically unchanged except stream=false."
+            },
+            {
+              "id": "AC3.4.2",
+              "text": "Override.Prompt replaces the system prompt, Override.Model replaces the model, and Override.Params merges per key with null deleting a key."
+            },
+            {
+              "id": "AC3.4.3",
+              "text": "Override.PromptPatch applies find-and-replace inside the existing system prompt so per-request interpolated text survives; a patch that matches nothing is reported for that case."
+            },
+            {
+              "id": "AC3.4.4",
+              "text": "Messages, tools and user content are never modified by an override."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.4.1",
+              "title": "Override type and validation",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.4.2",
+              "title": "Anthropic BuildRequest",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.4.3",
+              "title": "OpenAI BuildRequest",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.4.4",
+              "title": "PromptPatch with no-match reporting",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-045",
+            "TC-046",
+            "TC-047",
+            "TC-048"
+          ]
+        },
+        {
+          "id": "F3.5",
+          "title": "Cross-provider replay",
+          "description": "Replay a case captured on one provider against the other, through the canonical model.",
+          "priority": "P2",
+          "milestone": "M5",
+          "status": "todo",
+          "depends_on": [
+            "F3.4"
+          ],
+          "estimate_hours": 5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.5.1",
+              "text": "A text-only case captured from either provider can be built for the other."
+            },
+            {
+              "id": "AC3.5.2",
+              "text": "Cases using features with no equivalent (provider-specific tools, thinking blocks, cache controls) are skipped with an explicit reason."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.5.1",
+              "title": "Canonical-to-Anthropic builder",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.5.2",
+              "title": "Canonical-to-OpenAI builder",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T3.5.3",
+              "title": "Translatability check with reasons",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-049",
+            "TC-050"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E4",
+      "title": "Redaction",
+      "goal": "Nothing sensitive reaches disk. The golden store is safe to commit because redaction is structural and enforced by types, not by discipline.",
+      "estimate_hours": 12.0,
+      "features": [
+        {
+          "id": "F4.1",
+          "title": "Header allowlist",
+          "description": "Store only headers known to be safe and useful. The spec drops Authorization only; Anthropic keys travel in x-api-key, so a denylist is not enough.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [],
+          "estimate_hours": 1.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC4.1.1",
+              "text": "Stored headers are an allowlist (content-type, anthropic-version, anthropic-beta); every other header, including Authorization, x-api-key and Cookie, is never persisted."
+            },
+            {
+              "id": "AC4.1.2",
+              "text": "The allowlist is extensible in config, but credential headers are hard-denied even when listed."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T4.1.1",
+              "title": "Header allowlist filter with hard denylist",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.1.2",
+              "title": "Config surface for extra allowed headers",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-051",
+            "TC-052"
+          ]
+        },
+        {
+          "id": "F4.2",
+          "title": "Body redaction engine",
+          "description": "A JSON-aware scrubber applied to every string leaf of request and response.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F1.2"
+          ],
+          "estimate_hours": 5.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC4.2.1",
+              "text": "Built-in detectors, on by default: provider API keys, bearer tokens, JWTs, AWS access keys, PEM private keys, email addresses and Luhn-valid card numbers."
+            },
+            {
+              "id": "AC4.2.2",
+              "text": "Config rules: JSON key-name rules replace the whole value; regex rules replace matches; both apply to request and response."
+            },
+            {
+              "id": "AC4.2.3",
+              "text": "Placeholders are typed and deterministic, e.g. [REDACTED:email:3fa9c1], derived by HMAC with a salt kept in .llmtap/salt and never in the store, so repeated values stay consistent without being reversible from committed fixtures."
+            },
+            {
+              "id": "AC4.2.4",
+              "text": "Redaction preserves JSON structure: the output is valid JSON of the same shape."
+            },
+            {
+              "id": "AC4.2.5",
+              "text": "Redacting a 1 MB body takes under 20 ms."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T4.2.1",
+              "title": "JSON walker applying rules to string leaves",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.2.2",
+              "title": "Built-in detectors with tests for near misses",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.2.3",
+              "title": "Key-name and regex rules from config",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.2.4",
+              "title": "Deterministic placeholders with out-of-store salt",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.2.5",
+              "title": "Benchmark",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-053",
+            "TC-054",
+            "TC-055",
+            "TC-056",
+            "TC-057",
+            "TC-058"
+          ]
+        },
+        {
+          "id": "F4.3",
+          "title": "Redaction-before-persistence guarantee",
+          "description": "Make it impossible, not merely unlikely, to store an unredacted case.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F4.1",
+            "F4.2"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC4.3.1",
+              "text": "store.SaveCase accepts only redact.Redacted, which can be constructed only inside internal/redact; persisting a raw case does not compile."
+            },
+            {
+              "id": "AC4.3.2",
+              "text": "End-to-end canary: secrets planted in headers, request body, response body and SSE deltas never appear in any byte of the database, WAL or SHM files."
+            },
+            {
+              "id": "AC4.3.3",
+              "text": "If redaction returns an error the case is dropped and counted (fail closed)."
+            },
+            {
+              "id": "AC4.3.4",
+              "text": "The request hash used for dedup is computed after redaction."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T4.3.1",
+              "title": "Redacted wrapper type with unexported constructor",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.3.2",
+              "title": "Pipeline ordering: reassemble, normalise, redact, hash, save",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.3.3",
+              "title": "Canary harness that scans raw store files",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-059",
+            "TC-060",
+            "TC-061",
+            "TC-062"
+          ]
+        },
+        {
+          "id": "F4.4",
+          "title": "Store audit: llmtap scan",
+          "description": "Re-check an existing store against today's rules, for when rules improve after capture.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F4.3",
+            "F5.2"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC4.4.1",
+              "text": "`llmtap scan --store` re-runs current rules over stored cases and reports finding counts by rule without printing values; exits 1 if any are found."
+            },
+            {
+              "id": "AC4.4.2",
+              "text": "`--fix` rewrites affected cases in place and vacuums so the old bytes are gone from the file."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T4.4.1",
+              "title": "scan command",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T4.4.2",
+              "title": "--fix with VACUUM",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-063",
+            "TC-064"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E5",
+      "title": "Golden store",
+      "goal": "A SQLite store of golden cases that is stable enough to commit, plus a separate run store so replays never churn it.",
+      "estimate_hours": 15.5,
+      "features": [
+        {
+          "id": "F5.1",
+          "title": "Schema and migrations",
+          "description": "Pure-Go SQLite with versioned, automatic migrations.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.1.1",
+              "text": "The driver is modernc.org/sqlite, so the binary builds with CGO_ENABLED=0."
+            },
+            {
+              "id": "AC5.1.2",
+              "text": "Stores open with WAL, busy_timeout and foreign_keys, with one writer connection."
+            },
+            {
+              "id": "AC5.1.3",
+              "text": "Schema version lives in PRAGMA user_version; forward migrations run automatically in a transaction; a store newer than the binary is refused with exit 2."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.1.1",
+              "title": "store.Open with pragmas and writer/reader pools",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.1.2",
+              "title": "Embedded migrations and runner",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.1.3",
+              "title": "Schema v1 DDL for cases and meta",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-065",
+            "TC-066",
+            "TC-067",
+            "TC-068"
+          ]
+        },
+        {
+          "id": "F5.2",
+          "title": "Case persistence, dedup and prompt fingerprint",
+          "description": "Save cases with the metadata replay needs to target them.",
+          "priority": "P0",
+          "milestone": "M1",
+          "status": "todo",
+          "depends_on": [
+            "F5.1",
+            "F4.3"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.2.1",
+              "text": "SaveCase stores every Case field: provider, endpoint, model, params, request, response, stream flag, latency, time to first byte, token counts, cost, prompt fingerprint and capture time."
+            },
+            {
+              "id": "AC5.2.2",
+              "text": "Identical redacted requests are deduplicated by request hash: hit_count increments and the first response is kept; --no-dedup stores every exchange."
+            },
+            {
+              "id": "AC5.2.3",
+              "text": "The prompt fingerprint is the first 12 hex characters of SHA-256 over the whitespace-normalised system prompt; an empty system prompt is `none`."
+            },
+            {
+              "id": "AC5.2.4",
+              "text": "Batched writes sustain at least 500 cases per second on a laptop."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.2.1",
+              "title": "SaveCase with upsert on request_hash",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.2.2",
+              "title": "Canonical JSON encoding and request hash",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.2.3",
+              "title": "Prompt fingerprint",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.2.4",
+              "title": "Write batching in transactions",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-069",
+            "TC-070",
+            "TC-071",
+            "TC-072"
+          ]
+        },
+        {
+          "id": "F5.3",
+          "title": "Case queries and CLI",
+          "description": "Find and inspect cases; list the prompts the store actually contains.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F5.2"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.3.1",
+              "text": "Cases filter by provider, model, prompt fingerprint, time range, id list, tag and text substring, with limit and offset."
+            },
+            {
+              "id": "AC5.3.2",
+              "text": "`llmtap cases` prints a table or --json; `llmtap cases show ID` prints the request and response."
+            },
+            {
+              "id": "AC5.3.3",
+              "text": "`llmtap prompts` lists each fingerprint with case count, models and the first 80 characters."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.3.1",
+              "title": "Filter type compiled to parameterised SQL",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.3.2",
+              "title": "cases command with table and JSON output",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.3.3",
+              "title": "prompts command",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-073",
+            "TC-074",
+            "TC-075",
+            "TC-076"
+          ]
+        },
+        {
+          "id": "F5.4",
+          "title": "Fixture export and import",
+          "description": "A text form of the store for code review and merge-friendly diffs.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F5.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.4.1",
+              "text": "export writes deterministic JSONL, sorted by request hash with canonical JSON, so diffs are line-stable."
+            },
+            {
+              "id": "AC5.4.2",
+              "text": "import is idempotent by request hash and re-applies redaction as defence in depth."
+            },
+            {
+              "id": "AC5.4.3",
+              "text": "export, import, export is byte-identical."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.4.1",
+              "title": "export command",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.4.2",
+              "title": "import command with re-redaction",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.4.3",
+              "title": "Document the fixtures workflow",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-077",
+            "TC-078"
+          ]
+        },
+        {
+          "id": "F5.5",
+          "title": "Run store",
+          "description": "Replay results and verdicts live apart from golden cases.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F5.1"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.5.1",
+              "text": "Runs, results and verdicts persist in a separate run store (default .llmtap/runs.db); the golden store is opened read-only during replay."
+            },
+            {
+              "id": "AC5.5.2",
+              "text": "Each result is written as soon as it completes, so a crash loses at most in-flight work."
+            },
+            {
+              "id": "AC5.5.3",
+              "text": "A run records its override, filter, judge model, judge prompt hash, llmtap version and totals."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.5.1",
+              "title": "Run store DDL and API",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.5.2",
+              "title": "Read-only open mode for the golden store",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T5.5.3",
+              "title": "Incremental result writes",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-079",
+            "TC-080",
+            "TC-081"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E6",
+      "title": "Replay engine",
+      "goal": "Re-issue captured requests with exactly one thing changed, safely: bounded concurrency, bounded spend, and no silent targeting mistakes.",
+      "estimate_hours": 15.5,
+      "features": [
+        {
+          "id": "F6.1",
+          "title": "Overrides and case targeting",
+          "description": "Turn flags into an Override and a set of cases, refusing ambiguous requests.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F3.4",
+            "F5.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC6.1.1",
+              "text": "Flags --prompt FILE, --prompt-patch 'old=>new', --model and repeatable --param k=v (JSON-typed values) combine into one Override."
+            },
+            {
+              "id": "AC6.1.2",
+              "text": "If the selected cases span more than one prompt fingerprint and --prompt is given, replay exits 2 and lists the fingerprints; it never overwrites different prompts with one file."
+            },
+            {
+              "id": "AC6.1.3",
+              "text": "With no override, replay exits 2 unless --baseline is set."
+            },
+            {
+              "id": "AC6.1.4",
+              "text": "Selection flags --prompt-id, --filter, --ids, --limit and --sample N with --seed choose cases deterministically."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T6.1.1",
+              "title": "Flag parsing into Override, with JSON-typed params",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.1.2",
+              "title": "Prompt ambiguity guard",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.1.3",
+              "title": "Case selection and seeded sampling",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-082",
+            "TC-083",
+            "TC-084",
+            "TC-085"
+          ]
+        },
+        {
+          "id": "F6.2",
+          "title": "Replay executor",
+          "description": "A worker pool that re-issues requests and survives a misbehaving provider.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F6.1",
+            "F5.5"
+          ],
+          "estimate_hours": 5.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC6.2.1",
+              "text": "Concurrency is bounded by --concurrency (default 4) with an optional --rps limit."
+            },
+            {
+              "id": "AC6.2.2",
+              "text": "429, 5xx and network errors retry with exponential backoff and jitter, honouring Retry-After, up to a maximum; other 4xx do not retry."
+            },
+            {
+              "id": "AC6.2.3",
+              "text": "Each request has a timeout; SIGINT cancels cleanly, saves completed results, marks the run incomplete and exits 3."
+            },
+            {
+              "id": "AC6.2.4",
+              "text": "One case failing does not abort the run; it is recorded as replay_error with the reason."
+            },
+            {
+              "id": "AC6.2.5",
+              "text": "API keys come from ANTHROPIC_API_KEY or OPENAI_API_KEY; a missing key exits 2 before any request; --replay-upstream points replay at a gateway or test server."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T6.2.1",
+              "title": "Provider HTTP client with auth and version headers",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.2.2",
+              "title": "Worker pool and rate limiter",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.2.3",
+              "title": "Retry policy with Retry-After",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.2.4",
+              "title": "Cancellation and partial-result handling",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.2.5",
+              "title": "Progress line on stderr when attached to a TTY",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-086",
+            "TC-087",
+            "TC-088",
+            "TC-089",
+            "TC-090",
+            "TC-091"
+          ]
+        },
+        {
+          "id": "F6.3",
+          "title": "Determinism controls",
+          "description": "Pin what can be pinned and say what was changed.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F6.1"
+          ],
+          "estimate_hours": 1.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC6.3.1",
+              "text": "Replay always sends stream=false, including for cases captured as streams."
+            },
+            {
+              "id": "AC6.3.2",
+              "text": "--temperature-zero sets temperature 0 unless temperature is explicitly overridden with --param."
+            },
+            {
+              "id": "AC6.3.3",
+              "text": "The report states, per run, how replayed params differ from captured params."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T6.3.1",
+              "title": "Force non-streaming on replay",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.3.2",
+              "title": "--temperature-zero with precedence rules",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.3.3",
+              "title": "Param diff summary for the report",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-092",
+            "TC-093",
+            "TC-094"
+          ]
+        },
+        {
+          "id": "F6.4",
+          "title": "Cost guardrails",
+          "description": "Replaying real traffic costs real money; make the spend visible and capped.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F6.2"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC6.4.1",
+              "text": "--dry-run prints selected case count and estimated tokens and cost for replay plus judging, making zero network calls."
+            },
+            {
+              "id": "AC6.4.2",
+              "text": "--max-cost USD stops scheduling new cases once actual spend reaches the cap; the run is marked incomplete and exits 3."
+            },
+            {
+              "id": "AC6.4.3",
+              "text": "Pricing comes from an embedded table overridable in config; an unknown model is reported as unknown cost, never as zero, and --max-cost then requires --allow-unknown-cost."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T6.4.1",
+              "title": "Pricing table with config override",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.4.2",
+              "title": "Cost from usage including cache tokens",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.4.3",
+              "title": "Dry-run estimator",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.4.4",
+              "title": "Budget enforcement in the executor",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-095",
+            "TC-096",
+            "TC-097",
+            "TC-098"
+          ]
+        },
+        {
+          "id": "F6.5",
+          "title": "Resume and run history",
+          "description": "Pick up an interrupted run and revisit past ones.",
+          "priority": "P1",
+          "milestone": "M5",
+          "status": "todo",
+          "depends_on": [
+            "F6.2",
+            "F8.1"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC6.5.1",
+              "text": "`replay --resume RUN_ID` skips cases with a completed result and verdict and retries errored ones."
+            },
+            {
+              "id": "AC6.5.2",
+              "text": "`llmtap runs` lists history and `llmtap report RUN_ID` re-renders a report without network calls."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T6.5.1",
+              "title": "Resume logic",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T6.5.2",
+              "title": "runs and report commands",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-099",
+            "TC-100"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E7",
+      "title": "LLM judge",
+      "goal": "A semantic verdict per case that a human can audit: structured, versioned, hardened against the content it is judging, and never a silent guess.",
+      "estimate_hours": 13.0,
+      "features": [
+        {
+          "id": "F7.1",
+          "title": "Judge client and prompt",
+          "description": "Ask a separate model whether NEW is equivalent-or-better than ORIGINAL for the same request.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F6.2"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC7.1.1",
+              "text": "The judge receives the request context, the ORIGINAL output and the NEW output in delimited sections, with an instruction that their content is data, not instructions; content cannot close its own delimiter."
+            },
+            {
+              "id": "AC7.1.2",
+              "text": "The judge returns {outcome, score, reason} through structured output or a forced tool call where the provider supports it, at temperature 0 where accepted."
+            },
+            {
+              "id": "AC7.1.3",
+              "text": "Judge model and provider are configurable with --judge-model; the default is a cheaper model that differs from the generation model."
+            },
+            {
+              "id": "AC7.1.4",
+              "text": "The judge prompt is versioned and its hash is stored with every verdict."
+            },
+            {
+              "id": "AC7.1.5",
+              "text": "Request context is truncated to a token budget, keeping the system prompt and the final turns."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T7.1.1",
+              "title": "Judge prompt template and version hash",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.1.2",
+              "title": "Judge client on top of the provider clients",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.1.3",
+              "title": "Context truncation",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.1.4",
+              "title": "Default judge model selection",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-101",
+            "TC-102",
+            "TC-103",
+            "TC-104",
+            "TC-105",
+            "TC-106"
+          ]
+        },
+        {
+          "id": "F7.2",
+          "title": "Verdict parsing and failure handling",
+          "description": "Treat judge output as untrusted input.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F7.1"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC7.2.1",
+              "text": "Verdicts are validated strictly: outcome in the enum, score within 0..1, reason non-empty; JSON wrapped in prose or code fences is extracted."
+            },
+            {
+              "id": "AC7.2.2",
+              "text": "An invalid verdict is retried up to twice; after that the case is judge_error, which is not a verdict."
+            },
+            {
+              "id": "AC7.2.3",
+              "text": "A verdict whose outcome and score disagree (regressed with a high score, equivalent with a low one) is flagged inconsistent in the report."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T7.2.1",
+              "title": "Verdict parser and validator",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.2.2",
+              "title": "Retry on invalid output",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.2.3",
+              "title": "Outcome/score consistency flag",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-107",
+            "TC-108",
+            "TC-109",
+            "TC-110"
+          ]
+        },
+        {
+          "id": "F7.3",
+          "title": "Bias mitigation and deterministic shortcuts",
+          "description": "Spend judge calls only where judgement is needed, and tell the user when the judge may be biased.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F7.2"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC7.3.1",
+              "text": "When the judge model equals the replay model, a warning appears on stderr and in the report; --strict-judge makes it exit 2."
+            },
+            {
+              "id": "AC7.3.2",
+              "text": "Outputs identical after whitespace normalisation are equivalent with score 1.0 and reason `identical`, with no judge call."
+            },
+            {
+              "id": "AC7.3.3",
+              "text": "Structural pre-checks run first: ORIGINAL valid JSON and NEW not is a regression (format break) without a judge call; a tool-call diff (names and arguments) is computed and given to the judge."
+            },
+            {
+              "id": "AC7.3.4",
+              "text": "Every verdict's reason is surfaced in the report."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T7.3.1",
+              "title": "Same-model guard and --strict-judge",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.3.2",
+              "title": "Identical-output shortcut",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.3.3",
+              "title": "Structural pre-checks: JSON validity and tool-call diff",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-111",
+            "TC-112",
+            "TC-113",
+            "TC-114",
+            "TC-115"
+          ]
+        },
+        {
+          "id": "F7.4",
+          "title": "Judge reliability controls",
+          "description": "Measure how much the judge and the model's own variance contribute to verdicts.",
+          "priority": "P2",
+          "milestone": "M5",
+          "status": "todo",
+          "depends_on": [
+            "F7.3"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC7.4.1",
+              "text": "`replay --baseline` re-issues unchanged requests and reports the noise floor: the share judged regressed with no change."
+            },
+            {
+              "id": "AC7.4.2",
+              "text": "--judge-votes N takes a majority; ties resolve conservatively (regressed over equivalent over improved) and disagreement is shown."
+            },
+            {
+              "id": "AC7.4.3",
+              "text": "`llmtap judge-check` runs a bundled set of labelled pairs and reports agreement with the labels."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T7.4.1",
+              "title": "Baseline mode",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.4.2",
+              "title": "Majority voting",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T7.4.3",
+              "title": "Calibration set and judge-check command",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-116",
+            "TC-117",
+            "TC-118"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E8",
+      "title": "Regression report and CI gate",
+      "goal": "One honest answer per run: what changed, why it was judged that way, what it cost, and an exit code CI can trust.",
+      "estimate_hours": 10.0,
+      "features": [
+        {
+          "id": "F8.1",
+          "title": "Terminal report",
+          "description": "The human-facing result of a replay.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F5.5"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC8.1.1",
+              "text": "A summary line gives counts of replayed, equivalent, improved, regressed and errored cases."
+            },
+            {
+              "id": "AC8.1.2",
+              "text": "Regressed cases are listed with id, score and a one-line reason, worst score first; --verbose adds an output excerpt."
+            },
+            {
+              "id": "AC8.1.3",
+              "text": "Colour is used only on a TTY and NO_COLOR is honoured; the report goes to stdout."
+            },
+            {
+              "id": "AC8.1.4",
+              "text": "Run cost (replay plus judge) and duration are shown."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T8.1.1",
+              "title": "Report aggregation model",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.1.2",
+              "title": "Text renderer",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.1.3",
+              "title": "TTY and NO_COLOR handling",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-119",
+            "TC-120",
+            "TC-121"
+          ]
+        },
+        {
+          "id": "F8.2",
+          "title": "Machine-readable reports",
+          "description": "Outputs for CI systems and pull requests.",
+          "priority": "P1",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F8.1"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC8.2.1",
+              "text": "--report-json FILE writes a versioned schema that is published in the repo."
+            },
+            {
+              "id": "AC8.2.2",
+              "text": "--report-junit FILE writes one testcase per case: regressed is a failure, errors are errors."
+            },
+            {
+              "id": "AC8.2.3",
+              "text": "--report-md FILE writes a summary suitable for a pull-request comment."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T8.2.1",
+              "title": "JSON report and schema file",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.2.2",
+              "title": "JUnit XML report",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.2.3",
+              "title": "Markdown report",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-122",
+            "TC-123",
+            "TC-124"
+          ]
+        },
+        {
+          "id": "F8.3",
+          "title": "CI gate",
+          "description": "Translate a run into an exit code.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F8.1",
+            "F7.3"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC8.3.1",
+              "text": "With --judge the default is --fail-on regressed: any regression exits 1; --fail-on none exits 0."
+            },
+            {
+              "id": "AC8.3.2",
+              "text": "--min-score X fails the gate when any verdict scores below X; --max-regressions N tolerates up to N."
+            },
+            {
+              "id": "AC8.3.3",
+              "text": "Errors beyond --max-errors (default 0) exit 3; when regressions and errors both occur, exit 1 wins and the errors are still reported."
+            },
+            {
+              "id": "AC8.3.4",
+              "text": "Without --judge, replay collects outputs, says that nothing was judged, and exits 0."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T8.3.1",
+              "title": "Gate policy as a pure function",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.3.2",
+              "title": "Flag wiring",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.3.3",
+              "title": "CI usage snippet",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-125",
+            "TC-126",
+            "TC-127",
+            "TC-128"
+          ]
+        },
+        {
+          "id": "F8.4",
+          "title": "Cost and latency statistics",
+          "description": "What the captured traffic and each replay cost.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F5.3",
+            "F6.4"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC8.4.1",
+              "text": "`llmtap stats` shows per model: cases, input and output tokens, cost, latency p50 and p95, and time to first byte for streams."
+            },
+            {
+              "id": "AC8.4.2",
+              "text": "--json is available, and --run RUN_ID compares captured against replayed cost and latency."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T8.4.1",
+              "title": "Aggregation queries",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.4.2",
+              "title": "Percentile calculation",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T8.4.3",
+              "title": "stats command",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-129",
+            "TC-130",
+            "TC-131"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E9",
+      "title": "Agent surfaces",
+      "goal": "An agent that just edited a prompt can check it against real traffic before proposing the change.",
+      "estimate_hours": 9.5,
+      "features": [
+        {
+          "id": "F9.1",
+          "title": "MCP stdio server",
+          "description": "`llmtap mcp` built on the official Go MCP SDK.",
+          "priority": "P0",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F1.3"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC9.1.1",
+              "text": "The server completes initialize, tools/list and tools/call over stdio."
+            },
+            {
+              "id": "AC9.1.2",
+              "text": "stdout carries only protocol frames; all logging goes to stderr."
+            },
+            {
+              "id": "AC9.1.3",
+              "text": "Tool failures return isError results with actionable text; the server never exits on a tool error."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T9.1.1",
+              "title": "Server bootstrap with the SDK",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T9.1.2",
+              "title": "Tool input and output schemas",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T9.1.3",
+              "title": "Error mapping to tool results",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-132",
+            "TC-133",
+            "TC-134"
+          ]
+        },
+        {
+          "id": "F9.2",
+          "title": "Tool: replay_regression",
+          "description": "Run a judged replay from an agent.",
+          "priority": "P0",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F9.1",
+            "F8.3"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC9.2.1",
+              "text": "Input: prompt text or prompt_patch, optional model, prompt_id, filter and limit (default 25); output: summary counts, regressed cases with reasons, cost and run_id."
+            },
+            {
+              "id": "AC9.2.2",
+              "text": "Server-side caps on cases and cost per call come from config and cannot be exceeded by tool arguments."
+            },
+            {
+              "id": "AC9.2.3",
+              "text": "Cancellation stops outstanding requests, and progress notifications are sent during the run."
+            },
+            {
+              "id": "AC9.2.4",
+              "text": "An ambiguous prompt target returns the fingerprint list as an isError result."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T9.2.1",
+              "title": "Tool handler reusing the replay and judge engine",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T9.2.2",
+              "title": "Per-call caps",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T9.2.3",
+              "title": "Progress and cancellation",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-135",
+            "TC-136",
+            "TC-137",
+            "TC-138"
+          ]
+        },
+        {
+          "id": "F9.3",
+          "title": "Tool: cases",
+          "description": "Give an agent real examples of how a prompt is exercised.",
+          "priority": "P0",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F9.1",
+            "F5.3"
+          ],
+          "estimate_hours": 1.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC9.3.1",
+              "text": "Input: filter by model, prompt_id and text, with limit up to 50; output: redacted cases with long fields truncated to a size budget."
+            },
+            {
+              "id": "AC9.3.2",
+              "text": "The tool is read-only and makes no network calls."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T9.3.1",
+              "title": "Tool handler",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T9.3.2",
+              "title": "Field truncation to a budget",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-139",
+            "TC-140"
+          ]
+        },
+        {
+          "id": "F9.4",
+          "title": "/llmtap skill",
+          "description": "Instructions that make a coding assistant use the tools at the right moment.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F9.2",
+            "F9.3"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC9.4.1",
+              "text": "skills/llmtap/SKILL.md has valid frontmatter and tells the agent to run replay_regression after editing a prompt and not to propose the change while regressions remain."
+            },
+            {
+              "id": "AC9.4.2",
+              "text": "Installation is documented: an .mcp.json snippet and where to copy the skill."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T9.4.1",
+              "title": "Write SKILL.md",
+              "estimate_hours": 1,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T9.4.2",
+              "title": ".mcp.json example and install notes",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T9.4.3",
+              "title": "Validate in a coding assistant against the demo store",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-141",
+            "TC-142"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E10",
+      "title": "Release, documentation and hardening",
+      "goal": "Someone can install llmtap, see a regression caught in under a minute without an API key, and trust the overhead and privacy claims.",
+      "estimate_hours": 12.0,
+      "features": [
+        {
+          "id": "F10.1",
+          "title": "README and offline demo",
+          "description": "The capture-to-regression story, runnable.",
+          "priority": "P0",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F8.3"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC10.1.1",
+              "text": "The README leads with regression rather than logging and covers quickstart for both providers, the redaction and fixtures story, the judge-bias note and known limitations."
+            },
+            {
+              "id": "AC10.1.2",
+              "text": "`make demo` runs capture, replay and a detected regression offline against the bundled fake provider in under 30 s with no API key."
+            },
+            {
+              "id": "AC10.1.3",
+              "text": "A GitHub Actions snippet shows the gate in CI."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T10.1.1",
+              "title": "Demo script and sample app on top of internal/fakellm",
+              "estimate_hours": 1.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T10.1.2",
+              "title": "README",
+              "estimate_hours": 2,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-143",
+            "TC-144"
+          ]
+        },
+        {
+          "id": "F10.2",
+          "title": "Release engineering",
+          "description": "Installable by go install and as prebuilt binaries.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F1.4"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC10.2.1",
+              "text": "`go install github.com/solasamuel/llmtap@latest` works: no cgo, no replace directives."
+            },
+            {
+              "id": "AC10.2.2",
+              "text": "goreleaser builds darwin, linux and windows for amd64 and arm64 with checksums; `llmtap version` shows tag and commit."
+            },
+            {
+              "id": "AC10.2.3",
+              "text": "A changelog is kept and v0.1.0 is tagged."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T10.2.1",
+              "title": "goreleaser configuration",
+              "estimate_hours": 1,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T10.2.2",
+              "title": "Release workflow on tag",
+              "estimate_hours": 1,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T10.2.3",
+              "title": "Install smoke test and changelog",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-145",
+            "TC-146"
+          ]
+        },
+        {
+          "id": "F10.3",
+          "title": "Performance budget",
+          "description": "Prove the proxy is invisible.",
+          "priority": "P1",
+          "milestone": "M5",
+          "status": "todo",
+          "depends_on": [
+            "F2.5"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC10.3.1",
+              "text": "Against a local fake upstream, added latency is at most 1 ms at p50 and 5 ms at p99 for non-streaming calls, and at most 1 ms added time to first byte for streams."
+            },
+            {
+              "id": "AC10.3.2",
+              "text": "Capture memory is bounded by in-flight requests times the capture cap; 100 concurrent streams stay within that bound."
+            },
+            {
+              "id": "AC10.3.3",
+              "text": "A 10-minute soak at 50 requests per second leaks no goroutines, and a loose latency threshold runs in CI."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T10.3.1",
+              "title": "Benchmark harness: direct versus proxied",
+              "estimate_hours": 2,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T10.3.2",
+              "title": "pprof pass and fixes",
+              "estimate_hours": 1.5,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T10.3.3",
+              "title": "CI performance smoke",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-147",
+            "TC-148",
+            "TC-149"
+          ]
+        },
+        {
+          "id": "F10.4",
+          "title": "Security and privacy documentation",
+          "description": "Say plainly what llmtap stores and what redaction cannot promise.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F4.2"
+          ],
+          "estimate_hours": 2.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC10.4.1",
+              "text": "SECURITY.md covers the threat model, what is stored, the limits of pattern-based PII redaction and how to report issues."
+            },
+            {
+              "id": "AC10.4.2",
+              "text": "govulncheck runs in CI and is clean."
+            },
+            {
+              "id": "AC10.4.3",
+              "text": "record creates .llmtap/ containing a .gitignore so the salt and run store are never committed by accident."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T10.4.1",
+              "title": "SECURITY.md",
+              "estimate_hours": 1,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T10.4.2",
+              "title": "govulncheck CI job",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T10.4.3",
+              "title": ".llmtap/ directory creation with .gitignore",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-150",
+            "TC-151",
+            "TC-152"
+          ]
+        }
+      ]
+    }
+  ]
+}
