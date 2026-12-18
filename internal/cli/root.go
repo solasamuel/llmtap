@@ -7,12 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
 	"github.com/solasamuel/llmtap/internal/config"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/logging"
 )
 
 // Build information, set with -ldflags "-X ...".
@@ -27,6 +29,7 @@ type app struct {
 	stdout, stderr io.Writer
 	env            func(string) (string, bool)
 	cfg            *config.Config
+	log            *slog.Logger
 }
 
 // errDone ends a command early with success, e.g. after --print-config.
@@ -149,6 +152,11 @@ func (a *app) loadConfig(cmd *cobra.Command, _ []string) error {
 		return err
 	}
 	a.cfg = cfg
+	// Validate has already checked level and format, so this cannot fail
+	// for a reason the user can fix.
+	if a.log, err = logging.New(a.stderr, cfg.Log.Level, cfg.Log.Format); err != nil {
+		return exit.WithKind(exit.KindRuntime, err)
+	}
 	if show, _ := cmd.Flags().GetBool("print-config"); show {
 		if err := cfg.Print(a.stdout); err != nil {
 			return exit.WithKind(exit.KindRuntime, err)
