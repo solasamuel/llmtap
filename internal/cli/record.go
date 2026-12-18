@@ -12,6 +12,8 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
+	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/proxy"
@@ -53,9 +55,14 @@ func (a *app) record(ctx context.Context) error {
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
-	// Persistence arrives with the store (epic E5). Until then the handler
-	// accepts every exchange and discards it.
-	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, discard, counters, a.log)
+	// Each exchange is decoded and, if streamed, reassembled. Persistence
+	// arrives with the store (epic E5); until then the result is discarded.
+	assemblers := map[string]capture.Assembler{
+		anthropic.Adapter{}.Name(): anthropic.Adapter{},
+		openai.Adapter{}.Name():    openai.Adapter{},
+	}
+	process := capture.NewProcessor(assemblers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{
@@ -101,6 +108,10 @@ func (a *app) record(ctx context.Context) error {
 // captureWorkers is how many goroutines process captured exchanges. SQLite
 // has one writer, so more workers would only help the CPU-bound steps.
 const captureWorkers = 2
+
+// maxDecodedFactor bounds how far a compressed response may expand, as a
+// multiple of the capture cap.
+const maxDecodedFactor = 8
 
 func discard(context.Context, *capture.Exchange) error { return nil }
 
