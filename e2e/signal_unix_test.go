@@ -4,6 +4,8 @@ package e2e
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
 	"os/exec"
 	"strings"
 	"sync"
@@ -85,6 +87,73 @@ func TestSignalsStopRecordCleanly(t *testing.T) {
 			if took > time.Second {
 				t.Errorf("took %v to exit, want under 1s", took)
 			}
+			if !strings.Contains(r.stderr.String(), "capture summary") {
+				t.Errorf("no capture summary on stderr:\n%s", r.stderr.String())
+			}
 		})
+	}
+}
+
+// addr returns the address record reported it is listening on.
+func (r *recorder) addr(t *testing.T) string {
+	t.Helper()
+	for _, line := range strings.Split(r.stderr.String(), "\n") {
+		var entry struct{ Msg, Addr string }
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.Msg == "listening" {
+			return entry.Addr
+		}
+	}
+	t.Fatalf("no listening line in stderr:\n%s", r.stderr.String())
+	return ""
+}
+
+const canary = "CANARY-51c0de"
+
+// sendCanaryRequests sends n requests carrying the canary in a header, the
+// query string and the body.
+func sendCanaryRequests(t *testing.T, addr string, n int) {
+	t.Helper()
+	for range n {
+		req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v1/messages?key="+canary,
+			strings.NewReader(`{"messages":[{"role":"user","content":"`+canary+`"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("x-api-key", "sk-ant-"+canary)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+	}
+}
+
+// TC-009: stdout stays empty during record; everything goes to stderr.
+func TestStdoutStaysEmptyDuringRecord(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	sendCanaryRequests(t, r.addr(t), 3)
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	if out := r.stdout.String(); out != "" {
+		t.Errorf("stdout = %q, want empty", out)
+	}
+	if !strings.Contains(r.stderr.String(), "capture summary") {
+		t.Errorf("summary missing from stderr:\n%s", r.stderr.String())
+	}
+}
+
+// TC-008 (lifecycle part): at debug level, request logs carry no header
+// value, query string or body. The proxy-path half of TC-008 arrives with E2.
+func TestDebugLogsCarryNoCanary(t *testing.T) {
+	r := startRecord(t, "--log-format", "json", "--log-level", "debug")
+	sendCanaryRequests(t, r.addr(t), 3)
+	r.stop(t, syscall.SIGTERM)
+	logs := r.stderr.String()
+	if strings.Contains(logs, canary) {
+		t.Fatalf("stderr leaks the canary:\n%s", logs)
+	}
+	if n := strings.Count(logs, `"msg":"request"`); n != 3 {
+		t.Errorf("want 3 request log lines at debug level, got %d:\n%s", n, logs)
 	}
 }

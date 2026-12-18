@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"os"
 	"strings"
 	"sync"
@@ -139,6 +140,55 @@ func TestRecordStopsWhenContextIsCancelled(t *testing.T) {
 	}
 	if out.String() != "" {
 		t.Errorf("stdout must be empty, got %q", out.String())
+	}
+	// AC1.3.3: the capture summary is printed on shutdown, on stderr.
+	for _, want := range []string{"capture summary", "captured      0", "deduplicated  0", "dropped       0", "skipped       0", "errors        0"} {
+		if !strings.Contains(errb.String(), want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errb.String())
+		}
+	}
+}
+
+// AC1.3.1: logs are structured, on stderr, and honour --log-level and --log-format.
+func TestRecordLogsStructuredToStderr(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out, errb syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-format", "json"}, &out, &errb, noEnv)
+	}()
+	waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+	first := strings.SplitN(errb.String(), "\n", 2)[0]
+	var line map[string]any
+	if err := json.Unmarshal([]byte(first), &line); err != nil {
+		t.Fatalf("first log line is not JSON: %q", first)
+	}
+	if line["msg"] != "listening" || line["addr"] == nil || line["upstream"] != "https://api.example.com" {
+		t.Errorf("line = %v", line)
+	}
+	cancel()
+	<-done
+	if out.String() != "" {
+		t.Errorf("stdout must be empty, got %q", out.String())
+	}
+}
+
+func TestLogLevelFiltersRecordLogs(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var out, errb syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-level", "error"}, &out, &errb, noEnv)
+	}()
+	time.Sleep(150 * time.Millisecond)
+	cancel()
+	<-done
+	if strings.Contains(errb.String(), "listening") {
+		t.Errorf("info log shown at --log-level error:\n%s", errb.String())
+	}
+	if !strings.Contains(errb.String(), "capture summary") {
+		t.Errorf("the summary is a result, not a log line, and must always print:\n%s", errb.String())
 	}
 }
 
