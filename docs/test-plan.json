@@ -208,7 +208,7 @@
       "automated": true,
       "procedure": "Feed each typed error kind (nil, ErrRegression, ErrUsage, ErrRuntime, wrapped variants) to the mapper.",
       "expected": "Codes 0, 1, 2, 3 respectively; wrapped errors keep their kind.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-002",
@@ -224,7 +224,7 @@
       "automated": true,
       "procedure": "Run the built binary with --help.",
       "expected": "All documented subcommands appear; exit 0.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-003",
@@ -240,7 +240,7 @@
       "automated": true,
       "procedure": "Run `llmtap record --nope` and `llmtap replay` with no --store.",
       "expected": "Exit 2 both times; usage on stderr; stdout empty.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-004",
@@ -256,7 +256,7 @@
       "automated": true,
       "procedure": "Start record, send SIGTERM while idle.",
       "expected": "Process exits 0 within 1s and prints the capture summary.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-005",
@@ -272,7 +272,7 @@
       "automated": true,
       "procedure": "Set the same option at all four layers in turn and load.",
       "expected": "Highest-precedence layer wins at every step.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-006",
@@ -288,7 +288,7 @@
       "automated": true,
       "procedure": "Load configs with a bad upstream URL, an unknown key and a broken regex rule.",
       "expected": "Each returns ErrUsage naming the field; nothing else runs.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-007",
@@ -304,7 +304,7 @@
       "automated": true,
       "procedure": "Load llmtap.yaml containing anthropic_api_key.",
       "expected": "ErrUsage explaining keys come from the environment only.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-008",
@@ -320,7 +320,8 @@
       "automated": true,
       "procedure": "Run the proxy at debug level with a canary API key and canary body text; capture stderr.",
       "expected": "Neither canary appears anywhere in the log output.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Passes for the lifecycle server (e2e TestDebugLogsCarryNoCanary, unit TestExchangeNeverLogsSecrets). The proxy path does not exist until E2."
     },
     {
       "id": "TC-009",
@@ -336,7 +337,7 @@
       "automated": true,
       "procedure": "Run record, send 3 requests, stop.",
       "expected": "stdout is zero bytes; summary is on stderr.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-010",
@@ -352,7 +353,8 @@
       "automated": true,
       "procedure": "Send 5 eligible, 2 duplicate and 3 ineligible requests through the proxy.",
       "expected": "Summary reports captured 5, deduplicated 2, skipped 3 with reasons.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Counter and summary logic is unit-tested (internal/capture). The integration run needs the proxy and store from E2 and E5."
     },
     {
       "id": "TC-011",
@@ -369,7 +371,8 @@
       "automated": true,
       "procedure": "Push a branch; observe the workflow.",
       "expected": "All jobs green; six OS/arch binaries built with CGO disabled.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Workflow written; lint, race tests, coverage gate and six CGO-free builds verified locally. Not yet run on GitHub."
     },
     {
       "id": "TC-012",
@@ -385,7 +388,7 @@
       "automated": true,
       "procedure": "Run the gate script against a profile with internal/redact at 80%.",
       "expected": "Script exits non-zero and names the package.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-013",

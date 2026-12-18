@@ -1,0 +1,201 @@
+// Package cli wires llmtap's commands. It parses flags and delegates; it
+// holds no domain logic.
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/solasamuel/llmtap/internal/config"
+	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/logging"
+)
+
+// Build information, set with -ldflags "-X ...".
+var (
+	Version = "dev"
+	Commit  = "none"
+	Date    = "unknown"
+)
+
+// app carries what commands share.
+type app struct {
+	stdout, stderr io.Writer
+	env            func(string) (string, bool)
+	cfg            *config.Config
+	log            *slog.Logger
+}
+
+// errDone ends a command early with success, e.g. after --print-config.
+var errDone = errors.New("done")
+
+// configKey is the flag annotation naming the config key a flag sets.
+const configKey = "llmtap_config_key"
+
+// noConfig marks commands that must work even when the configuration is broken.
+const noConfig = "llmtap_no_config"
+
+// bind marks a flag as the command-line layer for a config key. The flag's
+// own default is never used: config.Default is the single source of defaults.
+func bind(fs *pflag.FlagSet, flag, key, usage string) {
+	fs.String(flag, "", usage)
+	_ = fs.SetAnnotation(flag, configKey, []string{key})
+}
+
+// Run executes llmtap with args and returns the process exit code. Reports go
+// to stdout; diagnostics go to stderr. Cancelling ctx stops the running
+// command, which is how SIGINT and SIGTERM are delivered.
+func Run(ctx context.Context, args []string, stdout, stderr io.Writer, env func(string) (string, bool)) int {
+	a := &app{stdout: stdout, stderr: stderr, env: env}
+	root := a.rootCmd()
+	root.SetArgs(args)
+	cmd, err := root.ExecuteContextC(ctx)
+	if err == nil || errors.Is(err, errDone) {
+		return exit.OK
+	}
+	// Commands classify their own errors (see runE). Anything unclassified
+	// came from cobra's flag and argument parsing.
+	if _, ok := exit.KindOf(err); !ok {
+		err = exit.WithKind(exit.KindUsage, err)
+	}
+	fmt.Fprintf(stderr, "llmtap: %v\n", err)
+	if exit.Code(err) == exit.Usage {
+		fmt.Fprintf(stderr, "\n%s", cmd.UsageString())
+	}
+	return exit.Code(err)
+}
+
+func (a *app) rootCmd() *cobra.Command {
+	root := &cobra.Command{
+		Use:           "llmtap",
+		Short:         "Capture your real LLM traffic and turn it into a regression suite",
+		SilenceUsage:  true,
+		SilenceErrors: true,
+	}
+	root.CompletionOptions.DisableDefaultCmd = true
+	pf := root.PersistentFlags()
+	pf.String("config", "", "config file (default ./llmtap.yaml if present; env LLMTAP_CONFIG)")
+	pf.Bool("print-config", false, "print the effective configuration and exit")
+	bind(pf, "log-level", "log.level", "debug, info, warn or error (default info)")
+	bind(pf, "log-format", "log.format", "text or json (default text)")
+	root.PersistentPreRunE = a.loadConfig
+	root.SetOut(a.stdout)
+	root.SetErr(a.stderr)
+
+	root.AddCommand(
+		a.recordCmd(),
+		a.replayCmd(),
+		stub("cases", "List and inspect captured cases", "M2"),
+		stub("prompts", "List the system prompts found in a store", "M2"),
+		stub("stats", "Show cost and latency statistics", "M4"),
+		stub("export", "Export a store as deterministic JSONL fixtures", "M4"),
+		stub("import", "Import JSONL fixtures into a store", "M4"),
+		stub("scan", "Re-check a store against the current redaction rules", "M4"),
+		stub("runs", "List past replay runs", "M5"),
+		stub("report", "Re-render the report of a past run", "M5"),
+		stub("mcp", "Serve the MCP tools over stdio", "M4"),
+		a.versionCmd(),
+	)
+	return root
+}
+
+// runE adapts a command body so that every error it returns has a kind. An
+// unclassified error from command code is a runtime failure.
+func runE(fn func(cmd *cobra.Command, args []string) error) func(*cobra.Command, []string) error {
+	return func(cmd *cobra.Command, args []string) error {
+		err := fn(cmd, args)
+		if err == nil {
+			return nil
+		}
+		if _, ok := exit.KindOf(err); ok {
+			return err
+		}
+		if errors.Is(err, context.Canceled) {
+			return exit.Runtimef("interrupted")
+		}
+		return exit.WithKind(exit.KindRuntime, err)
+	}
+}
+
+// stub is a command whose implementation lands in a later milestone.
+func stub(name, short, milestone string) *cobra.Command {
+	return &cobra.Command{
+		Use:   name,
+		Short: short,
+		RunE: runE(func(*cobra.Command, []string) error {
+			return exit.Runtimef("%s is not implemented yet (planned for %s)", name, milestone)
+		}),
+	}
+}
+
+// loadConfig resolves the configuration before any command body runs, so an
+// invalid configuration fails before any work starts.
+func (a *app) loadConfig(cmd *cobra.Command, _ []string) error {
+	if _, skip := cmd.Annotations[noConfig]; skip || cmd.Name() == "help" {
+		return nil
+	}
+	flags := map[string]string{}
+	cmd.Flags().Visit(func(f *pflag.Flag) { // Visit sees only flags the user set
+		if keys := f.Annotations[configKey]; len(keys) == 1 {
+			flags[keys[0]] = f.Value.String()
+		}
+	})
+	file, _ := cmd.Flags().GetString("config")
+	cfg, err := config.Load(config.Options{File: file, Env: a.env, Flags: flags})
+	if err != nil {
+		return err
+	}
+	a.cfg = cfg
+	// Validate has already checked level and format, so this cannot fail
+	// for a reason the user can fix.
+	if a.log, err = logging.New(a.stderr, cfg.Log.Level, cfg.Log.Format); err != nil {
+		return exit.WithKind(exit.KindRuntime, err)
+	}
+	if show, _ := cmd.Flags().GetBool("print-config"); show {
+		if err := cfg.Print(a.stdout); err != nil {
+			return exit.WithKind(exit.KindRuntime, err)
+		}
+		return errDone
+	}
+	return nil
+}
+
+func (a *app) versionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:         "version",
+		Short:       "Print the llmtap version",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noConfig: ""},
+		RunE: runE(func(*cobra.Command, []string) error {
+			fmt.Fprintf(a.stdout, "llmtap %s (commit %s, built %s)\n", Version, Commit, Date)
+			return nil
+		}),
+	}
+}
+
+func (a *app) replayCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "replay",
+		Short: "Replay captured cases against a changed prompt, model or parameters",
+		Args:  cobra.NoArgs,
+		RunE: runE(func(*cobra.Command, []string) error {
+			if a.cfg.Store == "" {
+				return errRequired("store")
+			}
+			return exit.Runtimef("replay is not implemented yet (planned for M2)")
+		}),
+	}
+	bind(cmd.Flags(), "store", "store", "golden store to replay from")
+	return cmd
+}
+
+// errRequired reports a setting that the command needs and no layer supplied.
+func errRequired(key string) error {
+	return exit.Usagef("--%s is required (or set %s, or %s: in llmtap.yaml)", key, config.EnvName(key), key)
+}

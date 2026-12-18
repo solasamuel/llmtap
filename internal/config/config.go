@@ -1,0 +1,372 @@
+// Package config loads llmtap's configuration from four layers, in rising
+// precedence: defaults, llmtap.yaml, LLMTAP_* environment variables, flags.
+// Provider API keys are the exception: they are read from the environment
+// only and are never accepted from a file or a flag.
+package config
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/url"
+	"os"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/solasamuel/llmtap/internal/exit"
+)
+
+// DefaultFile is read from the working directory when no file is named.
+const DefaultFile = "llmtap.yaml"
+
+// Config is the effective configuration.
+type Config struct {
+	Upstream string           `yaml:"upstream"`
+	Listen   string           `yaml:"listen"`
+	Store    string           `yaml:"store"`
+	Log      Log              `yaml:"log"`
+	Capture  Capture          `yaml:"capture"`
+	Redact   Redact           `yaml:"redact"`
+	Replay   Replay           `yaml:"replay"`
+	Judge    Judge            `yaml:"judge"`
+	MCP      MCP              `yaml:"mcp"`
+	Pricing  map[string]Price `yaml:"pricing"`
+
+	// Keys come from the environment and are never serialised.
+	Keys Keys `yaml:"-"`
+}
+
+type Log struct {
+	Level  string `yaml:"level"`
+	Format string `yaml:"format"`
+}
+
+type Capture struct {
+	MaxBytes     int64         `yaml:"max_bytes"`
+	Queue        int           `yaml:"queue"`
+	Dedup        bool          `yaml:"dedup"`
+	DrainTimeout time.Duration `yaml:"drain_timeout"`
+}
+
+type Redact struct {
+	AllowHeaders []string  `yaml:"allow_headers"`
+	Keys         []string  `yaml:"keys"`
+	Patterns     []Pattern `yaml:"patterns"`
+}
+
+type Pattern struct {
+	Name  string `yaml:"name"`
+	Regex string `yaml:"regex"`
+}
+
+type Replay struct {
+	Concurrency int           `yaml:"concurrency"`
+	Timeout     time.Duration `yaml:"timeout"`
+	MaxCostUSD  float64       `yaml:"max_cost_usd"`
+}
+
+type Judge struct {
+	Model string `yaml:"model"`
+}
+
+type MCP struct {
+	MaxCases   int     `yaml:"max_cases"`
+	MaxCostUSD float64 `yaml:"max_cost_usd"`
+}
+
+// Price is USD per million tokens.
+type Price struct {
+	Input      float64 `yaml:"input"`
+	Output     float64 `yaml:"output"`
+	CacheRead  float64 `yaml:"cache_read"`
+	CacheWrite float64 `yaml:"cache_write"`
+}
+
+// Keys holds provider API keys.
+type Keys struct {
+	Anthropic string
+	OpenAI    string
+}
+
+// Default returns the built-in defaults.
+func Default() *Config {
+	return &Config{
+		Listen:  "127.0.0.1:7070",
+		Log:     Log{Level: "info", Format: "text"},
+		Capture: Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, DrainTimeout: 10 * time.Second},
+		Replay:  Replay{Concurrency: 4, Timeout: 120 * time.Second},
+		MCP:     MCP{MaxCases: 50, MaxCostUSD: 1},
+	}
+}
+
+// Options says where the layers above the defaults come from.
+type Options struct {
+	// File is an explicitly named config file; it must exist. When empty,
+	// LLMTAP_CONFIG is used, then ./llmtap.yaml if present.
+	File string
+	// Env looks up an environment variable. Nil means no environment.
+	Env func(string) (string, bool)
+	// Flags maps config keys (see Keys) to values the user set on the command line.
+	Flags map[string]string
+}
+
+// setters maps every scalar config key to the code that parses and assigns
+// it. Environment variables and flags both go through this table, so the two
+// layers cannot drift apart.
+var setters = map[string]func(*Config, string) error{
+	"upstream":   func(c *Config, v string) error { c.Upstream = v; return nil },
+	"listen":     func(c *Config, v string) error { c.Listen = v; return nil },
+	"store":      func(c *Config, v string) error { c.Store = v; return nil },
+	"log.level":  func(c *Config, v string) error { c.Log.Level = v; return nil },
+	"log.format": func(c *Config, v string) error { c.Log.Format = v; return nil },
+	"capture.max_bytes": func(c *Config, v string) (err error) {
+		c.Capture.MaxBytes, err = strconv.ParseInt(v, 10, 64)
+		return
+	},
+	"capture.queue": func(c *Config, v string) (err error) { c.Capture.Queue, err = strconv.Atoi(v); return },
+	"capture.dedup": func(c *Config, v string) (err error) { c.Capture.Dedup, err = strconv.ParseBool(v); return },
+	"capture.drain_timeout": func(c *Config, v string) (err error) {
+		c.Capture.DrainTimeout, err = time.ParseDuration(v)
+		return
+	},
+	"replay.concurrency": func(c *Config, v string) (err error) { c.Replay.Concurrency, err = strconv.Atoi(v); return },
+	"replay.timeout":     func(c *Config, v string) (err error) { c.Replay.Timeout, err = time.ParseDuration(v); return },
+	"replay.max_cost_usd": func(c *Config, v string) (err error) {
+		c.Replay.MaxCostUSD, err = strconv.ParseFloat(v, 64)
+		return
+	},
+	"judge.model":   func(c *Config, v string) error { c.Judge.Model = v; return nil },
+	"mcp.max_cases": func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
+	"mcp.max_cost_usd": func(c *Config, v string) (err error) {
+		c.MCP.MaxCostUSD, err = strconv.ParseFloat(v, 64)
+		return
+	},
+}
+
+// ScalarKeys lists the keys settable through the environment and flags, sorted.
+func ScalarKeys() []string {
+	keys := make([]string, 0, len(setters))
+	for k := range setters {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// EnvName returns the environment variable for a config key:
+// "capture.max_bytes" is LLMTAP_CAPTURE_MAX_BYTES.
+func EnvName(key string) string {
+	return "LLMTAP_" + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
+}
+
+// Load resolves the configuration and validates it. Every error is a usage
+// error (exit 2) that names the offending field.
+func Load(o Options) (*Config, error) {
+	env := o.Env
+	if env == nil {
+		env = func(string) (string, bool) { return "", false }
+	}
+	c := Default()
+
+	if err := loadFile(c, o.File, env); err != nil {
+		return nil, err
+	}
+	for _, key := range ScalarKeys() {
+		name := EnvName(key)
+		if v, ok := env(name); ok {
+			if err := setters[key](c, v); err != nil {
+				return nil, exit.Usagef("%s: invalid value %q: %v", name, v, cause(err))
+			}
+		}
+	}
+	for _, key := range sortedKeys(o.Flags) {
+		set, ok := setters[key]
+		if !ok {
+			return nil, exit.Usagef("%s: not a configuration key", key)
+		}
+		if err := set(c, o.Flags[key]); err != nil {
+			return nil, exit.Usagef("%s: invalid value %q: %v", key, o.Flags[key], cause(err))
+		}
+	}
+	c.Keys.Anthropic, _ = env("ANTHROPIC_API_KEY")
+	c.Keys.OpenAI, _ = env("OPENAI_API_KEY")
+
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
+func loadFile(c *Config, path string, env func(string) (string, bool)) error {
+	explicit := path != ""
+	if !explicit {
+		if p, ok := env("LLMTAP_CONFIG"); ok && p != "" {
+			path, explicit = p, true
+		} else {
+			path = DefaultFile
+		}
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) && !explicit {
+			return nil
+		}
+		return exit.Usagef("config file %s: %v", path, cause(err))
+	}
+
+	// Look for API keys before strict decoding so the user is told why the
+	// key is refused instead of just "unknown field".
+	var raw yaml.Node
+	if err := yaml.Unmarshal(data, &raw); err != nil {
+		return exit.Usagef("config file %s: %v", path, err)
+	}
+	if key := findAPIKey(&raw); key != "" {
+		return exit.Usagef("config file %s: %q is not allowed: API keys are read from the environment only (ANTHROPIC_API_KEY, OPENAI_API_KEY)", path, key)
+	}
+
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	dec.KnownFields(true)
+	if err := dec.Decode(c); err != nil && !errors.Is(err, io.EOF) {
+		return exit.Usagef("config file %s: %v", path, err)
+	}
+	return nil
+}
+
+// findAPIKey returns the first mapping key anywhere in the document that
+// looks like an API key setting. Only the key name is returned, never the value.
+func findAPIKey(n *yaml.Node) string {
+	if n.Kind == yaml.MappingNode {
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			name := n.Content[i].Value
+			norm := strings.ToLower(strings.NewReplacer("_", "", "-", "").Replace(name))
+			if strings.Contains(norm, "apikey") {
+				return name
+			}
+		}
+	}
+	for _, child := range n.Content {
+		if k := findAPIKey(child); k != "" {
+			return k
+		}
+	}
+	return ""
+}
+
+// Validate checks the resolved configuration. Whether upstream and store are
+// required depends on the command, so their presence is checked there.
+func (c *Config) Validate() error {
+	if c.Upstream != "" {
+		u, err := url.Parse(c.Upstream)
+		switch {
+		case err != nil:
+			return exit.Usagef("upstream: %v", err)
+		case u.Scheme != "http" && u.Scheme != "https":
+			return exit.Usagef("upstream: %q must be an http or https URL", c.Upstream)
+		case u.Host == "":
+			return exit.Usagef("upstream: %q has no host", c.Upstream)
+		}
+	}
+	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
+		return exit.Usagef("listen: %q must be host:port", c.Listen)
+	}
+	if !oneOf(c.Log.Level, "debug", "info", "warn", "error") {
+		return exit.Usagef("log.level: %q must be debug, info, warn or error", c.Log.Level)
+	}
+	if !oneOf(c.Log.Format, "text", "json") {
+		return exit.Usagef("log.format: %q must be text or json", c.Log.Format)
+	}
+	for _, check := range []struct {
+		field string
+		ok    bool
+		want  string
+	}{
+		{"capture.max_bytes", c.Capture.MaxBytes > 0, "greater than 0"},
+		{"capture.queue", c.Capture.Queue > 0, "greater than 0"},
+		{"capture.drain_timeout", c.Capture.DrainTimeout >= 0, "0 or more"},
+		{"replay.concurrency", c.Replay.Concurrency > 0, "greater than 0"},
+		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
+		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
+		{"mcp.max_cases", c.MCP.MaxCases > 0, "greater than 0"},
+		{"mcp.max_cost_usd", c.MCP.MaxCostUSD >= 0, "0 or more"},
+	} {
+		if !check.ok {
+			return exit.Usagef("%s: must be %s", check.field, check.want)
+		}
+	}
+	for i, p := range c.Redact.Patterns {
+		if p.Name == "" {
+			return exit.Usagef("redact.patterns[%d].name: must not be empty", i)
+		}
+		if _, err := regexp.Compile(p.Regex); err != nil {
+			return exit.Usagef("redact.patterns[%d].regex: %v", i, err)
+		}
+	}
+	return nil
+}
+
+// Print writes the effective configuration as YAML. API keys are shown only
+// as set or unset.
+func (c *Config) Print(w io.Writer) error {
+	type view struct {
+		*Config `yaml:",inline"`
+		APIKeys struct {
+			Anthropic string `yaml:"anthropic"`
+			OpenAI    string `yaml:"openai"`
+		} `yaml:"api_keys"`
+	}
+	v := view{Config: c}
+	v.APIKeys.Anthropic = presence(c.Keys.Anthropic)
+	v.APIKeys.OpenAI = presence(c.Keys.OpenAI)
+	enc := yaml.NewEncoder(w)
+	enc.SetIndent(2)
+	if err := enc.Encode(v); err != nil {
+		return fmt.Errorf("printing config: %w", err)
+	}
+	return enc.Close()
+}
+
+func presence(s string) string {
+	if s == "" {
+		return "unset"
+	}
+	return "set"
+}
+
+func oneOf(v string, allowed ...string) bool {
+	for _, a := range allowed {
+		if v == a {
+			return true
+		}
+	}
+	return false
+}
+
+func sortedKeys(m map[string]string) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// cause strips the wrapper strconv and os add around the underlying reason,
+// which would otherwise repeat the value or path already in the message.
+func cause(err error) error {
+	var ne *strconv.NumError
+	if errors.As(err, &ne) {
+		return ne.Err
+	}
+	var pe *os.PathError
+	if errors.As(err, &pe) {
+		return pe.Err
+	}
+	return err
+}
