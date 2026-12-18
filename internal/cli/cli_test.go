@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"os"
 	"strings"
 	"sync"
@@ -256,5 +257,50 @@ func TestVersionIgnoresBrokenConfig(t *testing.T) {
 	code, _, _ := run(t, envOf(map[string]string{"LLMTAP_LISTEN": "nonsense"}), "version")
 	if code != exit.OK {
 		t.Fatalf("exit = %d, want 0", code)
+	}
+}
+
+// listeningAddr returns the address from record's JSON "listening" log line.
+func listeningAddr(t *testing.T, stderr string) string {
+	t.Helper()
+	for _, line := range strings.Split(stderr, "\n") {
+		var entry struct{ Msg, Addr string }
+		if json.Unmarshal([]byte(line), &entry) == nil && entry.Msg == "listening" {
+			return entry.Addr
+		}
+	}
+	t.Fatalf("no listening line in:\n%s", stderr)
+	return ""
+}
+
+// AC1.1.4 regression: HTTP clients pre-dial connections they have not used
+// yet. net/http's Shutdown waits 5s for such connections, which made record
+// take over 5s to exit on SIGTERM. A connection that has sent no request
+// carries no in-flight work and must not delay shutdown.
+func TestRecordShutdownIsNotDelayedByUnusedConnections(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var out, errb syncBuffer
+	done := make(chan int, 1)
+	go func() {
+		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-format", "json"}, &out, &errb, noEnv)
+	}()
+	waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+
+	conn, err := net.Dial("tcp", listeningAddr(t, errb.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	time.Sleep(50 * time.Millisecond) // let the server accept it
+
+	cancel()
+	select {
+	case code := <-done:
+		if code != exit.OK {
+			t.Fatalf("exit = %d, want 0; stderr:\n%s", code, errb.String())
+		}
+	case <-time.After(time.Second):
+		t.Fatal("record did not stop within 1s while a client held an unused connection")
 	}
 }

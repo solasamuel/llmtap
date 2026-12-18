@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -49,7 +50,12 @@ func (a *app) record(ctx context.Context) error {
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
-	srv := &http.Server{Handler: a.notImplementedHandler(), ReadHeaderTimeout: 10 * time.Second}
+	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
+	srv := &http.Server{
+		Handler:           a.notImplementedHandler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ConnState:         unused.track,
+	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 	a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
@@ -63,6 +69,7 @@ func (a *app) record(ctx context.Context) error {
 	a.log.Info("shutting down", "drain_timeout", a.cfg.Capture.DrainTimeout.String())
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Capture.DrainTimeout)
 	defer cancel()
+	unused.close()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return exit.Runtimef("shutdown: %v", err)
 	}
@@ -84,4 +91,33 @@ func (a *app) notImplementedHandler() http.Handler {
 		ex.Duration = time.Since(start)
 		a.log.Debug("request", "http", ex)
 	})
+}
+
+// unusedConns tracks connections that have been accepted but have not yet
+// sent a request. HTTP clients pre-dial such connections, and
+// http.Server.Shutdown waits five seconds before treating one as idle.
+// A connection with no request carries no in-flight work, so record closes
+// these itself before shutting down.
+type unusedConns struct {
+	mu    sync.Mutex
+	conns map[net.Conn]struct{}
+}
+
+// track is an http.Server.ConnState hook.
+func (u *unusedConns) track(c net.Conn, state http.ConnState) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if state == http.StateNew {
+		u.conns[c] = struct{}{}
+	} else {
+		delete(u.conns, c)
+	}
+}
+
+func (u *unusedConns) close() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	for c := range u.conns {
+		_ = c.Close()
+	}
 }
