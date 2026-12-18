@@ -9,7 +9,9 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
+	"github.com/solasamuel/llmtap/internal/config"
 	"github.com/solasamuel/llmtap/internal/exit"
 )
 
@@ -24,6 +26,23 @@ var (
 type app struct {
 	stdout, stderr io.Writer
 	env            func(string) (string, bool)
+	cfg            *config.Config
+}
+
+// errDone ends a command early with success, e.g. after --print-config.
+var errDone = errors.New("done")
+
+// configKey is the flag annotation naming the config key a flag sets.
+const configKey = "llmtap_config_key"
+
+// noConfig marks commands that must work even when the configuration is broken.
+const noConfig = "llmtap_no_config"
+
+// bind marks a flag as the command-line layer for a config key. The flag's
+// own default is never used: config.Default is the single source of defaults.
+func bind(fs *pflag.FlagSet, flag, key, usage string) {
+	fs.String(flag, "", usage)
+	_ = fs.SetAnnotation(flag, configKey, []string{key})
 }
 
 // Run executes llmtap with args and returns the process exit code. Reports go
@@ -34,7 +53,7 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer, env func(
 	root := a.rootCmd()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteContextC(ctx)
-	if err == nil {
+	if err == nil || errors.Is(err, errDone) {
 		return exit.OK
 	}
 	// Commands classify their own errors (see runE). Anything unclassified
@@ -57,6 +76,12 @@ func (a *app) rootCmd() *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
+	pf := root.PersistentFlags()
+	pf.String("config", "", "config file (default ./llmtap.yaml if present; env LLMTAP_CONFIG)")
+	pf.Bool("print-config", false, "print the effective configuration and exit")
+	bind(pf, "log-level", "log.level", "debug, info, warn or error (default info)")
+	bind(pf, "log-format", "log.format", "text or json (default text)")
+	root.PersistentPreRunE = a.loadConfig
 	root.SetOut(a.stdout)
 	root.SetErr(a.stderr)
 
@@ -106,11 +131,39 @@ func stub(name, short, milestone string) *cobra.Command {
 	}
 }
 
+// loadConfig resolves the configuration before any command body runs, so an
+// invalid configuration fails before any work starts.
+func (a *app) loadConfig(cmd *cobra.Command, _ []string) error {
+	if _, skip := cmd.Annotations[noConfig]; skip || cmd.Name() == "help" {
+		return nil
+	}
+	flags := map[string]string{}
+	cmd.Flags().Visit(func(f *pflag.Flag) { // Visit sees only flags the user set
+		if keys := f.Annotations[configKey]; len(keys) == 1 {
+			flags[keys[0]] = f.Value.String()
+		}
+	})
+	file, _ := cmd.Flags().GetString("config")
+	cfg, err := config.Load(config.Options{File: file, Env: a.env, Flags: flags})
+	if err != nil {
+		return err
+	}
+	a.cfg = cfg
+	if show, _ := cmd.Flags().GetBool("print-config"); show {
+		if err := cfg.Print(a.stdout); err != nil {
+			return exit.WithKind(exit.KindRuntime, err)
+		}
+		return errDone
+	}
+	return nil
+}
+
 func (a *app) versionCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "version",
-		Short: "Print the llmtap version",
-		Args:  cobra.NoArgs,
+		Use:         "version",
+		Short:       "Print the llmtap version",
+		Args:        cobra.NoArgs,
+		Annotations: map[string]string{noConfig: ""},
 		RunE: runE(func(*cobra.Command, []string) error {
 			fmt.Fprintf(a.stdout, "llmtap %s (commit %s, built %s)\n", Version, Commit, Date)
 			return nil
@@ -119,18 +172,22 @@ func (a *app) versionCmd() *cobra.Command {
 }
 
 func (a *app) replayCmd() *cobra.Command {
-	var store string
 	cmd := &cobra.Command{
 		Use:   "replay",
 		Short: "Replay captured cases against a changed prompt, model or parameters",
 		Args:  cobra.NoArgs,
 		RunE: runE(func(*cobra.Command, []string) error {
-			if store == "" {
-				return exit.Usagef("--store is required")
+			if a.cfg.Store == "" {
+				return errRequired("store")
 			}
 			return exit.Runtimef("replay is not implemented yet (planned for M2)")
 		}),
 	}
-	cmd.Flags().StringVar(&store, "store", "", "golden store to replay from")
+	bind(cmd.Flags(), "store", "store", "golden store to replay from")
 	return cmd
+}
+
+// errRequired reports a setting that the command needs and no layer supplied.
+func errRequired(key string) error {
+	return exit.Usagef("--%s is required (or set %s, or %s: in llmtap.yaml)", key, config.EnvName(key), key)
 }

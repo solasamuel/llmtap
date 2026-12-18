@@ -14,24 +14,23 @@ import (
 )
 
 func (a *app) recordCmd() *cobra.Command {
-	var upstream, store, listen string
 	cmd := &cobra.Command{
 		Use:   "record",
 		Short: "Run the capturing proxy in front of an LLM provider",
 		Args:  cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
-			if upstream == "" {
-				return exit.Usagef("--upstream is required")
+			if a.cfg.Upstream == "" {
+				return errRequired("upstream")
 			}
-			if store == "" {
-				return exit.Usagef("--store is required")
+			if a.cfg.Store == "" {
+				return errRequired("store")
 			}
-			return a.record(cmd.Context(), listen, 10*time.Second)
+			return a.record(cmd.Context(), a.cfg.Listen, a.cfg.Capture.DrainTimeout)
 		}),
 	}
-	cmd.Flags().StringVar(&upstream, "upstream", "", "provider base URL to forward to")
-	cmd.Flags().StringVar(&store, "store", "", "golden store to write cases to")
-	cmd.Flags().StringVar(&listen, "listen", "127.0.0.1:7070", "address to listen on")
+	bind(cmd.Flags(), "upstream", "upstream", "provider base URL to forward to")
+	bind(cmd.Flags(), "store", "store", "golden store to write cases to")
+	bind(cmd.Flags(), "listen", "listen", "address to listen on (default 127.0.0.1:7070)")
 	return cmd
 }
 

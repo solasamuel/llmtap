@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -145,5 +146,65 @@ func TestRecordListenFailureIsARuntimeFailure(t *testing.T) {
 	code, _, _ := run(t, noEnv, "record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "256.0.0.1:1")
 	if code != exit.Runtime {
 		t.Fatalf("exit = %d, want 3", code)
+	}
+}
+
+// F1.2: the CLI resolves flags, environment and file through one config.
+func TestPrintConfigShowsPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	file := dir + "/llmtap.yaml"
+	if err := os.WriteFile(file, []byte("listen: 127.0.0.1:1111\nstore: file.db\nupstream: https://file.example.com\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := envOf(map[string]string{"LLMTAP_LISTEN": "127.0.0.1:2222", "LLMTAP_STORE": "env.db", "OPENAI_API_KEY": "sk-canary"})
+	code, stdout, stderr := run(t, env, "record", "--config", file, "--listen", "127.0.0.1:3333", "--print-config")
+	if code != exit.OK {
+		t.Fatalf("exit = %d; stderr:\n%s", code, stderr)
+	}
+	for _, want := range []string{"listen: 127.0.0.1:3333", "store: env.db", "upstream: https://file.example.com", "openai: set"} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("--print-config lacks %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout+stderr, "canary") {
+		t.Error("--print-config leaks an API key")
+	}
+}
+
+func TestInvalidConfigExits2BeforeAnyWork(t *testing.T) {
+	code, stdout, stderr := run(t, noEnv, "record", "--upstream", "ftp://example.com", "--store", "cases.db", "--listen", "127.0.0.1:0")
+	if code != exit.Usage {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	if !strings.Contains(stderr, "upstream") || strings.Contains(stderr, "listening") {
+		t.Errorf("stderr = %q", stderr)
+	}
+	if stdout != "" {
+		t.Errorf("stdout = %q", stdout)
+	}
+}
+
+func TestStoreAndUpstreamMayComeFromEnvironment(t *testing.T) {
+	env := envOf(map[string]string{"LLMTAP_STORE": "cases.db"})
+	code, _, stderr := run(t, env, "replay")
+	if code != exit.Runtime || !strings.Contains(stderr, "not implemented") {
+		t.Fatalf("replay with LLMTAP_STORE: exit = %d, stderr = %q", code, stderr)
+	}
+}
+
+func TestAPIKeyFlagIsRejected(t *testing.T) {
+	code, _, stderr := run(t, noEnv, "replay", "--store", "cases.db", "--anthropic-api-key", "sk-ant-canary")
+	if code != exit.Usage {
+		t.Fatalf("exit = %d, want 2", code)
+	}
+	if strings.Contains(stderr, "canary") {
+		t.Errorf("stderr echoes the key: %q", stderr)
+	}
+}
+
+func TestVersionIgnoresBrokenConfig(t *testing.T) {
+	code, _, _ := run(t, envOf(map[string]string{"LLMTAP_LISTEN": "nonsense"}), "version")
+	if code != exit.OK {
+		t.Fatalf("exit = %d, want 0", code)
 	}
 }
