@@ -53,9 +53,19 @@ func (a *app) record(ctx context.Context) error {
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
+	// Persistence arrives with the store (epic E5). Until then the handler
+	// accepts every exchange and discards it.
+	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, discard, counters, a.log)
+
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{
-		Handler:           proxy.New(proxy.Options{Upstream: upstream, Log: a.log}),
+		Handler: proxy.New(proxy.Options{
+			Upstream:        upstream,
+			Log:             a.log,
+			Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
+			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
+			Counters:        counters,
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnState:         unused.track,
 	}
@@ -65,7 +75,7 @@ func (a *app) record(ctx context.Context) error {
 	if !isLoopback(a.cfg.Listen) {
 		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
 	}
-	a.log.Warn("capture is not implemented yet: traffic is proxied but nothing is stored")
+	a.log.Warn("the golden store is not implemented yet: exchanges are captured and counted, then discarded")
 
 	select {
 	case err := <-serveErr:
@@ -76,11 +86,23 @@ func (a *app) record(ctx context.Context) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Capture.DrainTimeout)
 	defer cancel()
 	unused.close()
+	// In-flight requests finish first, then the capture queue drains; both
+	// share the drain timeout.
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		_ = pipeline.Close(shutdownCtx)
+		return exit.Runtimef("shutdown: %v", err)
+	}
+	if err := pipeline.Close(shutdownCtx); err != nil {
 		return exit.Runtimef("shutdown: %v", err)
 	}
 	return nil
 }
+
+// captureWorkers is how many goroutines process captured exchanges. SQLite
+// has one writer, so more workers would only help the CPU-bound steps.
+const captureWorkers = 2
+
+func discard(context.Context, *capture.Exchange) error { return nil }
 
 // unusedConns tracks connections that have been accepted but have not yet
 // sent a request. HTTP clients pre-dial such connections, and
