@@ -10,7 +10,9 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/logging"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -25,7 +27,7 @@ func (a *app) recordCmd() *cobra.Command {
 			if a.cfg.Store == "" {
 				return errRequired("store")
 			}
-			return a.record(cmd.Context(), a.cfg.Listen, a.cfg.Capture.DrainTimeout)
+			return a.record(cmd.Context())
 		}),
 	}
 	bind(cmd.Flags(), "upstream", "upstream", "provider base URL to forward to")
@@ -35,24 +37,31 @@ func (a *app) recordCmd() *cobra.Command {
 }
 
 // record owns the proxy's lifecycle: listen, serve until ctx is cancelled,
-// then shut down gracefully. The proxy handler itself arrives with epic E2;
-// until then every request is answered 501.
-func (a *app) record(ctx context.Context, listen string, drain time.Duration) error {
-	ln, err := net.Listen("tcp", listen)
+// shut down gracefully, then print the capture summary. The proxy handler
+// itself arrives with epic E2; until then every request is answered 501 and
+// nothing is captured.
+func (a *app) record(ctx context.Context) error {
+	ln, err := net.Listen("tcp", a.cfg.Listen)
 	if err != nil {
-		return exit.Runtimef("listen on %s: %v", listen, err)
+		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
 	}
-	srv := &http.Server{Handler: notImplementedHandler(), ReadHeaderTimeout: 10 * time.Second}
+	counters := &capture.Counters{}
+	// The summary is the result of the command, so it prints at every log level.
+	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
+
+	srv := &http.Server{Handler: a.notImplementedHandler(), ReadHeaderTimeout: 10 * time.Second}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
-	fmt.Fprintf(a.stderr, "llmtap: listening on %s (proxying is not implemented yet)\n", ln.Addr())
+	a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
+	a.log.Warn("the capturing proxy is not implemented yet: requests are answered 501 and nothing is captured")
 
 	select {
 	case err := <-serveErr:
 		return exit.Runtimef("serve: %v", err)
 	case <-ctx.Done():
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), drain)
+	a.log.Info("shutting down", "drain_timeout", a.cfg.Capture.DrainTimeout.String())
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Capture.DrainTimeout)
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return exit.Runtimef("shutdown: %v", err)
@@ -60,10 +69,19 @@ func (a *app) record(ctx context.Context, listen string, drain time.Duration) er
 	return nil
 }
 
-func notImplementedHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+func (a *app) notImplementedHandler() http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		body := []byte(`{"error":{"type":"llmtap_not_implemented","message":"the capturing proxy is not implemented yet"}}` + "\n")
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotImplemented)
-		_, _ = w.Write([]byte(`{"error":{"type":"llmtap_not_implemented","message":"the capturing proxy is not implemented yet"}}` + "\n"))
+		n, _ := w.Write(body)
+
+		ex := logging.FromRequest(r)
+		ex.Status = http.StatusNotImplemented
+		ex.RequestBytes = max(r.ContentLength, 0)
+		ex.ResponseBytes = int64(n)
+		ex.Duration = time.Since(start)
+		a.log.Debug("request", "http", ex)
 	})
 }
