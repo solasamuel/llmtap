@@ -1,0 +1,23 @@
+{
+  "id": "msg_01XFDUDYJgAACzvnptvVoYEL",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [
+    {
+      "type": "thinking",
+      "thinking": "27 * 453: 27*400=10800, 27*53=1431.",
+      "signature": "EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pk="
+    },
+    {
+      "type": "text",
+      "text": "27 * 453 = 12,231"
+    }
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 25,
+    "output_tokens": 64
+  }
+}
