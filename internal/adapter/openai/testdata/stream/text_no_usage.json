@@ -1,0 +1,17 @@
+{
+  "id": "chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU",
+  "object": "chat.completion",
+  "created": 1721075653,
+  "model": "gpt-test-1",
+  "system_fingerprint": "fp_a2ff031fb5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hi"
+      },
+      "finish_reason": "length"
+    }
+  ]
+}
