@@ -45,10 +45,11 @@ const (
 	StageRedact
 	StageStore
 	StagePanic
+	StageUnknown // a handler returned an error it did not classify
 	numStages
 )
 
-var stageNames = [numStages]string{"decode", "reassemble", "normalise", "redact", "store", "panic"}
+var stageNames = [numStages]string{"decode", "reassemble", "normalise", "redact", "store", "panic", "unknown"}
 
 func (s Stage) String() string { return stageNames[s] }
 

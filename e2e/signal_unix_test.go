@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -159,5 +160,33 @@ func TestDebugLogsCarryNoCanary(t *testing.T) {
 	}
 	if n := strings.Count(logs, `"msg":"request"`); n != 3 {
 		t.Errorf("want 3 request log lines at debug level, got %d:\n%s", n, logs)
+	}
+}
+
+// TC-025: SIGTERM lets in-flight work finish and drains the capture queue (AC2.3.3).
+func TestSigtermDrainsTheCaptureQueue(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	addr := r.addr(t)
+	client := &http.Client{Timeout: 5 * time.Second}
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := client.Post("http://"+addr+"/v1/messages", "application/json", strings.NewReader(`{"model":"m","messages":[]}`))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}()
+	}
+	wg.Wait()
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	if !strings.Contains(r.stderr.String(), "captured      50\n") {
+		t.Fatalf("summary should report all 50 exchanges:\n%s", r.stderr.String())
 	}
 }
