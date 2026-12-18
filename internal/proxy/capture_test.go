@@ -3,7 +3,9 @@ package proxy
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -178,5 +180,39 @@ func TestWithoutACaptureHookNothingIsTeed(t *testing.T) {
 	proxy := start(t, up.URL)
 	if got := do(t, "POST", proxy+"/v1/messages", `{}`, nil); got.status != 200 {
 		t.Fatalf("status %d", got.status)
+	}
+}
+
+// TC-023: capture work happens off the request path. A handler that is
+// stuck for seconds adds nothing to what the client waits (AC2.3.1).
+func TestStalledCaptureDoesNotSlowTheProxy(t *testing.T) {
+	up := fakellm.New(t)
+	counters := &capture.Counters{}
+	stall := make(chan struct{})
+	pipeline := capture.NewPipeline(4, 1, func(context.Context, *capture.Exchange) error {
+		<-stall // a store that never returns
+		return nil
+	}, counters, slog.New(slog.DiscardHandler))
+	t.Cleanup(func() { close(stall) })
+	proxy := start(t, up.URL, func(o *Options) {
+		o.Counters = counters
+		o.Capture = func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) }
+	})
+
+	do(t, "POST", proxy+"/v1/messages", `{}`, nil) // warm the connection
+	var worst time.Duration
+	for range 20 {
+		begin := time.Now()
+		if got := do(t, "POST", proxy+"/v1/messages", `{}`, nil); got.status != 200 {
+			t.Fatalf("status %d", got.status)
+		}
+		worst = max(worst, time.Since(begin))
+	}
+	if worst > 250*time.Millisecond {
+		t.Fatalf("slowest request took %v with the capture handler stalled", worst)
+	}
+	s := counters.Snapshot()
+	if s.Captured != 0 || s.Dropped == 0 {
+		t.Fatalf("captured %d, dropped %d: with a stalled handler and a queue of 4 most exchanges must be dropped", s.Captured, s.Dropped)
 	}
 }
