@@ -45,12 +45,13 @@ func run(t *testing.T, env func(string) (string, bool), args ...string) (code in
 	return code, out.String(), errb.String()
 }
 
-func waitFor(t *testing.T, what string, cond func() bool) {
+// waitListening blocks until record has logged that it is listening.
+func waitListening(t *testing.T, stderr *syncBuffer) {
 	t.Helper()
 	deadline := time.Now().Add(3 * time.Second)
-	for !cond() {
+	for !strings.Contains(stderr.String(), "listening") {
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s", what)
+			t.Fatalf("record never reported listening:\n%s", stderr.String())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -129,7 +130,7 @@ func TestRecordStopsWhenContextIsCancelled(t *testing.T) {
 	go func() {
 		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0"}, &out, &errb, noEnv)
 	}()
-	waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+	waitListening(t, &errb)
 	cancel()
 	select {
 	case code := <-done:
@@ -159,7 +160,7 @@ func TestRecordLogsStructuredToStderr(t *testing.T) {
 	go func() {
 		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-format", "json"}, &out, &errb, noEnv)
 	}()
-	waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+	waitListening(t, &errb)
 	first := strings.SplitN(errb.String(), "\n", 2)[0]
 	var line map[string]any
 	if err := json.Unmarshal([]byte(first), &line); err != nil {
@@ -285,7 +286,7 @@ func TestRecordShutdownIsNotDelayedByUnusedConnections(t *testing.T) {
 	go func() {
 		done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-format", "json"}, &out, &errb, noEnv)
 	}()
-	waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+	waitListening(t, &errb)
 
 	conn, err := net.Dial("tcp", listeningAddr(t, errb.String()))
 	if err != nil {
@@ -315,7 +316,7 @@ func TestNonLoopbackListenWarns(t *testing.T) {
 		go func() {
 			done <- Run(ctx, []string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", listen}, &out, &errb, noEnv)
 		}()
-		waitFor(t, "record to listen", func() bool { return strings.Contains(errb.String(), "listening") })
+		waitListening(t, &errb)
 		cancel()
 		<-done
 		if got := strings.Contains(errb.String(), "not a loopback address"); got != wantWarning {

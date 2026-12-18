@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/solasamuel/llmtap/internal/adapter"
 	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
 	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/capture"
@@ -57,9 +58,10 @@ func (a *app) record(ctx context.Context) error {
 
 	// Each exchange is decoded and, if streamed, reassembled. Persistence
 	// arrives with the store (epic E5); until then the result is discarded.
-	assemblers := map[string]capture.Assembler{
-		anthropic.Adapter{}.Name(): anthropic.Adapter{},
-		openai.Adapter{}.Name():    openai.Adapter{},
+	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
+	assemblers := map[string]capture.Assembler{}
+	for _, ad := range adapters {
+		assemblers[ad.Name()] = ad
 	}
 	process := capture.NewProcessor(assemblers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
@@ -72,6 +74,13 @@ func (a *app) record(ctx context.Context) error {
 			Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
 			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
 			Counters:        counters,
+			Match: func(method, path string) (string, bool) {
+				ad, ok := adapters.Find(method, path)
+				if !ok {
+					return "", false
+				}
+				return ad.Name(), true
+			},
 		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnState:         unused.track,
