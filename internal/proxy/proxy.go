@@ -35,6 +35,10 @@ type Options struct {
 	MaxCaptureBytes int64
 	// Counters records why exchanges were not captured. Required with Capture.
 	Counters *capture.Counters
+	// Match says whether a request is a generation call worth capturing and
+	// which provider it belongs to. Requests it rejects are proxied without
+	// their bodies being copied. Nil captures every request.
+	Match func(method, path string) (provider string, ok bool)
 }
 
 // DefaultMaxCaptureBytes is used when Options.MaxCaptureBytes is zero.
@@ -58,7 +62,8 @@ type pendingKey struct{}
 // pending is an exchange in flight.
 type pending struct {
 	ex  *capture.Exchange
-	req *teeBody // nil when the request has no body
+	req *teeBody        // nil when the request has no body
+	ctx context.Context // the client's request context
 }
 
 // New returns the proxy handler.
@@ -89,8 +94,15 @@ func New(o Options) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		ctx := context.WithValue(r.Context(), startKey{}, start)
-		if o.Capture != nil {
-			pd := &pending{ex: &capture.Exchange{
+		provider, eligible := "", o.Capture != nil
+		if eligible && o.Match != nil {
+			if provider, eligible = o.Match(r.Method, r.URL.Path); !eligible {
+				o.Counters.Skipped(capture.SkipEndpoint)
+			}
+		}
+		if eligible {
+			pd := &pending{ctx: r.Context(), ex: &capture.Exchange{
+				Provider:  provider,
 				Method:    r.Method,
 				Path:      r.URL.Path,
 				Header:    capture.PickSafeHeaders(r.Header),
@@ -116,6 +128,11 @@ func (p *proxy) modifyResponse(resp *http.Response) error {
 	if !ok || resp.StatusCode == http.StatusSwitchingProtocols {
 		return nil // an upgraded connection's body must stay writable; leave it alone
 	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		// An error response is not a golden answer. Its body is not copied.
+		p.o.Counters.Skipped(capture.SkipStatus)
+		return nil
+	}
 	ex := pd.ex
 	ex.Status = resp.StatusCode
 	ex.ContentEncoding = resp.Header.Get("Content-Encoding")
@@ -137,7 +154,11 @@ func (p *proxy) finish(pd *pending, body []byte, complete, oversized bool) {
 		oversized = oversized || reqOver
 	}
 	switch {
+	case !complete && pd.ctx.Err() != nil:
+		p.o.Counters.Skipped(capture.SkipAborted) // the client went away mid-response
+		return
 	case !complete:
+		p.o.Counters.Skipped(capture.SkipIncomplete) // the upstream failed mid-response
 		return
 	case oversized:
 		p.o.Counters.Skipped(capture.SkipOversized)

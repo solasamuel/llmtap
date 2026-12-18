@@ -155,7 +155,7 @@ func TestUpstreamCannotBeRedirected(t *testing.T) {
 	proxy := start(t, up.URL)
 	proxyHost := strings.TrimPrefix(proxy, "http://")
 
-	raw := func(request string) string {
+	raw := func(request string) {
 		t.Helper()
 		conn, err := net.Dial("tcp", proxyHost)
 		if err != nil {
@@ -171,7 +171,6 @@ func TestUpstreamCannotBeRedirected(t *testing.T) {
 		}
 		defer func() { _ = resp.Body.Close() }()
 		_, _ = io.ReadAll(resp.Body)
-		return resp.Status
 	}
 	body := "{}"
 	tail := "Content-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n" + body

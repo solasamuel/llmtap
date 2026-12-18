@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"math/rand"
 	"testing"
@@ -45,7 +46,7 @@ func TestTeeBodyDeliversAndCapturesTheSameBytes(t *testing.T) {
 		for {
 			n, err := tee.Read(buf[:1+rng.Intn(len(buf))])
 			delivered.Write(buf[:n])
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {

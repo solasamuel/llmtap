@@ -190,3 +190,49 @@ func TestSigtermDrainsTheCaptureQueue(t *testing.T) {
 		t.Fatalf("summary should report all 50 exchanges:\n%s", r.stderr.String())
 	}
 }
+
+// End to end over the whole capture path: streamed and plain responses are
+// captured, an error response and a non-generation endpoint are skipped, and
+// the summary says so by reason (AC1.3.3, AC2.5.1, AC2.5.3).
+func TestSummaryCountsCapturedAndSkippedByReason(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	r.upstream.On("POST", "/v1/chat/completions", fakellm.Response{Status: 429, Body: []byte(`{"error":{"type":"rate_limit"}}`)})
+	base := "http://" + r.addr(t)
+	client := &http.Client{Timeout: 5 * time.Second}
+	send := func(method, path, body string) string {
+		t.Helper()
+		req, err := http.NewRequest(method, base+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("x-api-key", "sk-ant-"+canary)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	if got := send("POST", "/v1/messages", `{"model":"m","messages":[]}`); !strings.Contains(got, "Hello from fakellm.") {
+		t.Errorf("plain response = %q", got)
+	}
+	if got := send("POST", "/v1/messages", `{"model":"m","stream":true,"messages":[]}`); !strings.Contains(got, "event: message_stop") {
+		t.Errorf("streamed response = %q", got)
+	}
+	send("POST", "/v1/chat/completions", `{"model":"m"}`)
+	send("GET", "/v1/models", "")
+
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	logs := r.stderr.String()
+	for _, want := range []string{"captured      2\n", "skipped       2 (status 1, endpoint 1)\n", "errors        0\n", "dropped       0\n"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("summary lacks %q:\n%s", strings.TrimSpace(want), logs)
+		}
+	}
+	if strings.Contains(logs, canary) {
+		t.Error("stderr leaks the API key")
+	}
+}
