@@ -76,24 +76,24 @@
     }
   ],
   "summary": {
-    "epics": 10,
-    "features": 44,
-    "tasks": 142,
-    "acceptance_criteria": 145,
-    "test_cases": 152,
-    "estimate_hours": 140.5,
+    "epics": 11,
+    "features": 52,
+    "tasks": 168,
+    "acceptance_criteria": 174,
+    "test_cases": 182,
+    "estimate_hours": 174.0,
     "by_priority": {
       "P0": {
-        "features": 33,
-        "estimate_hours": 108.0
+        "features": 38,
+        "estimate_hours": 128.5
       },
       "P1": {
-        "features": 9,
-        "estimate_hours": 23.0
+        "features": 11,
+        "estimate_hours": 30.0
       },
       "P2": {
-        "features": 2,
-        "estimate_hours": 9.5
+        "features": 3,
+        "estimate_hours": 15.5
       }
     },
     "by_milestone": {
@@ -102,22 +102,28 @@
         "estimate_hours": 57.0
       },
       "M2": {
-        "features": 7,
-        "estimate_hours": 23.0
+        "features": 9,
+        "estimate_hours": 31.0
       },
       "M3": {
-        "features": 7,
-        "estimate_hours": 20.0
+        "features": 11,
+        "estimate_hours": 35.0
       },
       "M4": {
-        "features": 10,
-        "estimate_hours": 24.5
+        "features": 11,
+        "estimate_hours": 29.0
       },
       "M5": {
-        "features": 4,
-        "estimate_hours": 16.0
+        "features": 5,
+        "estimate_hours": 22.0
       }
-    }
+    },
+    "by_status": {
+      "done": 7,
+      "in_progress": 2,
+      "todo": 43
+    },
+    "hours_done": 33.0
   },
   "epics": [
     {
@@ -297,7 +303,7 @@
             "TC-009",
             "TC-010"
           ],
-          "status_note": "All tasks done. Stays in progress until TC-008 and TC-010 can run through the real proxy (E2)."
+          "status_note": "All tasks done. Stays in progress until TC-010 can check the deduplicated count, which needs the store (E5)."
         },
         {
           "id": "F1.4",
@@ -372,7 +378,7 @@
           "description": "httputil.ReverseProxy with a fixed upstream, using Rewrite rather than the legacy Director.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.2",
             "F1.3"
@@ -410,42 +416,42 @@
               "title": "internal/fakellm: scriptable fake Anthropic and OpenAI server (build first; every later test and the demo use it)",
               "estimate_hours": 2,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.2",
               "title": "ReverseProxy with Rewrite/SetURL and a tuned http.Transport",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.3",
               "title": "Listener binding and non-loopback warning",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.4",
               "title": "ErrorHandler producing 502 JSON errors",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.5",
               "title": "Accept-Encoding narrowing",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.6",
               "title": "record command wiring and graceful http.Server shutdown",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -463,7 +469,7 @@
           "description": "Capture by teeing bodies as they flow. The spec's io.ReadAll in ModifyResponse would buffer whole SSE streams and is replaced.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.1"
           ],
@@ -488,28 +494,28 @@
               "title": "teeBody ReadCloser with capped buffer and completion callback on EOF or Close",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.2",
               "title": "Request-body tee installed in the handler before proxying",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.3",
               "title": "FlushInterval -1 and SSE flush verification",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.4",
               "title": "Over-cap handling: stop copying, mark oversized",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -525,7 +531,7 @@
           "description": "Completed captures are handed to a bounded queue and processed by workers off the request path.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.2"
           ],
@@ -554,21 +560,21 @@
               "title": "capture.Pipeline: bounded channel, workers, non-blocking enqueue",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.3.2",
               "title": "Drain-on-shutdown with timeout",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.3.3",
               "title": "recover() in workers and callbacks, with error counters",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -584,7 +590,7 @@
           "description": "Turn the captured wire bytes into the same JSON a non-streaming call would have returned.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.2"
           ],
@@ -613,28 +619,28 @@
               "title": "SSE parser: event/data fields, multi-line data, comments, CRLF, split chunks",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.2",
               "title": "Anthropic stream accumulator",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.3",
               "title": "OpenAI stream accumulator",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.4",
               "title": "Content-Encoding decode on the capture copy",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -652,7 +658,7 @@
           "description": "Decide which exchanges are golden cases; everything else is proxied but not stored.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.3",
             "F2.4"
@@ -678,21 +684,21 @@
               "title": "Eligibility predicate on method, path and status",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.5.2",
               "title": "Abort detection from request context and missing terminal event",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.5.3",
               "title": "Per-reason skip counters",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -701,7 +707,8 @@
             "TC-035"
           ]
         }
-      ]
+      ],
+      "status_note": "Exchanges are captured, decoded and reassembled, then discarded: persistence needs redaction (E4) and the store (E5). The adapter registry and Match from F3.1 were built here because eligibility depends on them. An endpoint no adapter matches is counted under skip reason 'endpoint'; 'unsupported' is reserved for a matched request the adapter cannot handle. The latency budget is not yet measured (F10.3)."
     },
     {
       "id": "E3",
@@ -1705,7 +1712,8 @@
             "TC-092",
             "TC-093",
             "TC-094"
-          ]
+          ],
+          "superseded_note": "AC6.3.2 (--temperature-zero) holds only for models that accept sampling parameters; see F11.3."
         },
         {
           "id": "F6.4",
@@ -1890,7 +1898,8 @@
             "TC-104",
             "TC-105",
             "TC-106"
-          ]
+          ],
+          "superseded_note": "AC7.1.2 (forced tool call, temperature 0) does not hold for a Claude judge; see F11.5."
         },
         {
           "id": "F7.2",
@@ -2720,6 +2729,492 @@
             "TC-150",
             "TC-151",
             "TC-152"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E11",
+      "title": "Claude API coverage",
+      "goal": "llmtap works with the Claude API as it is today, not only the bare POST /v1/messages shape in the spec: every way a client authenticates, the current request and response features, the rules newer models enforce on replay, Claude as the judge, and traffic from Claude Code and the cloud platforms.",
+      "scope_note": "Based on the Claude API surface as documented in late 2026. Model-specific rules change with each release; the tasks below say where a rule must be re-checked against the current documentation rather than trusted from this backlog. Out of scope: Managed Agents sessions, Message Batches (results arrive asynchronously, not as a response to proxy), the Admin API.",
+      "estimate_hours": 33.5,
+      "features": [
+        {
+          "id": "F11.1",
+          "title": "Claude API authentication",
+          "description": "Clients reach the Claude API with an API key, an OAuth bearer token or federated credentials. Record must pass all of them through; replay must find a credential the way the SDKs do.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F6.2"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.1.1",
+              "text": "Record forwards x-api-key, Authorization: Bearer and anthropic-workspace-id unchanged and stores none of them."
+            },
+            {
+              "id": "AC11.1.2",
+              "text": "Replay resolves its credential in the SDK's order: ANTHROPIC_API_KEY (sent as x-api-key), then ANTHROPIC_AUTH_TOKEN (sent as Authorization: Bearer), then, if the ant CLI is installed, a short-lived token from `ant auth print-credentials --access-token`."
+            },
+            {
+              "id": "AC11.1.3",
+              "text": "With no credential, replay exits 2 before any request and suggests `ant auth login` first and ANTHROPIC_API_KEY second."
+            },
+            {
+              "id": "AC11.1.4",
+              "text": "Replay sends the anthropic-version and anthropic-beta headers stored with each case; --anthropic-version and --anthropic-beta override them."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.1.1",
+              "title": "Credential resolver for replay and judge: API key, auth token, ant CLI token",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.1.2",
+              "title": "Send stored anthropic-version and anthropic-beta on replay, with override flags",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.1.3",
+              "title": "No-credential error text and exit code",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-153",
+            "TC-154",
+            "TC-155",
+            "TC-156"
+          ]
+        },
+        {
+          "id": "F11.2",
+          "title": "Current Messages API request features",
+          "description": "The Messages API request has grown well past model, system and messages. Anything llmtap does not model must survive capture and replay untouched, and requests that cannot be replayed on their own must be recognised.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "todo",
+          "depends_on": [
+            "F3.2",
+            "F3.4"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.2.1",
+              "text": "Normalise then BuildRequest with no override reproduces, unchanged, requests using adaptive thinking, output_config (effort, format, task_budget), strict and server tools, cache_control, context_management, betas, speed, fallbacks and diagnostics."
+            },
+            {
+              "id": "AC11.2.2",
+              "text": "A `role: system` entry inside messages is kept in place; --prompt replaces only the top-level system prompt, and the report says when a case also carries mid-conversation system messages."
+            },
+            {
+              "id": "AC11.2.3",
+              "text": "A request that sets `thread` is not self-contained and is skipped with reason unsupported."
+            },
+            {
+              "id": "AC11.2.4",
+              "text": "A case whose request references Files API file ids or a reused container is marked as having external references; if its replay fails, the failure is reported as external-reference, not as a regression or a generic error."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.2.1",
+              "title": "Fixtures for each current request feature, with identity round-trip tests",
+              "estimate_hours": 2,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T11.2.2",
+              "title": "Mid-conversation system message handling in normalise, fingerprint and report",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.2.3",
+              "title": "Detect thread requests and external references (file ids, containers)",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-157",
+            "TC-158",
+            "TC-159",
+            "TC-160"
+          ]
+        },
+        {
+          "id": "F11.3",
+          "title": "Model-aware replay",
+          "description": "Current Claude models reject request shapes that older ones accepted: sampling parameters, fixed thinking budgets, disabled thinking, forced tool choice and assistant prefill, depending on the model. Replaying old traffic against a new model, or pinning temperature, must not turn into a run full of 400s.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F6.3",
+            "F11.2"
+          ],
+          "estimate_hours": 7.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.3.1",
+              "text": "An embedded per-model capability table (sampling parameters, thinking modes, forced tool_choice, prefill) is overridable in config and carries the date it was last checked against the documentation."
+            },
+            {
+              "id": "AC11.3.2",
+              "text": "--temperature-zero is not applied to a model that rejects sampling parameters; the run warns once and the report states that sampling could not be pinned."
+            },
+            {
+              "id": "AC11.3.3",
+              "text": "Before any request, replay --model checks each selected case against the target model and reports how many use something it rejects, by reason; those cases are skipped as incompatible unless --adapt is given."
+            },
+            {
+              "id": "AC11.3.4",
+              "text": "--adapt rewrites only what the documented migration path defines (remove sampling parameters, fixed budget to adaptive thinking, forced tool_choice to auto) and records each rewrite in the result; a prefill has no automatic rewrite and stays skipped."
+            },
+            {
+              "id": "AC11.3.5",
+              "text": "Thinking blocks in a captured conversation history are handled by an explicit, reported policy when the system prompt or model changes, so a prompt override does not fail on a history check or silently change what the model sees."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.3.1",
+              "title": "Capability table with config override and last-checked date",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.3.2",
+              "title": "Pre-flight compatibility check and incompatible-case reporting",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.3.3",
+              "title": "--adapt rewrites with per-case record",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.3.4",
+              "title": "Thinking-block history policy; confirm current behaviour against the model migration documentation before implementing",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.3.5",
+              "title": "Make --temperature-zero capability-aware",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-161",
+            "TC-162",
+            "TC-163",
+            "TC-164",
+            "TC-165"
+          ]
+        },
+        {
+          "id": "F11.4",
+          "title": "Claude response semantics in verdicts",
+          "description": "A Claude response can be a refusal, a paused turn or a truncation, and may carry thinking. These are differences the judge should not have to guess at.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F7.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.4.1",
+              "text": "The original answered and the replay stopped with stop_reason refusal: regressed, with the stop_details category in the reason and no judge call; both refused: equivalent."
+            },
+            {
+              "id": "AC11.4.2",
+              "text": "A change of stop_reason to max_tokens or pause_turn is reported on the case and given to the judge as a structural note."
+            },
+            {
+              "id": "AC11.4.3",
+              "text": "Thinking blocks are never sent to the judge or shown in reports; only the visible output is judged."
+            },
+            {
+              "id": "AC11.4.4",
+              "text": "Cases that used server tools (web search, web fetch, code execution) are labelled as depending on live results, and the report separates their regressions from the rest."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.4.1",
+              "title": "Refusal and stop_reason pre-checks",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.4.2",
+              "title": "Strip thinking from judge input and reports",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.4.3",
+              "title": "Server-tool case labelling and report grouping",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-166",
+            "TC-167",
+            "TC-168",
+            "TC-169"
+          ]
+        },
+        {
+          "id": "F11.5",
+          "title": "Claude as the judge",
+          "description": "The judge request has to obey the same model rules as any other call. The spec's forced JSON and temperature 0 are not accepted by current Claude models.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F7.1",
+            "F11.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.5.1",
+              "text": "With a Claude judge the verdict schema is requested through output_config.format; the request sends no forced tool_choice, no assistant prefill and no sampling parameters."
+            },
+            {
+              "id": "AC11.5.2",
+              "text": "The default judge is the current Haiku model at low effort, unless it is the generation model, in which case the next tier is used."
+            },
+            {
+              "id": "AC11.5.3",
+              "text": "A judge response with stop_reason refusal or max_tokens is judge_error, never a verdict."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.5.1",
+              "title": "Anthropic judge request builder using structured output",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.5.2",
+              "title": "Default judge selection for Claude generation models",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.5.3",
+              "title": "Judge stop_reason handling",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-170",
+            "TC-171",
+            "TC-172"
+          ]
+        },
+        {
+          "id": "F11.6",
+          "title": "Claude pricing and usage",
+          "description": "Cost figures are only useful if the table behind them is current and reads every usage field.",
+          "priority": "P1",
+          "milestone": "M3",
+          "status": "todo",
+          "depends_on": [
+            "F6.4"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.6.1",
+              "text": "The embedded price table covers the current Claude models with input, output, cache-read and cache-write rates, records the date it was checked, and is overridable in config."
+            },
+            {
+              "id": "AC11.6.2",
+              "text": "Cost uses cache_creation_input_tokens and cache_read_input_tokens, long-prompt tiers where a model has them, and the fast-mode rate when usage reports it."
+            },
+            {
+              "id": "AC11.6.3",
+              "text": "A table older than 90 days produces a warning with every cost figure; traffic captured through a partner cloud platform is priced as unknown unless the user supplies rates."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.6.1",
+              "title": "Price table for current Claude models, checked against the pricing page at build time",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.6.2",
+              "title": "Tiered and fast-mode cost calculation",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.6.3",
+              "title": "Staleness warning and partner-platform handling",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-173",
+            "TC-174",
+            "TC-175"
+          ]
+        },
+        {
+          "id": "F11.7",
+          "title": "Recording Claude Code and Agent SDK traffic",
+          "description": "Pointing ANTHROPIC_BASE_URL at llmtap is the quickest way to get real traffic. Agent loops produce long, fast-growing conversations, which need a little care to be useful as cases.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "todo",
+          "depends_on": [
+            "F5.3",
+            "F11.1"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.7.1",
+              "text": "A documented, tested recipe records a Claude Code or Agent SDK session through llmtap with ANTHROPIC_BASE_URL, including sign-in with a bearer token."
+            },
+            {
+              "id": "AC11.7.2",
+              "text": "--capture-model and --capture-rate limit what is stored, so a long agent session does not fill the store with near-identical cases."
+            },
+            {
+              "id": "AC11.7.3",
+              "text": "`llmtap cases` can group cases that are successive turns of one conversation (each request extends the previous one) and replay can select only the last turn of each."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.7.1",
+              "title": "Recipe in the README and an end-to-end test of it against the fake provider",
+              "estimate_hours": 1.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T11.7.2",
+              "title": "Capture filters: model and sampling rate",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.7.3",
+              "title": "Conversation grouping by request-prefix and last-turn selection",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-176",
+            "TC-177",
+            "TC-178"
+          ]
+        },
+        {
+          "id": "F11.8",
+          "title": "Claude on cloud platforms",
+          "description": "Claude is also served through Amazon Bedrock, Google Cloud Vertex AI and Microsoft Foundry, with different URLs, model identifiers and authentication.",
+          "priority": "P2",
+          "milestone": "M5",
+          "status": "todo",
+          "depends_on": [
+            "F11.2",
+            "F4.3"
+          ],
+          "estimate_hours": 6,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.8.1",
+              "text": "Capture recognises Claude generation calls on each platform's URL shape and stores them as Anthropic cases with the platform recorded, taking the model from the path or body as the platform requires."
+            },
+            {
+              "id": "AC11.8.2",
+              "text": "Platform streaming is reassembled; a framing llmtap cannot decode is skipped as undecodable, never stored partially."
+            },
+            {
+              "id": "AC11.8.3",
+              "text": "Platform credentials (AWS signatures, cloud access tokens) are passed through and never stored; replay of a platform-captured case runs against the first-party API with an explicit model mapping, and says so."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.8.1",
+              "title": "Path detection and model extraction for Bedrock, Vertex and Foundry; confirm URL shapes against each platform's documentation",
+              "estimate_hours": 3,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.8.2",
+              "title": "Bedrock event-stream framing decoder",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T11.8.3",
+              "title": "Model-id mapping for replay against the first-party API",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-179",
+            "TC-180",
+            "TC-181",
+            "TC-182"
           ]
         }
       ]

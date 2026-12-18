@@ -26,23 +26,23 @@
     "levels": {
       "unit": {
         "description": "Pure Go tests of one package, table-driven, no network. Includes fuzz and compile-fail tests. Run with -race.",
-        "test_cases": 69
+        "test_cases": 83
       },
       "contract": {
         "description": "Golden wire fixtures for provider formats and scripted JSON-RPC sessions for MCP. Fixtures live in testdata/ and regenerate with -update.",
-        "test_cases": 11
+        "test_cases": 14
       },
       "integration": {
         "description": "Several packages together against internal/fakellm (httptest) and a temp-dir SQLite store. No real provider.",
-        "test_cases": 31
+        "test_cases": 39
       },
       "e2e": {
         "description": "The built binary run as a subprocess against internal/fakellm; asserts on stdout, stderr, exit code and files.",
-        "test_cases": 23
+        "test_cases": 26
       },
       "security": {
         "description": "Canary-leak scans, injection attempts and open-proxy checks. Zero tolerance: any failure blocks release.",
-        "test_cases": 5
+        "test_cases": 7
       },
       "performance": {
         "description": "Go benchmarks and a direct-versus-proxied load harness. Thresholds are loose in CI and strict on a quiet machine before release.",
@@ -165,33 +165,37 @@
     ]
   },
   "summary": {
-    "test_cases": 152,
-    "automated": 150,
+    "test_cases": 182,
+    "automated": 180,
     "manual": 2,
     "by_level": {
-      "unit": 69,
-      "e2e": 23,
-      "security": 5,
-      "integration": 31,
+      "unit": 83,
+      "e2e": 26,
+      "security": 7,
+      "integration": 39,
       "ci": 6,
-      "contract": 11,
+      "contract": 14,
       "performance": 5,
       "manual": 2
     },
     "by_priority": {
-      "P0": 125,
-      "P2": 5,
-      "P1": 22
+      "P0": 145,
+      "P2": 9,
+      "P1": 28
     },
     "by_milestone": {
       "M1": 61,
-      "M2": 27,
-      "M5": 10,
-      "M4": 25,
-      "M3": 29
+      "M2": 35,
+      "M5": 14,
+      "M4": 28,
+      "M3": 44
     },
-    "acceptance_criteria_total": 145,
-    "acceptance_criteria_covered": 145
+    "by_status": {
+      "passed": 33,
+      "not_run": 149
+    },
+    "acceptance_criteria_total": 174,
+    "acceptance_criteria_covered": 174
   },
   "test_cases": [
     {
@@ -320,8 +324,8 @@
       "automated": true,
       "procedure": "Run the proxy at debug level with a canary API key and canary body text; capture stderr.",
       "expected": "Neither canary appears anywhere in the log output.",
-      "status": "not_run",
-      "status_note": "Passes for the lifecycle server (e2e TestDebugLogsCarryNoCanary, unit TestExchangeNeverLogsSecrets). The proxy path does not exist until E2."
+      "status": "passed",
+      "status_note": "Now runs through the real proxy at debug level (e2e TestDebugLogsCarryNoCanary and TestSummaryCountsCapturedAndSkippedByReason)."
     },
     {
       "id": "TC-009",
@@ -354,7 +358,7 @@
       "procedure": "Send 5 eligible, 2 duplicate and 3 ineligible requests through the proxy.",
       "expected": "Summary reports captured 5, deduplicated 2, skipped 3 with reasons.",
       "status": "not_run",
-      "status_note": "Counter and summary logic is unit-tested (internal/capture). The integration run needs the proxy and store from E2 and E5."
+      "status_note": "Captured and skipped-by-reason counts are verified end to end (e2e TestSummaryCountsCapturedAndSkippedByReason). The deduplicated count needs the store (E5)."
     },
     {
       "id": "TC-011",
@@ -404,7 +408,7 @@
       "automated": true,
       "procedure": "Through the proxy and directly, send GET /v1/models, POST /v1/messages, and requests that the fake upstream answers 400 and 500.",
       "expected": "Status, headers (minus hop-by-hop) and body bytes are identical in each pair.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-014",
@@ -420,7 +424,7 @@
       "automated": true,
       "procedure": "Send x-api-key and Authorization headers through the proxy.",
       "expected": "Fake upstream records both values exactly.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-015",
@@ -436,7 +440,8 @@
       "automated": true,
       "procedure": "Start record with defaults and inspect the listening address; start with --listen 0.0.0.0:7070.",
       "expected": "First binds 127.0.0.1 only; second logs a warning.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Run in-process (cli TestNonLoopbackListenWarns) plus the config default test, not against port 7070 of the built binary."
     },
     {
       "id": "TC-016",
@@ -452,7 +457,7 @@
       "automated": true,
       "procedure": "Send requests with an absolute-URI request line and with a spoofed Host header naming a second fake server.",
       "expected": "Only the configured upstream receives traffic.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-017",
@@ -468,7 +473,7 @@
       "automated": true,
       "procedure": "Stop the fake upstream, send a request, restart it, send another.",
       "expected": "First gets 502 with an llmtap error body; second succeeds.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-018",
@@ -484,7 +489,7 @@
       "automated": true,
       "procedure": "Rewrite requests offering `br, gzip`, `br` only, and none.",
       "expected": "Outbound header is `gzip`, `identity`, and absent respectively.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-019",
@@ -500,7 +505,7 @@
       "automated": true,
       "procedure": "Fake upstream emits 5 chunks 100 ms apart; measure when the client sees the first.",
       "expected": "Client receives chunk 1 within 50 ms of emission, not after 500 ms.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-020",
@@ -516,7 +521,7 @@
       "automated": true,
       "procedure": "Property test: random payloads read with random buffer sizes.",
       "expected": "Bytes read by the caller equal the source and equal the captured copy.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-021",
@@ -532,7 +537,7 @@
       "automated": true,
       "procedure": "Client streams a request body slowly; fake upstream timestamps its first received byte.",
       "expected": "Upstream sees the first bytes before the client finishes sending.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-022",
@@ -548,7 +553,7 @@
       "automated": true,
       "procedure": "Upstream returns 20 MiB with the default cap.",
       "expected": "Client receives all 20 MiB; zero cases stored; skipped[oversized] is 1.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-023",
@@ -564,7 +569,7 @@
       "automated": true,
       "procedure": "Inject a store whose Save blocks 5 s; send 20 requests.",
       "expected": "Client latency stays within the normal overhead budget.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-024",
@@ -580,7 +585,7 @@
       "automated": true,
       "procedure": "Fill the queue with workers paused; enqueue 10 more.",
       "expected": "Enqueue returns immediately; dropped counter is 10.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-025",
@@ -596,7 +601,8 @@
       "automated": true,
       "procedure": "Send 50 requests then SIGTERM immediately.",
       "expected": "Process exits 0; store contains all 50 cases.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Asserts the summary reports all 50 exchanges captured; there is no store to inspect until E5."
     },
     {
       "id": "TC-026",
@@ -612,7 +618,7 @@
       "automated": true,
       "procedure": "Inject an adapter that panics.",
       "expected": "Client receives the full correct response; error counter is 1; process alive.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-027",
@@ -628,7 +634,8 @@
       "automated": true,
       "procedure": "Capture a gzip response.",
       "expected": "Normaliser receives plain JSON; client bytes equal upstream bytes.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Decode covered in capture.TestProcessDecodesGzipCopy; client bytes covered by the gzip case of TC-013."
     },
     {
       "id": "TC-028",
@@ -645,7 +652,7 @@
       "automated": true,
       "procedure": "Parse streams with CRLF, comments, multi-line data and events split across arbitrary read boundaries.",
       "expected": "Events emitted match the expected sequence in every case.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-029",
@@ -661,7 +668,7 @@
       "automated": true,
       "procedure": "Run recorded-shape fixtures (text, tool use, thinking, mixed) through the accumulator.",
       "expected": "Output equals the paired non-streaming Message fixture.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-030",
@@ -677,7 +684,7 @@
       "automated": true,
       "procedure": "Run fixtures (text, parallel tool calls, usage chunk present and absent).",
       "expected": "Output equals the paired chat.completion fixture.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-031",
@@ -693,7 +700,7 @@
       "automated": true,
       "procedure": "Feed a stream cut before message_stop and one cut before [DONE].",
       "expected": "Both return ErrIncomplete; skipped[incomplete] increments; nothing stored.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-032",
@@ -709,7 +716,7 @@
       "automated": true,
       "procedure": "go test -fuzz over the parser and both accumulators.",
       "expected": "No panics; errors are returned as values.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-033",
@@ -725,7 +732,7 @@
       "automated": true,
       "procedure": "Proxy a 429, a 500, GET /v1/models and POST /v1/messages/count_tokens.",
       "expected": "All four reach the client correctly; zero cases stored.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-034",
@@ -741,7 +748,7 @@
       "automated": true,
       "procedure": "Client closes the connection after the second SSE chunk.",
       "expected": "No case stored; skipped[aborted] is 1.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-035",
@@ -757,7 +764,7 @@
       "automated": true,
       "procedure": "Trigger each skip reason once.",
       "expected": "Each counter is exactly 1.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-036",
@@ -2640,6 +2647,486 @@
       "procedure": "Run record in an empty git repo, then git status.",
       "expected": ".llmtap/ contents do not appear as untracked files.",
       "status": "not_run"
+    },
+    {
+      "id": "TC-153",
+      "title": "OAuth bearer and workspace headers pass through and are not stored",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.1",
+      "acceptance_criteria_ids": [
+        "AC11.1.1"
+      ],
+      "automated": true,
+      "procedure": "Proxy a request carrying Authorization: Bearer, x-api-key and anthropic-workspace-id; inspect the upstream's request log and the captured exchange.",
+      "expected": "Upstream received all three unchanged; the exchange holds none of them.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-154",
+      "title": "Credential resolution order",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.1",
+      "acceptance_criteria_ids": [
+        "AC11.1.2"
+      ],
+      "automated": true,
+      "procedure": "Resolve with each combination of API key, auth token and a fake ant binary on PATH.",
+      "expected": "API key wins, then auth token as a bearer header, then the ant token; the header used matches the credential type.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-155",
+      "title": "No credential exits 2 with sign-in guidance",
+      "level": "e2e",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.1",
+      "acceptance_criteria_ids": [
+        "AC11.1.3"
+      ],
+      "automated": true,
+      "procedure": "Run replay with no credential env vars and no ant on PATH.",
+      "expected": "Exit 2; message names `ant auth login` then ANTHROPIC_API_KEY; fake provider received zero requests.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-156",
+      "title": "Version and beta headers replayed",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.1",
+      "acceptance_criteria_ids": [
+        "AC11.1.4"
+      ],
+      "automated": true,
+      "procedure": "Replay a case captured with anthropic-version and two anthropic-beta values, then again with --anthropic-version.",
+      "expected": "Fake provider sees the stored headers the first time and the override the second.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-157",
+      "title": "Current request features round-trip",
+      "level": "contract",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.2",
+      "acceptance_criteria_ids": [
+        "AC11.2.1"
+      ],
+      "automated": true,
+      "procedure": "For a fixture per feature: Normalise, BuildRequest with an empty override, compare with the captured request.",
+      "expected": "Semantically identical apart from stream=false, for every fixture.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-158",
+      "title": "Mid-conversation system messages are preserved",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.2",
+      "acceptance_criteria_ids": [
+        "AC11.2.2"
+      ],
+      "automated": true,
+      "procedure": "Apply --prompt to a case with a top-level system prompt and a `role: system` message later in the conversation.",
+      "expected": "Top-level system replaced; the in-conversation message unchanged and flagged in the case summary.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-159",
+      "title": "Thread requests are skipped",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.2",
+      "acceptance_criteria_ids": [
+        "AC11.2.3"
+      ],
+      "automated": true,
+      "procedure": "Normalise a request with a `thread` field.",
+      "expected": "ErrUnsupported with reason thread.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-160",
+      "title": "External-reference failures are reported as such",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M2",
+      "epic_id": "E11",
+      "feature_id": "F11.2",
+      "acceptance_criteria_ids": [
+        "AC11.2.4"
+      ],
+      "automated": true,
+      "procedure": "Replay a case referencing a file id; the fake provider answers 404 for the file.",
+      "expected": "Result is replay_error with reason external-reference; it does not count as a regression.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-161",
+      "title": "Capability lookup and override",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.3",
+      "acceptance_criteria_ids": [
+        "AC11.3.1"
+      ],
+      "automated": true,
+      "procedure": "Look up a listed model, an unlisted model and a model overridden in config.",
+      "expected": "Listed model returns its row; unlisted returns unknown (treated as permissive, with a warning); the override wins.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-162",
+      "title": "Temperature is not pinned where it is rejected",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.3",
+      "acceptance_criteria_ids": [
+        "AC11.3.2"
+      ],
+      "automated": true,
+      "procedure": "Replay with --temperature-zero against a model whose row rejects sampling parameters.",
+      "expected": "No temperature sent; one warning; report notes sampling was not pinned.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-163",
+      "title": "Pre-flight reports incompatible cases",
+      "level": "e2e",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.3",
+      "acceptance_criteria_ids": [
+        "AC11.3.3"
+      ],
+      "automated": true,
+      "procedure": "Replay --model NEW over cases that use a fixed thinking budget, forced tool_choice and a prefill.",
+      "expected": "Each case listed under its reason and skipped as incompatible; zero requests sent for them; exit code unaffected by them alone.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-164",
+      "title": "Adapt rewrites and records",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.3",
+      "acceptance_criteria_ids": [
+        "AC11.3.4"
+      ],
+      "automated": true,
+      "procedure": "Run --adapt over the same cases.",
+      "expected": "Budget and forced-choice cases rewritten with the change recorded; the prefill case still skipped.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-165",
+      "title": "Thinking blocks in history follow the stated policy",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.3",
+      "acceptance_criteria_ids": [
+        "AC11.3.5"
+      ],
+      "automated": true,
+      "procedure": "Replay a multi-turn case containing thinking blocks with a changed system prompt against the fake provider.",
+      "expected": "The request matches the documented policy and the report states what was done to the blocks.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-166",
+      "title": "Refusal verdicts",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.4",
+      "acceptance_criteria_ids": [
+        "AC11.4.1"
+      ],
+      "automated": true,
+      "procedure": "Evaluate answered-then-refused and refused-then-refused pairs.",
+      "expected": "regressed with category in the reason; equivalent; no judge call in either.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-167",
+      "title": "Stop reason change is a structural note",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.4",
+      "acceptance_criteria_ids": [
+        "AC11.4.2"
+      ],
+      "automated": true,
+      "procedure": "Evaluate a pair where the replay ended with max_tokens.",
+      "expected": "Judge input carries a note naming both stop reasons; the case shows the change.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-168",
+      "title": "Thinking never reaches the judge or the report",
+      "level": "security",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.4",
+      "acceptance_criteria_ids": [
+        "AC11.4.3"
+      ],
+      "automated": true,
+      "procedure": "Judge and render a case whose outputs contain thinking blocks with a canary.",
+      "expected": "Canary absent from the judge request and from every report format.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-169",
+      "title": "Server-tool cases are grouped",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.4",
+      "acceptance_criteria_ids": [
+        "AC11.4.4"
+      ],
+      "automated": true,
+      "procedure": "Render a run with one regression in a web-search case and one in a plain case.",
+      "expected": "The two appear under separate headings with the live-results caveat on the first.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-170",
+      "title": "Claude judge request shape",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.5",
+      "acceptance_criteria_ids": [
+        "AC11.5.1"
+      ],
+      "automated": true,
+      "procedure": "Judge one pair with a Claude judge against the fake provider.",
+      "expected": "Request has output_config.format with the verdict schema and no tool_choice, prefill, temperature, top_p or top_k.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-171",
+      "title": "Default Claude judge",
+      "level": "unit",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.5",
+      "acceptance_criteria_ids": [
+        "AC11.5.2"
+      ],
+      "automated": true,
+      "procedure": "Resolve the default judge for an Opus, a Sonnet and a Haiku generation model.",
+      "expected": "Haiku for the first two; a different model for the third.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-172",
+      "title": "Refused or truncated judgement is an error",
+      "level": "integration",
+      "priority": "P0",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.5",
+      "acceptance_criteria_ids": [
+        "AC11.5.3"
+      ],
+      "automated": true,
+      "procedure": "Fake judge returns stop_reason refusal, then max_tokens.",
+      "expected": "Both recorded as judge_error with the stop reason.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-173",
+      "title": "Price table is complete and overridable",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.6",
+      "acceptance_criteria_ids": [
+        "AC11.6.1"
+      ],
+      "automated": true,
+      "procedure": "Load the table; override one model in config.",
+      "expected": "Every listed model has all four rates and the table has a checked-on date; the override wins.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-174",
+      "title": "Cache, tier and fast-mode cost",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.6",
+      "acceptance_criteria_ids": [
+        "AC11.6.2"
+      ],
+      "automated": true,
+      "procedure": "Compute cost for usage with cache tokens, for a prompt past a tier boundary, and for fast-mode usage.",
+      "expected": "Each matches the hand-computed figure.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-175",
+      "title": "Stale table and partner platforms",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M3",
+      "epic_id": "E11",
+      "feature_id": "F11.6",
+      "acceptance_criteria_ids": [
+        "AC11.6.3"
+      ],
+      "automated": true,
+      "procedure": "Compute cost with the clock 91 days past the checked-on date, and for a case captured from a partner platform.",
+      "expected": "A staleness warning in the first; unknown cost in the second.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-176",
+      "title": "Agent-style session records through the proxy",
+      "level": "e2e",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E11",
+      "feature_id": "F11.7",
+      "acceptance_criteria_ids": [
+        "AC11.7.1"
+      ],
+      "automated": true,
+      "procedure": "Drive a scripted multi-turn tool-use session with a bearer token through record against the fake provider.",
+      "expected": "Every turn proxied correctly; cases captured; no credential stored.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-177",
+      "title": "Capture filters",
+      "level": "integration",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E11",
+      "feature_id": "F11.7",
+      "acceptance_criteria_ids": [
+        "AC11.7.2"
+      ],
+      "automated": true,
+      "procedure": "Record 100 requests across two models with --capture-model A --capture-rate 0.1 and a fixed seed.",
+      "expected": "Only model A cases stored, about a tenth of them; the rest counted as skipped with a filter reason.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-178",
+      "title": "Conversation grouping",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E11",
+      "feature_id": "F11.7",
+      "acceptance_criteria_ids": [
+        "AC11.7.3"
+      ],
+      "automated": true,
+      "procedure": "Group cases from two interleaved conversations of four turns each.",
+      "expected": "Two groups of four in turn order; last-turn selection returns two cases.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-179",
+      "title": "Platform requests are detected and normalised",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M5",
+      "epic_id": "E11",
+      "feature_id": "F11.8",
+      "acceptance_criteria_ids": [
+        "AC11.8.1"
+      ],
+      "automated": true,
+      "procedure": "Normalise a fixture request and response for each platform.",
+      "expected": "Each becomes an Anthropic case with the right model and platform.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-180",
+      "title": "Platform streams reassemble or are skipped",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M5",
+      "epic_id": "E11",
+      "feature_id": "F11.8",
+      "acceptance_criteria_ids": [
+        "AC11.8.2"
+      ],
+      "automated": true,
+      "procedure": "Run a fixture stream per platform, and one in an unknown framing.",
+      "expected": "Known framings match their non-streaming fixture; the unknown one is skipped as undecodable.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-181",
+      "title": "Platform credentials are never stored",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M5",
+      "epic_id": "E11",
+      "feature_id": "F11.8",
+      "acceptance_criteria_ids": [
+        "AC11.8.3"
+      ],
+      "automated": true,
+      "procedure": "Record platform requests carrying an AWS Authorization signature and a cloud bearer token as canaries; byte-scan the store.",
+      "expected": "Zero canary occurrences.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-182",
+      "title": "Platform case replays with a model mapping",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M5",
+      "epic_id": "E11",
+      "feature_id": "F11.8",
+      "acceptance_criteria_ids": [
+        "AC11.8.3"
+      ],
+      "automated": true,
+      "procedure": "Build a replay request for a Bedrock-captured case with and without a mapping for its model id.",
+      "expected": "Mapped: first-party request with the mapped id. Unmapped: skipped with a reason naming the id.",
+      "status": "not_run"
     }
   ],
   "traceability": {
@@ -2883,6 +3370,52 @@
         "TC-150",
         "TC-151",
         "TC-152"
+      ],
+      "F11.1": [
+        "TC-153",
+        "TC-154",
+        "TC-155",
+        "TC-156"
+      ],
+      "F11.2": [
+        "TC-157",
+        "TC-158",
+        "TC-159",
+        "TC-160"
+      ],
+      "F11.3": [
+        "TC-161",
+        "TC-162",
+        "TC-163",
+        "TC-164",
+        "TC-165"
+      ],
+      "F11.4": [
+        "TC-166",
+        "TC-167",
+        "TC-168",
+        "TC-169"
+      ],
+      "F11.5": [
+        "TC-170",
+        "TC-171",
+        "TC-172"
+      ],
+      "F11.6": [
+        "TC-173",
+        "TC-174",
+        "TC-175"
+      ],
+      "F11.7": [
+        "TC-176",
+        "TC-177",
+        "TC-178"
+      ],
+      "F11.8": [
+        "TC-179",
+        "TC-180",
+        "TC-181",
+        "TC-182"
       ]
     },
     "by_acceptance_criterion": {
@@ -3339,6 +3872,94 @@
       ],
       "AC10.4.3": [
         "TC-152"
+      ],
+      "AC11.1.1": [
+        "TC-153"
+      ],
+      "AC11.1.2": [
+        "TC-154"
+      ],
+      "AC11.1.3": [
+        "TC-155"
+      ],
+      "AC11.1.4": [
+        "TC-156"
+      ],
+      "AC11.2.1": [
+        "TC-157"
+      ],
+      "AC11.2.2": [
+        "TC-158"
+      ],
+      "AC11.2.3": [
+        "TC-159"
+      ],
+      "AC11.2.4": [
+        "TC-160"
+      ],
+      "AC11.3.1": [
+        "TC-161"
+      ],
+      "AC11.3.2": [
+        "TC-162"
+      ],
+      "AC11.3.3": [
+        "TC-163"
+      ],
+      "AC11.3.4": [
+        "TC-164"
+      ],
+      "AC11.3.5": [
+        "TC-165"
+      ],
+      "AC11.4.1": [
+        "TC-166"
+      ],
+      "AC11.4.2": [
+        "TC-167"
+      ],
+      "AC11.4.3": [
+        "TC-168"
+      ],
+      "AC11.4.4": [
+        "TC-169"
+      ],
+      "AC11.5.1": [
+        "TC-170"
+      ],
+      "AC11.5.2": [
+        "TC-171"
+      ],
+      "AC11.5.3": [
+        "TC-172"
+      ],
+      "AC11.6.1": [
+        "TC-173"
+      ],
+      "AC11.6.2": [
+        "TC-174"
+      ],
+      "AC11.6.3": [
+        "TC-175"
+      ],
+      "AC11.7.1": [
+        "TC-176"
+      ],
+      "AC11.7.2": [
+        "TC-177"
+      ],
+      "AC11.7.3": [
+        "TC-178"
+      ],
+      "AC11.8.1": [
+        "TC-179"
+      ],
+      "AC11.8.2": [
+        "TC-180"
+      ],
+      "AC11.8.3": [
+        "TC-181",
+        "TC-182"
       ]
     }
   }
