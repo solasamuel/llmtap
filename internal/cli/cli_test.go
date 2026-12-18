@@ -291,7 +291,7 @@ func TestRecordShutdownIsNotDelayedByUnusedConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	time.Sleep(50 * time.Millisecond) // let the server accept it
 
 	cancel()
