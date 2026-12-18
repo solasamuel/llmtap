@@ -132,7 +132,7 @@
           "description": "Cobra root command with subcommand stubs and a single place that maps errors to process exit codes.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 4.0,
           "acceptance_criteria": [
@@ -159,28 +159,28 @@
               "title": "Initialise module github.com/solasamuel/llmtap: main.go at the module root, everything else under internal/",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.2",
               "title": "Cobra root command, subcommand stubs, version command with ldflags build info",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.3",
               "title": "Typed error kinds and central exit-code mapping in main",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.4",
               "title": "Signal handling wired to a root context",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -196,7 +196,7 @@
           "description": "One Config struct loaded from flags, environment and an optional llmtap.yaml.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.1"
           ],
@@ -221,21 +221,21 @@
               "title": "Config struct and layered loader with strict YAML decoding",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.2.2",
               "title": "Validation with field-named errors",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.2.3",
               "title": "--print-config showing effective config with secrets masked",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -250,7 +250,7 @@
           "description": "Structured logs on stderr and atomic counters that explain what the proxy did and did not capture.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F1.1"
           ],
@@ -275,28 +275,29 @@
               "title": "slog setup with --log-level and --log-format",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.3.2",
               "title": "Atomic counters struct and shutdown summary",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.3.3",
               "title": "Request LogValuer that emits only method, path, status, sizes and timings",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-008",
             "TC-009",
             "TC-010"
-          ]
+          ],
+          "status_note": "All tasks done. Stays in progress until TC-008 and TC-010 can run through the real proxy (E2)."
         },
         {
           "id": "F1.4",
@@ -304,7 +305,7 @@
           "description": "A CI pipeline that makes the quality gates in the test plan automatic.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [],
           "estimate_hours": 2.5,
           "acceptance_criteria": [
@@ -327,34 +328,35 @@
               "title": "GitHub Actions workflow: lint, race tests, build matrix",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.2",
               "title": "golangci-lint configuration",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.3",
               "title": "Makefile targets: build, test, lint, cover, demo",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.4",
               "title": "Coverage gate script with per-package thresholds",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-011",
             "TC-012"
-          ]
+          ],
+          "status_note": "All tasks done. Stays in progress until TC-011 has run: the workflow needs a pushed branch."
         }
       ]
     },
