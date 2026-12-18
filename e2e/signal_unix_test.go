@@ -5,6 +5,7 @@ package e2e
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os/exec"
 	"strings"
@@ -12,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/solasamuel/llmtap/internal/fakellm"
 )
 
 type lockedBuffer struct {
@@ -32,6 +35,7 @@ func (l *lockedBuffer) String() string {
 }
 
 type recorder struct {
+	upstream       *fakellm.Server
 	cmd            *exec.Cmd
 	stdout, stderr *lockedBuffer
 }
@@ -39,8 +43,9 @@ type recorder struct {
 // startRecord starts `llmtap record` and returns once it reports that it is listening.
 func startRecord(t *testing.T, extra ...string) *recorder {
 	t.Helper()
-	args := append([]string{"record", "--upstream", "https://api.example.com", "--store", "cases.db", "--listen", "127.0.0.1:0"}, extra...)
-	r := &recorder{cmd: exec.Command(bin, args...), stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
+	up := fakellm.New(t)
+	args := append([]string{"record", "--upstream", up.URL, "--store", "cases.db", "--listen", "127.0.0.1:0"}, extra...)
+	r := &recorder{upstream: up, cmd: exec.Command(bin, args...), stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
 	r.cmd.Dir = t.TempDir()
 	r.cmd.Env = []string{}
 	r.cmd.Stdout, r.cmd.Stderr = r.stdout, r.stderr
@@ -155,5 +160,79 @@ func TestDebugLogsCarryNoCanary(t *testing.T) {
 	}
 	if n := strings.Count(logs, `"msg":"request"`); n != 3 {
 		t.Errorf("want 3 request log lines at debug level, got %d:\n%s", n, logs)
+	}
+}
+
+// TC-025: SIGTERM lets in-flight work finish and drains the capture queue (AC2.3.3).
+func TestSigtermDrainsTheCaptureQueue(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	addr := r.addr(t)
+	client := &http.Client{Timeout: 5 * time.Second}
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := client.Post("http://"+addr+"/v1/messages", "application/json", strings.NewReader(`{"model":"m","messages":[]}`))
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			_, _ = io.Copy(io.Discard, resp.Body)
+			_ = resp.Body.Close()
+		}()
+	}
+	wg.Wait()
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	if !strings.Contains(r.stderr.String(), "captured      50\n") {
+		t.Fatalf("summary should report all 50 exchanges:\n%s", r.stderr.String())
+	}
+}
+
+// End to end over the whole capture path: streamed and plain responses are
+// captured, an error response and a non-generation endpoint are skipped, and
+// the summary says so by reason (AC1.3.3, AC2.5.1, AC2.5.3).
+func TestSummaryCountsCapturedAndSkippedByReason(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	r.upstream.On("POST", "/v1/chat/completions", fakellm.Response{Status: 429, Body: []byte(`{"error":{"type":"rate_limit"}}`)})
+	base := "http://" + r.addr(t)
+	client := &http.Client{Timeout: 5 * time.Second}
+	send := func(method, path, body string) string {
+		t.Helper()
+		req, err := http.NewRequest(method, base+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("x-api-key", "sk-ant-"+canary)
+		resp, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = resp.Body.Close() }()
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	if got := send("POST", "/v1/messages", `{"model":"m","messages":[]}`); !strings.Contains(got, "Hello from fakellm.") {
+		t.Errorf("plain response = %q", got)
+	}
+	if got := send("POST", "/v1/messages", `{"model":"m","stream":true,"messages":[]}`); !strings.Contains(got, "event: message_stop") {
+		t.Errorf("streamed response = %q", got)
+	}
+	send("POST", "/v1/chat/completions", `{"model":"m"}`)
+	send("GET", "/v1/models", "")
+
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d", code)
+	}
+	logs := r.stderr.String()
+	for _, want := range []string{"captured      2\n", "skipped       2 (status 1, endpoint 1)\n", "errors        0\n", "dropped       0\n"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("summary lacks %q:\n%s", strings.TrimSpace(want), logs)
+		}
+	}
+	if strings.Contains(logs, canary) {
+		t.Error("stderr leaks the API key")
 	}
 }

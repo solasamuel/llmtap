@@ -6,14 +6,18 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
+	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
-	"github.com/solasamuel/llmtap/internal/logging"
+	"github.com/solasamuel/llmtap/internal/proxy"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -38,10 +42,12 @@ func (a *app) recordCmd() *cobra.Command {
 }
 
 // record owns the proxy's lifecycle: listen, serve until ctx is cancelled,
-// shut down gracefully, then print the capture summary. The proxy handler
-// itself arrives with epic E2; until then every request is answered 501 and
-// nothing is captured.
+// shut down gracefully, then print the capture summary.
 func (a *app) record(ctx context.Context) error {
+	upstream, err := url.Parse(a.cfg.Upstream)
+	if err != nil { // config.Validate has already accepted it
+		return exit.Usagef("upstream: %v", err)
+	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
@@ -50,16 +56,42 @@ func (a *app) record(ctx context.Context) error {
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
+	// Each exchange is decoded and, if streamed, reassembled. Persistence
+	// arrives with the store (epic E5); until then the result is discarded.
+	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
+	assemblers := map[string]capture.Assembler{}
+	for _, ad := range adapters {
+		assemblers[ad.Name()] = ad
+	}
+	process := capture.NewProcessor(assemblers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
+
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{
-		Handler:           a.notImplementedHandler(),
+		Handler: proxy.New(proxy.Options{
+			Upstream:        upstream,
+			Log:             a.log,
+			Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
+			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
+			Counters:        counters,
+			Match: func(method, path string) (string, bool) {
+				ad, ok := adapters.Find(method, path)
+				if !ok {
+					return "", false
+				}
+				return ad.Name(), true
+			},
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnState:         unused.track,
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 	a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
-	a.log.Warn("the capturing proxy is not implemented yet: requests are answered 501 and nothing is captured")
+	if !isLoopback(a.cfg.Listen) {
+		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
+	}
+	a.log.Warn("the golden store is not implemented yet: exchanges are captured and counted, then discarded")
 
 	select {
 	case err := <-serveErr:
@@ -70,28 +102,27 @@ func (a *app) record(ctx context.Context) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), a.cfg.Capture.DrainTimeout)
 	defer cancel()
 	unused.close()
+	// In-flight requests finish first, then the capture queue drains; both
+	// share the drain timeout.
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		_ = pipeline.Close(shutdownCtx)
+		return exit.Runtimef("shutdown: %v", err)
+	}
+	if err := pipeline.Close(shutdownCtx); err != nil {
 		return exit.Runtimef("shutdown: %v", err)
 	}
 	return nil
 }
 
-func (a *app) notImplementedHandler() http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		body := []byte(`{"error":{"type":"llmtap_not_implemented","message":"the capturing proxy is not implemented yet"}}` + "\n")
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotImplemented)
-		n, _ := w.Write(body)
+// captureWorkers is how many goroutines process captured exchanges. SQLite
+// has one writer, so more workers would only help the CPU-bound steps.
+const captureWorkers = 2
 
-		ex := logging.FromRequest(r)
-		ex.Status = http.StatusNotImplemented
-		ex.RequestBytes = max(r.ContentLength, 0)
-		ex.ResponseBytes = int64(n)
-		ex.Duration = time.Since(start)
-		a.log.Debug("request", "http", ex)
-	})
-}
+// maxDecodedFactor bounds how far a compressed response may expand, as a
+// multiple of the capture cap.
+const maxDecodedFactor = 8
+
+func discard(context.Context, *capture.Exchange) error { return nil }
 
 // unusedConns tracks connections that have been accepted but have not yet
 // sent a request. HTTP clients pre-dial such connections, and
@@ -120,4 +151,18 @@ func (u *unusedConns) close() {
 	for c := range u.conns {
 		_ = c.Close()
 	}
+}
+
+// isLoopback reports whether a host:port listen address is reachable only
+// from this machine.
+func isLoopback(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
