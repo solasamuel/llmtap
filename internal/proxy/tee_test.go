@@ -2,7 +2,6 @@ package proxy
 
 import (
 	"bytes"
-	"errors"
 	"io"
 	"math/rand"
 	"testing"
@@ -109,10 +108,8 @@ func TestTeeBodyClosedEarlyOrFailedIsIncomplete(t *testing.T) {
 	})
 	t.Run("read error", func(t *testing.T) {
 		complete := true
-		boom := errors.New("connection reset")
 		tee := newTeeBody(io.NopCloser(iotest.TimeoutReader(bytes.NewReader([]byte("0123456789")))), 100, func(_ []byte, c, _ bool) { complete = c })
 		_, _ = io.ReadAll(tee)
-		_ = boom
 		_ = tee.Close()
 		if complete {
 			t.Fatal("a body that failed mid-read must not be complete")

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/logging"
 )
 
@@ -24,7 +25,20 @@ type Options struct {
 	Log      *slog.Logger
 	// Transport overrides the outbound transport; nil uses NewTransport.
 	Transport http.RoundTripper
+
+	// Capture receives each completed exchange. It is called after the
+	// client has the whole response, and it must not block: hand the
+	// exchange to a queue. Nil disables capture and bodies are not copied.
+	Capture func(*capture.Exchange)
+	// MaxCaptureBytes caps the copy kept of each body. An exchange with a
+	// larger request or response is relayed in full but not captured.
+	MaxCaptureBytes int64
+	// Counters records why exchanges were not captured. Required with Capture.
+	Counters *capture.Counters
 }
+
+// DefaultMaxCaptureBytes is used when Options.MaxCaptureBytes is zero.
+const DefaultMaxCaptureBytes = 8 << 20
 
 // NewTransport returns the outbound transport. Compression is not negotiated
 // behind the client's back: the client's own Accept-Encoding (narrowed, see
@@ -39,11 +53,24 @@ func NewTransport() *http.Transport {
 }
 
 type startKey struct{}
+type pendingKey struct{}
+
+// pending is an exchange in flight.
+type pending struct {
+	ex  *capture.Exchange
+	req *teeBody // nil when the request has no body
+}
 
 // New returns the proxy handler.
 func New(o Options) http.Handler {
 	if o.Transport == nil {
 		o.Transport = NewTransport()
+	}
+	if o.MaxCaptureBytes <= 0 {
+		o.MaxCaptureBytes = DefaultMaxCaptureBytes
+	}
+	if o.Capture != nil && o.Counters == nil {
+		o.Counters = &capture.Counters{}
 	}
 	p := &proxy{o: o}
 	rp := &httputil.ReverseProxy{
@@ -60,7 +87,24 @@ func New(o Options) http.Handler {
 		ErrorHandler:   p.badGateway,
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		rp.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), startKey{}, time.Now())))
+		start := time.Now()
+		ctx := context.WithValue(r.Context(), startKey{}, start)
+		if o.Capture != nil {
+			pd := &pending{ex: &capture.Exchange{
+				Method:    r.Method,
+				Path:      r.URL.Path,
+				Header:    capture.PickSafeHeaders(r.Header),
+				StartedAt: start,
+			}}
+			if r.Body != nil && r.Body != http.NoBody {
+				// The transport reads the request body through the tee as it
+				// sends it upstream; nothing is read ahead of the upload.
+				pd.req = newTeeBody(r.Body, o.MaxCaptureBytes, nil)
+				r.Body = pd.req
+			}
+			ctx = context.WithValue(ctx, pendingKey{}, pd)
+		}
+		rp.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
@@ -68,7 +112,39 @@ type proxy struct{ o Options }
 
 func (p *proxy) modifyResponse(resp *http.Response) error {
 	p.logRequest(resp.Request, resp.StatusCode)
+	pd, ok := resp.Request.Context().Value(pendingKey{}).(*pending)
+	if !ok || resp.StatusCode == http.StatusSwitchingProtocols {
+		return nil // an upgraded connection's body must stay writable; leave it alone
+	}
+	ex := pd.ex
+	ex.Status = resp.StatusCode
+	ex.ContentEncoding = resp.Header.Get("Content-Encoding")
+	ex.Stream = strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream")
+	ex.TTFB = time.Since(ex.StartedAt)
+	resp.Body = newTeeBody(resp.Body, p.o.MaxCaptureBytes, func(body []byte, complete, oversized bool) {
+		p.finish(pd, body, complete, oversized)
+	})
 	return nil
+}
+
+// finish runs once the response body has been relayed and closed.
+func (p *proxy) finish(pd *pending, body []byte, complete, oversized bool) {
+	ex := pd.ex
+	ex.Latency = time.Since(ex.StartedAt)
+	if pd.req != nil {
+		var reqOver bool
+		ex.RequestBody, reqOver = pd.req.snapshot()
+		oversized = oversized || reqOver
+	}
+	switch {
+	case !complete:
+		return
+	case oversized:
+		p.o.Counters.Skipped(capture.SkipOversized)
+		return
+	}
+	ex.ResponseBody = body
+	p.o.Capture(ex)
 }
 
 func (p *proxy) logRequest(r *http.Request, status int) {
