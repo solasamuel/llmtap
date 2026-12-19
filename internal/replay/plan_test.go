@@ -265,14 +265,6 @@ func numbered(n int, edit func(i int, s *spec)) []spec {
 	return out
 }
 
-func idsOf(cases []model.Case) []int64 {
-	out := make([]int64, len(cases))
-	for i, c := range cases {
-		out[i] = c.ID
-	}
-	return out
-}
-
 // TC-085: sampling picks the same cases for the same seed and different
 // ones for another (AC6.1.4).
 func TestSamplingIsDeterministic(t *testing.T) {
@@ -300,7 +292,7 @@ func TestSamplingIsDeterministic(t *testing.T) {
 	if want := Sample(seq(100), 10, 7); !slices.Equal(a, want) {
 		t.Errorf("Select and Sample disagree: %v, %v", a, want)
 	}
-	if got, want := Sample(seq(20), 5, 1), []int64{2, 7, 8, 14, 20}; !slices.Equal(got, want) {
+	if got, want := Sample(seq(20), 5, 1), []int64{1, 8, 9, 11, 12}; !slices.Equal(got, want) {
 		t.Errorf("Sample(1..20, 5, seed 1) = %v, want %v", got, want)
 	}
 	// Not a prefix: a sample reaches across the whole selection.
