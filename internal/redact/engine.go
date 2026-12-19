@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"unsafe"
 
 	"github.com/solasamuel/llmtap/internal/jsonx"
 )
@@ -182,12 +182,14 @@ func (e *Engine) JSON(doc []byte) ([]byte, Findings, error) {
 // text redacts one string value. A string that is itself a JSON object or
 // array is unpacked, so key rules and detectors see what is inside it.
 func (e *Engine) text(s string, f Findings, depth int) (string, bool) {
-	if depth < maxDepth && looksLikeJSON(s) && json.Valid(bytesOf(s)) {
-		out := e.rewrite(bytesOf(s), f, depth+1)
-		if len(out) == len(s) && view(out) == s {
-			return s, false
+	if depth < maxDepth && looksLikeJSON(s) {
+		if doc := []byte(s); json.Valid(doc) {
+			out := e.rewrite(doc, f, depth+1)
+			if bytes.Equal(out, doc) {
+				return s, false
+			}
+			return string(out), true
 		}
-		return string(out), true
 	}
 	out := s
 	// A replacement can expose a match that a boundary hid the first time
@@ -365,28 +367,7 @@ func unquote(tok []byte) string {
 			break
 		}
 	}
-	return view(tok[1 : len(tok)-1])
-}
-
-// view returns b as a string without copying it. The scanner reads a
-// megabyte of strings per megabyte of body, almost all of which it then
-// leaves alone, and copying each one first was the largest cost in the
-// profile. It is safe here because the document is not modified while it
-// is being scanned and no view outlives the call: anything kept is built
-// fresh by quote, keyed or a strings.Builder.
-func view(b []byte) string {
-	if len(b) == 0 {
-		return ""
-	}
-	return unsafe.String(&b[0], len(b))
-}
-
-// bytesOf is the reverse of view, for read-only use.
-func bytesOf(s string) []byte {
-	if s == "" {
-		return nil
-	}
-	return unsafe.Slice(unsafe.StringData(s), len(s))
+	return string(tok[1 : len(tok)-1])
 }
 
 // quote encodes a string as a JSON string token, leaving HTML characters

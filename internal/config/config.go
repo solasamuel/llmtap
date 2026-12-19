@@ -29,9 +29,12 @@ const DefaultFile = "llmtap.yaml"
 
 // Config is the effective configuration.
 type Config struct {
-	Upstream string           `yaml:"upstream"`
-	Listen   string           `yaml:"listen"`
-	Store    string           `yaml:"store"`
+	Upstream string `yaml:"upstream"`
+	Listen   string `yaml:"listen"`
+	Store    string `yaml:"store"`
+	// StateDir holds what llmtap keeps beside a project but never in the
+	// golden store: the redaction salt and, later, the run store.
+	StateDir string           `yaml:"state_dir"`
 	Log      Log              `yaml:"log"`
 	Capture  Capture          `yaml:"capture"`
 	Redact   Redact           `yaml:"redact"`
@@ -99,11 +102,12 @@ type Keys struct {
 // Default returns the built-in defaults.
 func Default() *Config {
 	return &Config{
-		Listen:  "127.0.0.1:7070",
-		Log:     Log{Level: "info", Format: "text"},
-		Capture: Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, DrainTimeout: 10 * time.Second},
-		Replay:  Replay{Concurrency: 4, Timeout: 120 * time.Second},
-		MCP:     MCP{MaxCases: 50, MaxCostUSD: 1},
+		Listen:   "127.0.0.1:7070",
+		StateDir: ".llmtap",
+		Log:      Log{Level: "info", Format: "text"},
+		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, DrainTimeout: 10 * time.Second},
+		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
+		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
 	}
 }
 
@@ -125,6 +129,7 @@ var setters = map[string]func(*Config, string) error{
 	"upstream":   func(c *Config, v string) error { c.Upstream = v; return nil },
 	"listen":     func(c *Config, v string) error { c.Listen = v; return nil },
 	"store":      func(c *Config, v string) error { c.Store = v; return nil },
+	"state_dir":  func(c *Config, v string) error { c.StateDir = v; return nil },
 	"log.level":  func(c *Config, v string) error { c.Log.Level = v; return nil },
 	"log.format": func(c *Config, v string) error { c.Log.Format = v; return nil },
 	"capture.max_bytes": func(c *Config, v string) (err error) {
@@ -301,15 +306,27 @@ func (c *Config) Validate() error {
 			return exit.Usagef("%s: must be %s", check.field, check.want)
 		}
 	}
+	if strings.TrimSpace(c.StateDir) == "" {
+		return exit.Usagef("state_dir: must not be empty")
+	}
 	if err := redact.ValidateAllowHeaders(c.Redact.AllowHeaders); err != nil {
 		return exit.Usagef("redact.allow_headers: %v", err)
 	}
+	for i, k := range c.Redact.Keys {
+		if strings.TrimSpace(k) == "" {
+			return exit.Usagef("redact.keys[%d]: must not be empty", i)
+		}
+	}
 	for i, p := range c.Redact.Patterns {
-		if p.Name == "" {
+		if strings.TrimSpace(p.Name) == "" {
 			return exit.Usagef("redact.patterns[%d].name: must not be empty", i)
 		}
-		if _, err := regexp.Compile(p.Regex); err != nil {
+		re, err := regexp.Compile(p.Regex)
+		if err != nil {
 			return exit.Usagef("redact.patterns[%d].regex: %v", i, err)
+		}
+		if re.MatchString("") {
+			return exit.Usagef("redact.patterns[%d].regex: matches the empty string, so it would match everywhere", i)
 		}
 	}
 	return nil
