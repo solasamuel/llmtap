@@ -16,6 +16,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
 	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/jsonx"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -62,8 +63,9 @@ func (s seed) redacted(t *testing.T, e *redact.Engine) redact.Redacted {
 		resp = map[string]any{"type": "message", "role": "assistant", "model": s.model, "stop_reason": "end_turn",
 			"content": []any{map[string]any{"type": "text", "text": s.reply}}, "usage": map[string]any{"input_tokens": 12, "output_tokens": 7}}
 	}
-	reqJSON, _ := json.Marshal(req)
-	respJSON, _ := json.Marshal(resp)
+	// Not json.Marshal: providers do not HTML-escape, and it would.
+	reqJSON, _ := jsonx.Marshal(req)
+	respJSON, _ := jsonx.Marshal(resp)
 	ad, _ := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}.ByName(s.provider)
 	c, err := ad.Normalise(reqJSON, respJSON)
 	if err != nil {
@@ -109,19 +111,19 @@ func seedStore(t *testing.T) string {
 	return path
 }
 
-type caseList struct {
+type listOut struct {
 	Total  int              `json:"total"`
 	Offset int              `json:"offset"`
 	Cases  []map[string]any `json:"cases"`
 }
 
-func listJSON(t *testing.T, path string, args ...string) caseList {
+func listJSON(t *testing.T, path string, args ...string) listOut {
 	t.Helper()
 	code, stdout, stderr := run(t, noEnv, append([]string{"cases", "--store", path, "--json"}, args...)...)
 	if code != exit.OK {
 		t.Fatalf("cases %v: exit %d\n%s", args, code, stderr)
 	}
-	var out caseList
+	var out listOut
 	dec := json.NewDecoder(strings.NewReader(stdout))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&out); err != nil {
@@ -130,7 +132,7 @@ func listJSON(t *testing.T, path string, args ...string) caseList {
 	return out
 }
 
-func listedIDs(l caseList) []int {
+func listedIDs(l listOut) []int {
 	var out []int
 	for _, c := range l.Cases {
 		out = append(out, int(c["id"].(float64)))
