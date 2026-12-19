@@ -1,0 +1,42 @@
+{
+  "model": "claude-test-1",
+  "params": {
+    "max_tokens": 300
+  },
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "image"
+          },
+          {
+            "type": "document"
+          },
+          {
+            "type": "text",
+            "text": "Describe the image and summarise the document."
+          }
+        ]
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "A single red pixel. The document is a two-page spec."
+      }
+    ],
+    "stop_reason": "max_tokens",
+    "provider_stop_reason": "max_tokens"
+  },
+  "usage": {
+    "input_tokens": 1580,
+    "output_tokens": 300,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}
