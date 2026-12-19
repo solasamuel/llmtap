@@ -54,23 +54,30 @@ type Run struct {
 	Status     string    `json:"status"`
 	// Override is the change under test and Filter the cases it was tried
 	// on; together they say what the run was.
-	Override        model.Override `json:"override"`
-	Filter          Filter         `json:"filter"`
-	JudgeModel      string         `json:"judge_model"`
-	JudgePromptHash string         `json:"judge_prompt_hash"`
-	Version         string         `json:"llmtap_version"`
-	Totals          Totals         `json:"totals"`
+	Override model.Override `json:"override"`
+	Filter   Filter         `json:"filter"`
+	// CaseIDs are the cases the filter, the sample and the limit selected
+	// when the run started. A resumed run works from this list, so it
+	// covers the same cases even if the golden store has grown since.
+	CaseIDs         []int64 `json:"case_ids"`
+	JudgeModel      string  `json:"judge_model"`
+	JudgePromptHash string  `json:"judge_prompt_hash"`
+	Version         string  `json:"llmtap_version"`
+	Totals          Totals  `json:"totals"`
 }
 
 // Totals summarises a finished run.
 type Totals struct {
-	Cases         int     `json:"cases"` // selected by the filter
-	Replayed      int     `json:"replayed"`
-	ReplayErrors  int     `json:"replay_errors"`
-	Equivalent    int     `json:"equivalent"`
-	Improved      int     `json:"improved"`
-	Regressed     int     `json:"regressed"`
-	JudgeErrors   int     `json:"judge_errors"`
+	Cases        int `json:"cases"` // selected by the filter
+	Replayed     int `json:"replayed"`
+	ReplayErrors int `json:"replay_errors"`
+	Equivalent   int `json:"equivalent"`
+	Improved     int `json:"improved"`
+	Regressed    int `json:"regressed"`
+	JudgeErrors  int `json:"judge_errors"`
+	// UnknownCost counts replayed cases whose model has no price. Their
+	// cost is not in ReplayCostUSD; it is unknown, not zero.
+	UnknownCost   int     `json:"unknown_cost"`
 	ReplayCostUSD float64 `json:"replay_cost_usd"`
 	JudgeCostUSD  float64 `json:"judge_cost_usd"`
 }
@@ -86,7 +93,8 @@ type Result struct {
 	RunID     string          `json:"run_id"`
 	CaseID    int64           `json:"case_id"`
 	Status    string          `json:"status"`
-	Response  json.RawMessage `json:"response,omitempty"` // non-streaming shape; nil on error
+	Response  json.RawMessage `json:"response,omitempty"`   // non-streaming shape; nil on error
+	ErrorKind string          `json:"error_kind,omitempty"` // a short class, such as "timeout"; empty when ok
 	Error     string          `json:"error,omitempty"`
 	LatencyMs int64           `json:"latency_ms"`
 	Usage     model.Usage     `json:"usage"`
@@ -150,8 +158,11 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 		}
 		run.ID = id
 	}
-	enc := make([]string, 0, 3)
-	for _, v := range []any{run.Override, run.Filter, run.Totals} {
+	if run.CaseIDs == nil {
+		run.CaseIDs = []int64{}
+	}
+	enc := make([]string, 0, 4)
+	for _, v := range []any{run.Override, run.Filter, run.Totals, run.CaseIDs} {
 		b, err := jsonx.Marshal(v)
 		if err != nil {
 			return Run{}, fmt.Errorf("store: encode run: %w", err)
@@ -159,9 +170,9 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 		enc = append(enc, string(b))
 	}
 	_, err := r.db.w.ExecContext(ctx, `INSERT INTO runs
-  (id, started_at, status, override, filter, judge_model, judge_prompt_hash, llmtap_version, totals)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2])
+  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2])
 	if err != nil {
 		return Run{}, fmt.Errorf("store: create run %s: %w", run.ID, err)
 	}
@@ -192,13 +203,13 @@ func (r *Runs) FinishRun(ctx context.Context, id, status string, totals Totals) 
 	return nil
 }
 
-const selectRun = `SELECT id, started_at, finished_at, status, override, filter, judge_model, judge_prompt_hash, llmtap_version, totals FROM runs`
+const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals FROM runs`
 
 func scanRun(s scanner) (Run, error) {
 	var run Run
-	var started, override, filter, totals string
+	var started, override, filter, caseIDs, totals string
 	var finished sql.NullString
-	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals); err != nil {
+	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals); err != nil {
 		return Run{}, err
 	}
 	var err error
@@ -213,7 +224,7 @@ func scanRun(s scanner) (Run, error) {
 	for column, into := range map[string]struct {
 		text string
 		v    any
-	}{"override": {override, &run.Override}, "filter": {filter, &run.Filter}, "totals": {totals, &run.Totals}} {
+	}{"override": {override, &run.Override}, "filter": {filter, &run.Filter}, "totals": {totals, &run.Totals}, "case_ids": {caseIDs, &run.CaseIDs}} {
 		if err := json.Unmarshal([]byte(into.text), into.v); err != nil {
 			return Run{}, fmt.Errorf("run %s: %s: %w", run.ID, column, err)
 		}
@@ -281,9 +292,9 @@ func (r *Runs) SaveResult(ctx context.Context, res Result) error {
 		cost = *res.CostUSD
 	}
 	_, err := r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
-  (run_id, case_id, status, response, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		res.RunID, res.CaseID, res.Status, response, res.Error, res.LatencyMs,
+  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		res.RunID, res.CaseID, res.Status, response, res.ErrorKind, res.Error, res.LatencyMs,
 		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost)
 	if err != nil {
 		return fmt.Errorf("store: save result of case %d in run %s: %w", res.CaseID, res.RunID, err)
@@ -293,7 +304,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 // Results returns a run's results, ordered by case id.
 func (r *Runs) Results(ctx context.Context, runID string) ([]Result, error) {
-	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error, latency_ms,
+	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error_kind, error, latency_ms,
   input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd
 FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
@@ -305,7 +316,7 @@ FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 		var res Result
 		var response sql.NullString
 		var cost sql.NullFloat64
-		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.Error, &res.LatencyMs,
+		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.ErrorKind, &res.Error, &res.LatencyMs,
 			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost); err != nil {
 			return nil, err
 		}

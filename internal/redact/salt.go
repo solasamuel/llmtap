@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/solasamuel/llmtap/internal/statedir"
 )
 
 const saltBytes = 32
@@ -26,14 +28,8 @@ func LoadSalt(dir string) ([]byte, error) {
 	if salt, err := readSalt(path); err == nil || !errors.Is(err, fs.ErrNotExist) {
 		return salt, err
 	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := statedir.Ensure(dir); err != nil {
 		return nil, fmt.Errorf("redaction salt: %w", err)
-	}
-	ignore := filepath.Join(dir, ".gitignore")
-	if _, err := os.Stat(ignore); errors.Is(err, fs.ErrNotExist) {
-		if err := os.WriteFile(ignore, []byte("*\n"), 0o644); err != nil { //nolint:gosec // not a secret, and git must be able to read it
-			return nil, fmt.Errorf("redaction salt: %w", err)
-		}
 	}
 	salt := make([]byte, saltBytes)
 	if _, err := rand.Read(salt); err != nil {

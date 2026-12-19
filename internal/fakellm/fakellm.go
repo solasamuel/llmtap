@@ -56,6 +56,7 @@ type Server struct {
 	requests    []Request
 	inFlight    int
 	maxInFlight int
+	respond     func(Request) *Response
 }
 
 // TB is the part of testing.TB the server needs; it lets the demo use the
@@ -82,6 +83,15 @@ func (s *Server) On(method, path string, replies ...Response) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.scripts[method+" "+path] = replies
+}
+
+// Respond installs a function that may answer any request itself, for
+// replies that depend on what was asked. It runs before the scripts; a nil
+// result leaves the request to them.
+func (s *Server) Respond(fn func(Request) *Response) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.respond = fn
 }
 
 // Requests returns a copy of the request log.
@@ -128,6 +138,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	s.requests = append(s.requests, rec)
+	respond := s.respond
+	s.mu.Unlock()
+	if respond != nil {
+		if reply := respond(rec); reply != nil {
+			write(w, *reply)
+			return
+		}
+	}
+	s.mu.Lock()
 	key := r.Method + " " + r.URL.Path
 	script, scripted := s.scripts[key]
 	var reply Response
