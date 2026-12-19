@@ -197,22 +197,6 @@ func (a *app) versionCmd() *cobra.Command {
 	}
 }
 
-func (a *app) replayCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "replay",
-		Short: "Replay captured cases against a changed prompt, model or parameters",
-		Args:  cobra.NoArgs,
-		RunE: runE(func(*cobra.Command, []string) error {
-			if a.cfg.Store == "" {
-				return errRequired("store")
-			}
-			return exit.Runtimef("replay is not implemented yet (planned for M2)")
-		}),
-	}
-	bind(cmd.Flags(), "store", "store", "golden store to replay from")
-	return cmd
-}
-
 // errRequired reports a setting that the command needs and no layer supplied.
 func errRequired(key string) error {
 	return exit.Usagef("--%s is required (or set %s, or %s: in llmtap.yaml)", key, config.EnvName(key), key)

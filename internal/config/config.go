@@ -77,6 +77,11 @@ type Replay struct {
 	Concurrency int           `yaml:"concurrency"`
 	Timeout     time.Duration `yaml:"timeout"`
 	MaxCostUSD  float64       `yaml:"max_cost_usd"`
+	// RPS limits how many requests a replay starts each second. 0: no limit.
+	RPS float64 `yaml:"rps"`
+	// Upstream sends replayed requests to a gateway or a test server
+	// instead of the providers' own APIs. Empty: the providers' APIs.
+	Upstream string `yaml:"upstream"`
 }
 
 type Judge struct {
@@ -161,8 +166,10 @@ var setters = map[string]func(*Config, string) error{
 		c.Replay.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
 	},
-	"judge.model":   func(c *Config, v string) error { c.Judge.Model = v; return nil },
-	"mcp.max_cases": func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
+	"replay.rps":      func(c *Config, v string) (err error) { c.Replay.RPS, err = strconv.ParseFloat(v, 64); return },
+	"replay.upstream": func(c *Config, v string) error { c.Replay.Upstream = v; return nil },
+	"judge.model":     func(c *Config, v string) error { c.Judge.Model = v; return nil },
+	"mcp.max_cases":   func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
 	"mcp.max_cost_usd": func(c *Config, v string) (err error) {
 		c.MCP.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
@@ -281,15 +288,18 @@ func findAPIKey(n *yaml.Node) string {
 // Validate checks the resolved configuration. Whether upstream and store are
 // required depends on the command, so their presence is checked there.
 func (c *Config) Validate() error {
-	if c.Upstream != "" {
-		u, err := url.Parse(c.Upstream)
+	for key, v := range map[string]string{"upstream": c.Upstream, "replay.upstream": c.Replay.Upstream} {
+		if v == "" {
+			continue
+		}
+		u, err := url.Parse(v)
 		switch {
 		case err != nil:
-			return exit.Usagef("upstream: %v", err)
+			return exit.Usagef("%s: %v", key, err)
 		case u.Scheme != "http" && u.Scheme != "https":
-			return exit.Usagef("upstream: %q must be an http or https URL", c.Upstream)
+			return exit.Usagef("%s: %q must be an http or https URL", key, v)
 		case u.Host == "":
-			return exit.Usagef("upstream: %q has no host", c.Upstream)
+			return exit.Usagef("%s: %q has no host", key, v)
 		}
 	}
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
@@ -312,6 +322,7 @@ func (c *Config) Validate() error {
 		{"replay.concurrency", c.Replay.Concurrency > 0, "greater than 0"},
 		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
 		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
+		{"replay.rps", c.Replay.RPS >= 0, "0 or more"},
 		{"mcp.max_cases", c.MCP.MaxCases > 0, "greater than 0"},
 		{"mcp.max_cost_usd", c.MCP.MaxCostUSD >= 0, "0 or more"},
 	} {

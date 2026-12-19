@@ -239,8 +239,10 @@ func TestInvalidConfigExits2BeforeAnyWork(t *testing.T) {
 
 func TestStoreAndUpstreamMayComeFromEnvironment(t *testing.T) {
 	env := envOf(map[string]string{"LLMTAP_STORE": "cases.db"})
-	code, _, stderr := run(t, env, "replay")
-	if code != exit.Runtime || !strings.Contains(stderr, "not implemented") {
+	// The store named in the environment is the one replay looks for: the
+	// complaint is that it is not there, not that none was named.
+	code, _, stderr := run(t, env, "replay", "--baseline")
+	if code == exit.OK || strings.Contains(stderr, "--store is required") || !strings.Contains(stderr, "cases.db") {
 		t.Fatalf("replay with LLMTAP_STORE: exit = %d, stderr = %q", code, stderr)
 	}
 }

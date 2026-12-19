@@ -1,0 +1,271 @@
+package replay
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/provider"
+	"github.com/solasamuel/llmtap/internal/store"
+)
+
+// Error kinds the executor adds to the provider client's own.
+const (
+	KindPatchNoMatch   = "patch_no_match" // a prompt patch found nothing in this case's prompt
+	KindUntranslatable = "untranslatable" // the case cannot be sent to another provider
+	KindBuild          = "build"          // the request could not be built
+	KindBadResponse    = "bad_response"   // a 2xx reply that is not a response
+)
+
+// Why a run ended before every case had a result.
+const (
+	StoppedInterrupted = "interrupted"
+	StoppedBudget      = "budget"
+)
+
+// Options describes one execution of a run.
+type Options struct {
+	Cases    []model.Case
+	Override model.Override
+	Adapters adapter.Registry
+	Client   *provider.Client
+	Runs     *store.Runs
+	RunID    string
+
+	Concurrency int     // requests in flight at once; at least 1
+	RPS         float64 // requests started per second; 0 for no limit
+
+	// Done names the cases that already have a result in this run. They
+	// are not sent again.
+	Done map[int64]bool
+
+	// Price gives the cost of a response, and false if the model's price
+	// is not known. Nil means no price is known.
+	Price func(model string, u model.Usage) (float64, bool)
+	// MaxCostUSD stops the run once the replies so far have cost this
+	// much. 0 means no cap.
+	MaxCostUSD float64
+
+	// Progress is called after each case, from one goroutine at a time.
+	Progress func(Progress)
+}
+
+// Progress is how far a run has got.
+type Progress struct {
+	Done, Total, Errors int
+}
+
+// Outcome is how an execution ended.
+type Outcome struct {
+	Status  string         // store.RunComplete or store.RunIncomplete
+	Stopped string         // why, if incomplete
+	Errors  map[string]int // replay errors by kind, over the whole run
+	Totals  store.Totals
+}
+
+// Execute replays the cases, stores each result as it arrives and marks
+// the run finished.
+//
+// A case that fails is recorded with its reason and does not stop the
+// others. Cancelling ctx stops the run: no new request starts, requests in
+// flight are abandoned without a result, and what had completed is kept.
+// The error is non-nil only when the run could not be carried out at all,
+// such as when results cannot be written.
+func Execute(ctx context.Context, o Options) (Outcome, error) {
+	switch {
+	case o.Concurrency < 1:
+		return Outcome{}, fmt.Errorf("replay: concurrency must be at least 1, not %d", o.Concurrency)
+	case o.RPS < 0:
+		return Outcome{}, fmt.Errorf("replay: the rate limit cannot be negative (%g)", o.RPS)
+	case o.MaxCostUSD < 0:
+		return Outcome{}, fmt.Errorf("replay: the cost cap cannot be negative (%g)", o.MaxCostUSD)
+	}
+
+	run, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// Results are written, and the run is closed, even when the run has
+	// been cancelled: that is exactly when they are most worth keeping.
+	keep := context.WithoutCancel(ctx)
+
+	var (
+		mu       sync.Mutex
+		failed   error
+		spent    float64
+		overCap  bool
+		progress = Progress{Total: len(o.Cases)}
+	)
+	var todo []model.Case
+	for _, c := range o.Cases {
+		if o.Done[c.ID] {
+			progress.Done++
+		} else {
+			todo = append(todo, c)
+		}
+	}
+
+	jobs := make(chan model.Case)
+	var workers sync.WaitGroup
+	for range o.Concurrency {
+		workers.Go(func() {
+			for c := range jobs {
+				res, ok := o.replay(run, c)
+				if !ok {
+					continue // abandoned: the case stays without a result
+				}
+				err := o.Runs.SaveResult(keep, res)
+				mu.Lock()
+				switch {
+				case err != nil:
+					if failed == nil {
+						failed = err
+					}
+					cancel()
+				default:
+					progress.Done++
+					if res.Status != store.ResultOK {
+						progress.Errors++
+					}
+					if res.CostUSD != nil {
+						spent += *res.CostUSD
+					}
+					if o.MaxCostUSD > 0 && spent >= o.MaxCostUSD {
+						overCap = true
+					}
+					if o.Progress != nil {
+						o.Progress(progress)
+					}
+				}
+				mu.Unlock()
+			}
+		})
+	}
+
+	var interval time.Duration
+	if o.RPS > 0 {
+		interval = time.Duration(float64(time.Second) / o.RPS)
+	}
+	var next time.Time
+dispatch:
+	for _, c := range todo {
+		if interval > 0 {
+			if wait := time.Until(next); wait > 0 {
+				t := time.NewTimer(wait)
+				select {
+				case <-run.Done():
+					t.Stop()
+					break dispatch
+				case <-t.C:
+				}
+			}
+			next = time.Now().Add(interval)
+		}
+		mu.Lock()
+		stop := overCap
+		mu.Unlock()
+		if stop || run.Err() != nil {
+			break
+		}
+		select {
+		case jobs <- c:
+		case <-run.Done():
+			break dispatch
+		}
+	}
+	close(jobs)
+	workers.Wait()
+
+	if failed != nil {
+		_ = o.Runs.FinishRun(keep, o.RunID, store.RunIncomplete, store.Totals{Cases: len(o.Cases)})
+		return Outcome{}, failed
+	}
+
+	// The store is the record: the totals are counted from it, so they
+	// cover results from an earlier, interrupted execution of this run.
+	results, err := o.Runs.Results(keep, o.RunID)
+	if err != nil {
+		return Outcome{}, err
+	}
+	out := Outcome{Status: store.RunComplete, Errors: map[string]int{}, Totals: store.Totals{Cases: len(o.Cases)}}
+	for _, res := range results {
+		if res.Status != store.ResultOK {
+			out.Totals.ReplayErrors++
+			out.Errors[res.ErrorKind]++
+			continue
+		}
+		out.Totals.Replayed++
+		if res.CostUSD == nil {
+			out.Totals.UnknownCost++
+		} else {
+			out.Totals.ReplayCostUSD += *res.CostUSD
+		}
+	}
+	if len(results) < len(o.Cases) {
+		out.Status = store.RunIncomplete
+		switch {
+		case ctx.Err() != nil:
+			out.Stopped = StoppedInterrupted
+		case overCap:
+			out.Stopped = StoppedBudget
+		}
+	}
+	if err := o.Runs.FinishRun(keep, o.RunID, out.Status, out.Totals); err != nil {
+		return Outcome{}, err
+	}
+	return out, nil
+}
+
+// replay sends one case and describes what came back. ok is false when
+// the request was abandoned because the run was cancelled: that is not a
+// result, and the case can be replayed when the run is resumed.
+func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok bool) {
+	res = store.Result{RunID: o.RunID, CaseID: c.ID}
+	fail := func(kind, msg string) (store.Result, bool) {
+		res.Status, res.ErrorKind, res.Error = store.ResultReplayError, kind, msg
+		return res, true
+	}
+
+	body, err := o.Adapters.Build(c.Provider, c, o.Override)
+	switch {
+	case errors.Is(err, model.ErrPatchNoMatch):
+		return fail(KindPatchNoMatch, err.Error())
+	case errors.Is(err, adapter.ErrUntranslatable):
+		return fail(KindUntranslatable, err.Error())
+	case err != nil:
+		return fail(KindBuild, err.Error())
+	}
+	ad, _ := o.Adapters.ByName(c.Provider)
+
+	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Body: body})
+	if err != nil {
+		var pe *provider.Error
+		if !errors.As(err, &pe) {
+			return fail(string(provider.KindNetwork), err.Error())
+		}
+		if pe.Kind == provider.KindCancelled {
+			return res, false
+		}
+		return fail(string(pe.Kind), pe.Error())
+	}
+	res.LatencyMs = resp.Latency.Milliseconds()
+
+	_, usage, err := ad.ParseResponse(resp.Body)
+	if err != nil {
+		return fail(KindBadResponse, "the provider's reply could not be read: "+err.Error())
+	}
+	res.Status, res.Response, res.Usage = store.ResultOK, resp.Body, usage
+	if o.Price != nil {
+		// The model that answered is the one the request named.
+		name := c.Model
+		if o.Override.Model != nil {
+			name = *o.Override.Model
+		}
+		if cost, known := o.Price(name, usage); known {
+			res.CostUSD = &cost
+		}
+	}
+	return res, true
+}

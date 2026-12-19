@@ -56,6 +56,7 @@ type Server struct {
 	requests    []Request
 	inFlight    int
 	maxInFlight int
+	respond     func(Request) *Response
 }
 
 // TB is the part of testing.TB the server needs; it lets the demo use the
@@ -82,6 +83,15 @@ func (s *Server) On(method, path string, replies ...Response) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.scripts[method+" "+path] = replies
+}
+
+// Respond installs a function that may answer any request itself, for
+// replies that depend on what was asked. It runs before the scripts; a nil
+// result leaves the request to them.
+func (s *Server) Respond(fn func(Request) *Response) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.respond = fn
 }
 
 // Requests returns a copy of the request log.
@@ -128,6 +138,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	s.requests = append(s.requests, rec)
+	respond := s.respond
+	s.mu.Unlock()
+	if respond != nil {
+		if reply := respond(rec); reply != nil {
+			write(w, r, *reply)
+			return
+		}
+	}
+	s.mu.Lock()
 	key := r.Method + " " + r.URL.Path
 	script, scripted := s.scripts[key]
 	var reply Response
@@ -141,12 +160,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if !scripted || len(script) == 0 {
 		reply = defaultReply(r.Method, r.URL.Path, rec.Body)
 	}
-	write(w, reply)
+	write(w, r, reply)
 }
 
-func write(w http.ResponseWriter, reply Response) {
+func write(w http.ResponseWriter, r *http.Request, reply Response) {
 	if reply.Delay > 0 {
-		time.Sleep(reply.Delay)
+		// A client that gives up is not kept waiting for: the handler
+		// ends, so closing the server is never held up by a long delay.
+		t := time.NewTimer(reply.Delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-r.Context().Done():
+			return
+		}
 	}
 	for k, v := range reply.Header {
 		w.Header()[k] = v

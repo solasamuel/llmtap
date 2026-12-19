@@ -10,7 +10,8 @@ CREATE TABLE runs (
   finished_at       TEXT,                   -- NULL until the run is finished
   status            TEXT NOT NULL CHECK (status IN ('running', 'complete', 'incomplete')),
   override          TEXT NOT NULL,          -- JSON: the change under test
-  filter            TEXT NOT NULL,          -- JSON: which cases were selected
+  filter            TEXT NOT NULL,          -- JSON: how the cases were selected
+  case_ids          TEXT NOT NULL,          -- JSON array: the cases that were selected
   judge_model       TEXT NOT NULL,
   judge_prompt_hash TEXT NOT NULL,
   llmtap_version    TEXT NOT NULL,
@@ -22,6 +23,7 @@ CREATE TABLE results (
   case_id            INTEGER NOT NULL,      -- id in the golden store
   status             TEXT    NOT NULL CHECK (status IN ('ok', 'replay_error')),
   response           TEXT,                  -- JSON, non-streaming shape; NULL on error
+  error_kind         TEXT    NOT NULL DEFAULT '', -- timeout, rate_limited, ...; '' when ok
   error              TEXT    NOT NULL DEFAULT '',
   latency_ms         INTEGER NOT NULL DEFAULT 0,
   input_tokens       INTEGER NOT NULL DEFAULT 0,

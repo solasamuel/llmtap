@@ -36,6 +36,7 @@ func sampleRun() Run {
 			Model:       ptr("claude-next"),
 			Params:      map[string]any{"temperature": 0.2, "top_k": nil, "stop": []any{"END"}},
 		},
+		CaseIDs:         []int64{1, 3, 8},
 		Filter:          Filter{Provider: "anthropic", PromptFP: "3fa9c1ab12cd", Tag: "smoke", Text: "parcel", IDs: []int64{3, 1}, Limit: 20, Since: t0},
 		JudgeModel:      "claude-judge-1",
 		JudgePromptHash: "9d02e7c4aa10",
@@ -77,6 +78,9 @@ func TestRunMetadataIsRecorded(t *testing.T) {
 	if got.Filter.Provider != "anthropic" || got.Filter.PromptFP != "3fa9c1ab12cd" || got.Filter.Tag != "smoke" || got.Filter.Text != "parcel" ||
 		!slices.Equal(got.Filter.IDs, []int64{3, 1}) || got.Filter.Limit != 20 || !got.Filter.Since.Equal(t0) {
 		t.Errorf("filter: %+v", got.Filter)
+	}
+	if !slices.Equal(got.CaseIDs, []int64{1, 3, 8}) {
+		t.Errorf("case ids: %v", got.CaseIDs)
 	}
 	if got.JudgeModel != "claude-judge-1" || got.JudgePromptHash != "9d02e7c4aa10" || got.Version != "v0.1.0-test" {
 		t.Errorf("judge and version: %+v", got)
@@ -165,7 +169,7 @@ func TestResultsAndVerdicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	ok := sampleResult(run.ID, 2)
-	failed := Result{RunID: run.ID, CaseID: 1, Status: ResultReplayError, Error: "upstream returned 529"}
+	failed := Result{RunID: run.ID, CaseID: 1, Status: ResultReplayError, ErrorKind: "server_error", Error: "upstream returned 529"}
 	for _, res := range []Result{ok, failed} {
 		if err := r.SaveResult(ctx, res); err != nil {
 			t.Fatal(err)
