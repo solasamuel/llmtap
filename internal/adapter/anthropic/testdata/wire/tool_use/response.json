@@ -1,0 +1,13 @@
+{
+  "id": "msg_01C",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [
+    {"type": "text", "text": "Let me check."},
+    {"type": "tool_use", "id": "toolu_01", "name": "get_weather", "input": {"location": "San Francisco, CA", "unit": "c"}}
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 412, "output_tokens": 57}
+}

@@ -1,0 +1,21 @@
+{
+  "id": "msg_01F",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [
+    {"type": "thinking", "thinking": "221 = 13 x 17.", "signature": "EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds"},
+    {"type": "redacted_thinking", "data": "EmwKAhgBEgy3va3pzix/LafPsn4aDFIT2Xlxh0L5L8rLVyIwxtE3rAFBa8cr3qpP"},
+    {"type": "text", "text": "No. 221 = 13 x 17."}
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 21,
+    "output_tokens": 393,
+    "cache_creation_input_tokens": 1024,
+    "cache_read_input_tokens": 4096,
+    "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 1024},
+    "service_tier": "standard"
+  }
+}

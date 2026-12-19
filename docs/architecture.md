@@ -102,13 +102,15 @@ main.go                 entry point; maps error kinds to exit codes
 internal/
   cli/                  cobra commands; flag parsing only, no logic
   config/               Config struct, layered loading, validation
-  model/                canonical types: Case, Message, Block, Usage, Override, Verdict
+  model/                canonical types: Case, Conversation, Message, Block, Output, Usage, Override
+  jsonx/                raw-JSON helpers shared by the adapters; numbers keep their exact text
   proxy/                reverse proxy, teeBody, eligibility
   capture/              bounded queue, workers, counters
   sse/                  SSE parser
   adapter/              Adapter interface and registry
     anthropic/          normalise, stream accumulator, BuildRequest, ParseResponse
     openai/             same for Chat Completions
+    wiretest/           wire-fixture harness: load, golden compare, -update
   redact/               rules, detectors, Redacted type
   store/                golden store and run store (SQLite), migrations, filters
   provider/             outbound HTTP client for replay and judge (auth, retry)
@@ -140,17 +142,17 @@ type Case struct {
     Provider    string          // "anthropic" | "openai"
     Endpoint    string          // "/v1/messages"
     Model       string
-    Params      map[string]any  // temperature, max_tokens, ...
+    Params      map[string]json.RawMessage // every request field that is not the conversation; raw, so 0.10 stays 0.10
     Request     json.RawMessage // raw provider request, redacted; used for same-provider replay
-    Canonical   Conversation    // provider-neutral view: system, messages, tools
+    Canonical   Conversation    // provider-neutral view: system, messages, tools, tool choice, provider-only features
     Response    json.RawMessage // non-streaming-shaped provider response, redacted
-    Output      Output          // provider-neutral: blocks, stop reason
+    Output      Output          // provider-neutral: blocks, canonical stop reason, provider's own stop reason
     Stream      bool            // captured as SSE
     PromptFP    string          // fingerprint of the system prompt
     RequestHash string          // sha256 of canonical redacted request
     LatencyMs   int64
     TTFBMs      int64
-    Usage       Usage           // input, output, cache read, cache write tokens
+    Usage       Usage           // input, output, cache read, cache write tokens; the four never overlap
     CostUSD     *float64        // nil = unknown model price
     HitCount    int
 }
@@ -332,21 +334,37 @@ An exchange becomes a case only if: the method and path match a registered adapt
 ```go
 type Adapter interface {
     Name() string
-    Match(method, path, host string) bool
+    Hosts() []string                 // the provider's own hosts; a tiebreak only
+    Match(method, path string) bool
     // Capture side
     ReassembleStream(events []sse.Event) (json.RawMessage, error)
     Normalise(req, resp []byte) (model.Case, error)
     // Replay side
     BuildRequest(c model.Case, o model.Override) ([]byte, error)
     ParseResponse(resp []byte) (model.Output, model.Usage, error)
-    Endpoint() (method, path string)
-    Auth(h http.Header, key string)
+    // Cross-provider replay
+    Portable(params map[string]json.RawMessage) (Portable, []string)
+    Translate(p Portable) ([]byte, error)
 }
 ```
 
-Detection is by method and path, with host as a tiebreak, so OpenAI-compatible servers on any host work.
+`Endpoint` and `Auth` join the interface with the replay executor (`F6.2`); nothing needs them before then.
 
-`BuildRequest` starts from the **raw redacted request**, not from the canonical view, and edits only the overridden fields. That is what keeps unknown provider fields intact. It always sets `stream=false`. The canonical view is the source only for cross-provider replay (`F3.5`, P2), where the translatability check refuses cases that use features with no equivalent.
+`Registry.Detect(method, path, host)` picks the adapter. Method and path decide, so OpenAI-compatible servers on any host work. Host is consulted only when two adapters understand the same path. An endpoint no adapter matches returns `ErrUnsupported`.
+
+**Normalise.** The canonical view is deliberately lossy; the raw request beside it is not. The rules:
+
+- Every top-level request field that is not the conversation (model, system, messages, tools, tool choice, stream) or an identifier of the caller is a **parameter**, known to llmtap or not. A new API feature therefore shows up in a case, in filters and in the parameter diff of a report without a code change.
+- Blocks the model gives a shape to are text, tool call, tool result, thinking and refusal. Images, documents and encrypted thinking keep their type but not their payload, which stays in the raw body. Any other block keeps the provider's type name and its JSON.
+- Tool results are blocks in a user turn on both providers; consecutive OpenAI `tool` messages become one turn.
+- The system prompt on OpenAI is the run of `system` and `developer` messages that opens the conversation. A system message later in the conversation, on either provider, is a message with role `system` and is never treated as the prompt.
+- Stop reasons map to one vocabulary; the provider's own value is kept beside it. An OpenAI refusal ends with `finish_reason: stop` on the wire and is reported as `refusal`.
+- Usage counts do not overlap. OpenAI includes cached tokens in `prompt_tokens`; they are taken out of the input count.
+- A request the adapter recognises but cannot represent returns `Unsupported(reason)`: today, a Chat Completions request for more than one choice. On the record path that is a counted skip. A malformed pair is an error, counted under the `normalise` stage. Neither reaches the client.
+
+**BuildRequest** starts from the **raw redacted request**, not from the canonical view, and edits only the overridden fields. That is what keeps unknown provider fields intact. It always sets `stream=false` (and, for OpenAI, drops `stream_options`). A prompt override replaces the system prompt whole; a prompt patch edits its text in place, keeping block structure, cache control, roles and names, and returns `ErrPatchNoMatch` when a patch occurs nowhere. A parameter override replaces a top-level field whole, or removes it when the value is null; it cannot reach `model`, `system`, `messages`, `tools` or `stream`.
+
+**Cross-provider replay** (`F3.5`, P2) is the one path that reads the canonical view. `Registry.Build(target, case, override)` is `BuildRequest` when the case came from the target. Otherwise it carries across only what every provider can say (a model, a system prompt, user and assistant turns of text, and the token cap, temperature, `top_p` and stop sequences) and refuses the case with `ErrUntranslatable`, naming the feature, if anything else is present: tools, tool calls, images, thinking blocks, cache control, a mid-conversation system message, or a parameter with no equivalent. The user can remove such a parameter with a null override, which is them agreeing to drop it. A model override is required, since the captured model does not exist on the target.
 
 Mapping notes:
 
@@ -359,7 +377,7 @@ Mapping notes:
 | Stop | `stop_reason` | `finish_reason` |
 | Token cap | `max_tokens` | `max_tokens` or `max_completion_tokens` |
 
-Wire formats are pinned by golden fixtures under `testdata/wire/`. When a provider changes its format, one fixture diff shows it.
+Wire formats are pinned by golden fixtures under each adapter's `testdata/wire/`: a request, a response and the canonical form they must normalise to. When a provider changes its format, one fixture diff shows it. `go test ./internal/adapter/... -update` rewrites the golden files. The fixtures are hand-written from the documented shapes; replacing them with recordings from the live APIs is worth doing before a release.
 
 ---
 

@@ -18,8 +18,8 @@ import (
 func matching(o *Options) {
 	reg := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
 	o.Match = func(method, path string) (string, bool) {
-		a, ok := reg.Find(method, path)
-		if !ok {
+		a, err := reg.Detect(method, path, "")
+		if err != nil {
 			return "", false
 		}
 		return a.Name(), true

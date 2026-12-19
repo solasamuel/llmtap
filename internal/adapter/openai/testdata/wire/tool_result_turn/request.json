@@ -1,0 +1,18 @@
+{
+  "model": "gpt-test-1",
+  "tools": [
+    {"type": "function", "function": {"name": "get_weather", "parameters": {"type": "object"}}},
+    {"type": "function", "function": {"name": "get_time", "parameters": {"type": "object"}}}
+  ],
+  "messages": [
+    {"role": "system", "content": "Use the tools."},
+    {"role": "user", "content": "Weather and time in Paris?"},
+    {"role": "assistant", "content": "Checking both.", "tool_calls": [
+      {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"location\":\"Paris\"}"}},
+      {"id": "call_2", "type": "function", "function": {"name": "get_time", "arguments": "{}"}}
+    ]},
+    {"role": "tool", "tool_call_id": "call_1", "content": "18C, cloudy"},
+    {"role": "tool", "tool_call_id": "call_2", "content": [{"type": "text", "text": "clock service timed out"}]},
+    {"role": "user", "content": "Use what you have."}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 1024,
+  "tools": [
+    {
+      "name": "get_weather",
+      "description": "Get the current weather for a location.",
+      "input_schema": {
+        "type": "object",
+        "properties": {"location": {"type": "string"}, "unit": {"type": "string", "enum": ["c", "f"]}},
+        "required": ["location"]
+      },
+      "strict": true
+    },
+    {"type": "web_search_20260318", "name": "web_search", "max_uses": 3}
+  ],
+  "tool_choice": {"type": "auto", "disable_parallel_tool_use": true},
+  "messages": [
+    {"role": "user", "content": "What's the weather in San Francisco?"}
+  ]
+}

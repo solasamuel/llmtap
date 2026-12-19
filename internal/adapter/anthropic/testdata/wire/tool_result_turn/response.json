@@ -1,0 +1,10 @@
+{
+  "id": "msg_01D",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [{"type": "text", "text": "It is 18C and cloudy in Paris. I could not get the time."}],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 530, "output_tokens": 21}
+}

@@ -1,0 +1,10 @@
+{
+  "id": "chatcmpl-A6",
+  "object": "chat.completion",
+  "created": 1790000005,
+  "model": "gpt-test-1-2026-01-01",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "A single red pixel, a PDF and a short sound."}, "finish_reason": "stop"}
+  ],
+  "usage": {"prompt_tokens": 310, "completion_tokens": 12, "total_tokens": 322}
+}

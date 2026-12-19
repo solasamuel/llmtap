@@ -56,14 +56,14 @@ func (a *app) record(ctx context.Context) error {
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
-	// Each exchange is decoded and, if streamed, reassembled. Persistence
+	// Each exchange is decoded, reassembled if streamed, and normalised. Persistence
 	// arrives with the store (epic E5); until then the result is discarded.
 	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
-	assemblers := map[string]capture.Assembler{}
+	providers := map[string]capture.Provider{}
 	for _, ad := range adapters {
-		assemblers[ad.Name()] = ad
+		providers[ad.Name()] = ad
 	}
-	process := capture.NewProcessor(assemblers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	process := capture.NewProcessor(providers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
@@ -75,8 +75,8 @@ func (a *app) record(ctx context.Context) error {
 			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
 			Counters:        counters,
 			Match: func(method, path string) (string, bool) {
-				ad, ok := adapters.Find(method, path)
-				if !ok {
+				ad, err := adapters.Detect(method, path, upstream.Host)
+				if err != nil {
 					return "", false
 				}
 				return ad.Name(), true

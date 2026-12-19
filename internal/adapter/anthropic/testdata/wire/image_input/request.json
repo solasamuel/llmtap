@@ -1,0 +1,11 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 300,
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="}},
+      {"type": "document", "source": {"type": "url", "url": "https://example.com/spec.pdf"}, "title": "Spec"},
+      {"type": "text", "text": "Describe the image and summarise the document."}
+    ]}
+  ]
+}
