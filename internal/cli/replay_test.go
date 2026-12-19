@@ -423,3 +423,51 @@ func TestReplayInterruptedExits3AndKeepsResults(t *testing.T) {
 		t.Errorf("stdout:\n%s\nstderr:\n%s", out.String(), errb.String())
 	}
 }
+
+// AC6.3.3 at the command: the summary says how what was sent differs from
+// what was captured, so a reader knows what the run compared.
+func TestReplaySummaryListsWhatChanged(t *testing.T) {
+	r := newReplayRig(t)
+	code, stdout, stderr := r.run("--model", "claude-b", "--temperature-zero", "--param", "max_tokens=64", "--filter", "provider=anthropic",
+		"--prompt-patch", "careful=>cautious", "--ids", "1,2")
+	if code != exit.OK {
+		t.Fatalf("exit %d\n%s\n%s", code, stdout, stderr)
+	}
+	for _, want := range []string{
+		"Changed from the captured requests:",
+		"model         claude-a → claude-b   1 case",
+		"temperature   (unset) → 0           2 cases",
+		`system prompt edited: "careful" → "cautious"`,
+	} {
+		if !strings.Contains(stdout, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, stdout)
+		}
+	}
+	if strings.Contains(stdout, "max_tokens") {
+		t.Errorf("a parameter set to the value it already had is listed as a change:\n%s", stdout)
+	}
+	for _, req := range r.up.Requests() {
+		if !strings.Contains(string(req.Body), `"temperature":0`) || !strings.Contains(string(req.Body), "a cautious assistant") {
+			t.Errorf("request: %s", req.Body)
+		}
+	}
+
+	// An explicit temperature wins over the pin.
+	_, stdout, _ = r.run("--temperature-zero", "--param", "temperature=0.7", "--ids", "4")
+	if !strings.Contains(stdout, "temperature   (unset) → 0.7") {
+		t.Errorf("stdout:\n%s", stdout)
+	}
+
+	prompt := filepath.Join(t.TempDir(), "p.txt")
+	if err := os.WriteFile(prompt, []byte("You are terse."), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, stdout, _ = r.run("--prompt", prompt, "--ids", "1,2")
+	if !strings.Contains(stdout, "system prompt replaced (2 cases, was "+model.PromptFingerprint(sysCareful)+", now "+model.PromptFingerprint("You are terse.")+")") {
+		t.Errorf("stdout:\n%s", stdout)
+	}
+	_, stdout, _ = r.run("--baseline", "--ids", "1")
+	if !strings.Contains(stdout, "Sent as captured: nothing was changed.") {
+		t.Errorf("stdout:\n%s", stdout)
+	}
+}
