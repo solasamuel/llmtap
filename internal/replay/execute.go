@@ -27,6 +27,10 @@ const (
 	StoppedBudget      = "budget"
 )
 
+// costSlack keeps ten replies of one cent from falling a rounding error
+// short of a ten-cent cap.
+const costSlack = 1e-9
+
 // Options describes one execution of a run.
 type Options struct {
 	Cases    []model.Case
@@ -112,6 +116,14 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 	for range o.Concurrency {
 		workers.Go(func() {
 			for c := range jobs {
+				// The case was handed over before the reply that reached
+				// the cap was counted: it is not started after all.
+				mu.Lock()
+				stop := overCap
+				mu.Unlock()
+				if stop {
+					continue
+				}
 				res, ok := o.replay(run, c)
 				if !ok {
 					continue // abandoned: the case stays without a result
@@ -132,7 +144,7 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 					if res.CostUSD != nil {
 						spent += *res.CostUSD
 					}
-					if o.MaxCostUSD > 0 && spent >= o.MaxCostUSD {
+					if o.MaxCostUSD > 0 && spent >= o.MaxCostUSD-costSlack {
 						overCap = true
 					}
 					if o.Progress != nil {
@@ -258,14 +270,56 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 	}
 	res.Status, res.Response, res.Usage = store.ResultOK, resp.Body, usage
 	if o.Price != nil {
-		// The model that answered is the one the request named.
-		name := c.Model
-		if o.Override.Model != nil {
-			name = *o.Override.Model
-		}
-		if cost, known := o.Price(name, usage); known {
+		if cost, known := o.Price(ReplayModel(c, o.Override), usage); known {
 			res.CostUSD = &cost
 		}
 	}
 	return res, true
+}
+
+// ReplayModel is the model a case is replayed on: the override's, or else
+// the one it was captured with.
+func ReplayModel(c model.Case, o model.Override) string {
+	if o.Model != nil {
+		return *o.Model
+	}
+	return c.Model
+}
+
+// Estimated is what a replay is expected to use, worked out before it is
+// run from what the cases used when they were captured.
+type Estimated struct {
+	Cases                     int
+	InputTokens, OutputTokens int64
+	// CostUSD covers the Priced cases only. The rest are in Unknown, by
+	// model: their cost is not known, which is not the same as nothing.
+	CostUSD float64
+	Priced  int
+	Unknown map[string]int
+}
+
+// Estimate sizes a replay without sending anything. It assumes each
+// request reads as many tokens as it did when captured, none of them from
+// a cache, and writes as many as it did then. A changed prompt or model
+// will move the real figure; this is an order of magnitude, not a quote.
+func Estimate(cases []model.Case, o model.Override, price func(string, model.Usage) (float64, bool)) Estimated {
+	est := Estimated{Cases: len(cases), Unknown: map[string]int{}}
+	for _, c := range cases {
+		u := model.Usage{
+			InputTokens:  c.Usage.InputTokens + c.Usage.CacheReadTokens + c.Usage.CacheWriteTokens,
+			OutputTokens: c.Usage.OutputTokens,
+		}
+		est.InputTokens += u.InputTokens
+		est.OutputTokens += u.OutputTokens
+		name := ReplayModel(c, o)
+		if price != nil {
+			if cost, ok := price(name, u); ok {
+				est.CostUSD += cost
+				est.Priced++
+				continue
+			}
+		}
+		est.Unknown[name]++
+	}
+	return est
 }

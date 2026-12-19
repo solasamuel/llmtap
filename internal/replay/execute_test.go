@@ -432,3 +432,91 @@ func TestStoreFailureStopsTheRun(t *testing.T) {
 		t.Errorf("the error blames the provider: %v", err)
 	}
 }
+
+// TC-096: once the replies so far have cost the cap, no further case is
+// started; the run is left incomplete (AC6.4.2).
+func TestBudgetCapStopsTheRun(t *testing.T) {
+	r := newRig(t, numbered(40, nil)...)
+	opts := r.options(model.Override{Model: ptr("priced-model")})
+	opts.Concurrency = 2
+	opts.MaxCostUSD = 0.10
+	opts.Price = func(name string, u model.Usage) (float64, bool) {
+		if name != "priced-model" || u.OutputTokens == 0 {
+			t.Errorf("priced %q with usage %+v", name, u)
+		}
+		return 0.01, true
+	}
+	out, err := Execute(ctx, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Status != store.RunIncomplete || out.Stopped != StoppedBudget {
+		t.Fatalf("outcome: %+v", out)
+	}
+	// Ten replies reach the cap; with two workers one more may be in flight.
+	if n := len(r.up.Requests()); n < 10 || n > 12 {
+		t.Errorf("%d requests were sent, want about 10", n)
+	}
+	results := r.results()
+	if len(results) != len(r.up.Requests()) || out.Totals.Replayed != len(results) || out.Totals.UnknownCost != 0 {
+		t.Errorf("%d results for %d requests, totals %+v", len(results), len(r.up.Requests()), out.Totals)
+	}
+	if got, want := out.Totals.ReplayCostUSD, 0.01*float64(len(results)); got < want-1e-9 || got > want+1e-9 || got < 0.10-1e-9 {
+		t.Errorf("replay cost %v, want %v", got, want)
+	}
+	for id, res := range results {
+		if res.CostUSD == nil || *res.CostUSD != 0.01 {
+			t.Errorf("case %d: cost %v", id, res.CostUSD)
+		}
+	}
+
+	// A reply whose cost is unknown does not count towards the cap, and
+	// is counted as unknown, not as free.
+	u := newRig(t, numbered(6, nil)...)
+	opts = u.options(model.Override{})
+	opts.MaxCostUSD = 0.01
+	opts.Price = func(string, model.Usage) (float64, bool) { return 0, false }
+	out, err = Execute(ctx, opts)
+	if err != nil || out.Status != store.RunComplete || out.Totals.UnknownCost != 6 || out.Totals.ReplayCostUSD != 0 {
+		t.Errorf("unknown cost: %+v, %v", out, err)
+	}
+	opts.MaxCostUSD = -1
+	if _, err := Execute(ctx, opts); err == nil {
+		t.Error("a negative cap was accepted")
+	}
+}
+
+// AC6.4.1: the estimate behind --dry-run, from what the cases used when
+// they were captured.
+func TestEstimate(t *testing.T) {
+	g := goldenWith(t,
+		spec{user: "one"}, spec{user: "two"},
+		spec{user: "three", model: "claude-b"},
+		spec{provider: "openai", model: "gpt-a", user: "four"},
+	)
+	cases, err := Select(ctx, g, Selection{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	price := func(name string, u model.Usage) (float64, bool) {
+		if name != "claude-a" {
+			return 0, false
+		}
+		return float64(u.InputTokens)*1e-3 + float64(u.OutputTokens)*1e-2, true
+	}
+	// Each captured case used 100 tokens in and 20 out.
+	est := Estimate(cases, model.Override{}, price)
+	want := Estimated{Cases: 4, InputTokens: 400, OutputTokens: 80, CostUSD: 2 * (0.1 + 0.2), Priced: 2, Unknown: map[string]int{"claude-b": 1, "gpt-a": 1}}
+	if est.Cases != want.Cases || est.InputTokens != want.InputTokens || est.OutputTokens != want.OutputTokens || est.Priced != want.Priced ||
+		est.CostUSD < want.CostUSD-1e-9 || est.CostUSD > want.CostUSD+1e-9 || fmt.Sprint(est.Unknown) != fmt.Sprint(want.Unknown) {
+		t.Errorf("estimate %+v, want %+v", est, want)
+	}
+	// With a model override every case is priced as that model.
+	est = Estimate(cases, model.Override{Model: ptr("claude-a")}, price)
+	if est.Priced != 4 || len(est.Unknown) != 0 || est.CostUSD < 1.2-1e-9 || est.CostUSD > 1.2+1e-9 {
+		t.Errorf("with a model override: %+v", est)
+	}
+	if est := Estimate(cases, model.Override{}, nil); est.Priced != 0 || est.Unknown["claude-a"] != 2 || est.CostUSD != 0 {
+		t.Errorf("with no prices: %+v", est)
+	}
+}

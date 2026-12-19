@@ -19,6 +19,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/pricing"
 	"github.com/solasamuel/llmtap/internal/provider"
 	"github.com/solasamuel/llmtap/internal/replay"
 	"github.com/solasamuel/llmtap/internal/statedir"
@@ -44,6 +45,9 @@ type replayFlags struct {
 	limit    int
 	sample   int
 	seed     uint64
+
+	dryRun           bool
+	allowUnknownCost bool
 }
 
 func (a *app) replayCmd() *cobra.Command {
@@ -80,6 +84,9 @@ pass --baseline to send the cases exactly as they were captured.`,
 	bind(fs, "concurrency", "replay.concurrency", "requests in flight at once (default 4)")
 	bind(fs, "rps", "replay.rps", "start at most this many requests a second (default: no limit)")
 	bind(fs, "timeout", "replay.timeout", "give up on a request after this long (default 2m)")
+	fs.BoolVar(&f.dryRun, "dry-run", false, "say what would be replayed and what it would cost, and send nothing")
+	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
+	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
 	return cmd
 }
@@ -226,6 +233,16 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err := replay.CheckPromptTarget(cases, override); err != nil {
 		return exit.WithKind(exit.KindUsage, err)
 	}
+	prices := a.prices()
+	est := replay.Estimate(cases, override, prices.Cost)
+	if limit := a.cfg.Replay.MaxCostUSD; limit > 0 && len(est.Unknown) > 0 && !f.allowUnknownCost {
+		return exit.Usagef("a cost cap of %s cannot be kept: there is no price for %s. Add prices under pricing: in llmtap.yaml, or pass --allow-unknown-cost to replay anyway, with those replies not counted towards the cap",
+			formatUSD(limit), countedNames(est.Unknown))
+	}
+	if f.dryRun {
+		printDryRun(a.stdout, cases, override, est)
+		return nil
+	}
 	client, err := a.client(cases)
 	if err != nil {
 		return err
@@ -247,16 +264,77 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err != nil {
 		return err
 	}
-	return a.execute(ctx, runs, run, cases, client)
+	return a.execute(ctx, runs, run, cases, client, prices)
+}
+
+// prices is the embedded price table with the configured prices on top.
+func (a *app) prices() pricing.Table {
+	extra := make(map[string]pricing.Price, len(a.cfg.Pricing))
+	for name, p := range a.cfg.Pricing {
+		extra[name] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite}
+	}
+	return pricing.Default().With(extra)
+}
+
+// formatUSD shows an amount with enough digits to mean something: replay
+// costs are often fractions of a cent.
+func formatUSD(v float64) string {
+	switch {
+	case v == 0:
+		return "$0"
+	case v >= 1:
+		return fmt.Sprintf("$%.2f", v)
+	case v < 0.0001:
+		return "under $0.0001"
+	}
+	return fmt.Sprintf("$%.4f", v)
+}
+
+// countedNames renders a count by name as "a (2), b (1)", sorted by name.
+func countedNames(counts map[string]int) string {
+	names := make([]string, 0, len(counts))
+	for name := range counts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for i, name := range names {
+		names[i] = fmt.Sprintf("%s (%d)", name, counts[name])
+	}
+	return strings.Join(names, ", ")
+}
+
+const pricingHint = "add prices under pricing: in llmtap.yaml"
+
+// printDryRun says what a replay would do, without doing it.
+func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.Estimated) {
+	providers := map[string]int{}
+	for _, c := range cases {
+		providers[c.Provider]++
+	}
+	fmt.Fprintln(w, "Dry run: nothing was sent.")
+	fmt.Fprintf(w, "  %s: %s\n", plural(est.Cases, "case"), countedNames(providers))
+	fmt.Fprintf(w, "  estimated use, from what these cases used when captured: %d input tokens, %d output tokens\n", est.InputTokens, est.OutputTokens)
+	switch {
+	case len(est.Unknown) == 0:
+		fmt.Fprintf(w, "  estimated replay cost: %s (prices as of %s)\n", formatUSD(est.CostUSD), pricing.AsOf)
+	case est.Priced == 0:
+		fmt.Fprintf(w, "  estimated replay cost: unknown; no price for %s; %s\n", countedNames(est.Unknown), pricingHint)
+	default:
+		fmt.Fprintf(w, "  estimated replay cost: %s for %s (prices as of %s); unknown for the rest: no price for %s; %s\n",
+			formatUSD(est.CostUSD), plural(est.Priced, "case"), pricing.AsOf, countedNames(est.Unknown), pricingHint)
+	}
+	fmt.Fprintln(w, "  judging is not estimated: this version replays cases but does not judge them yet")
+	printChanges(w, o, cases)
 }
 
 // execute carries out a run, prints its summary and turns how it ended
 // into the command's result.
-func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, cases []model.Case, client *provider.Client) error {
+func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, cases []model.Case, client *provider.Client, prices pricing.Table) error {
 	a.log.Info("replay started", "run", run.ID, "cases", len(cases), "concurrency", a.cfg.Replay.Concurrency)
 	out, err := replay.Execute(ctx, replay.Options{
 		Cases: cases, Override: run.Override, Adapters: adapters(), Client: client, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
+		Price: prices.Cost, MaxCostUSD: a.cfg.Replay.MaxCostUSD,
 		Progress: progressLine(a.stderr),
 	})
 	if err != nil {
@@ -274,6 +352,9 @@ func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, case
 	switch {
 	case out.Stopped == replay.StoppedInterrupted:
 		return exit.Runtimef("interrupted: run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
+	case out.Stopped == replay.StoppedBudget:
+		return exit.Runtimef("run %s stopped at the cost cap of %s, having spent %s, with results for %d of %d cases",
+			run.ID, formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(out.Totals.ReplayCostUSD), len(results), out.Totals.Cases)
 	case out.Status != store.RunComplete:
 		return exit.Runtimef("run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
 	case out.Totals.ReplayErrors > 0:
@@ -317,6 +398,7 @@ func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []s
 		fmt.Fprintf(w, ", %d not attempted", left)
 	}
 	fmt.Fprintln(w)
+	printCost(w, run.Override, out.Totals, results, cases)
 
 	printChanges(w, run.Override, cases)
 
@@ -384,8 +466,39 @@ func printChanges(w io.Writer, o model.Override, cases []model.Case) {
 }
 
 func plural(n int, word string) string {
-	if n == 1 {
+	switch {
+	case n == 1:
 		return "1 " + word
+	case strings.HasSuffix(word, "y"):
+		return fmt.Sprintf("%d %sies", n, strings.TrimSuffix(word, "y"))
 	}
 	return fmt.Sprintf("%d %ss", n, word)
+}
+
+// printCost writes what the replies cost. A reply with no price is said to
+// be of unknown cost, with the model named, and is never added in as zero.
+func printCost(w io.Writer, o model.Override, t store.Totals, results []store.Result, cases []model.Case) {
+	if t.Replayed == 0 {
+		return
+	}
+	if t.UnknownCost == 0 {
+		fmt.Fprintf(w, "  cost: %s\n", formatUSD(t.ReplayCostUSD))
+		return
+	}
+	byID := make(map[int64]model.Case, len(cases))
+	for _, c := range cases {
+		byID[c.ID] = c
+	}
+	unknown := map[string]int{}
+	for _, res := range results {
+		if c, ok := byID[res.CaseID]; ok && res.Status == store.ResultOK && res.CostUSD == nil {
+			unknown[replay.ReplayModel(c, o)]++
+		}
+	}
+	why := fmt.Sprintf("no complete price for %s; %s", countedNames(unknown), pricingHint)
+	if t.UnknownCost == t.Replayed {
+		fmt.Fprintf(w, "  cost: unknown (%s)\n", why)
+		return
+	}
+	fmt.Fprintf(w, "  cost: %s for %s; unknown for the other %d (%s)\n", formatUSD(t.ReplayCostUSD), plural(t.Replayed-t.UnknownCost, "reply"), t.UnknownCost, why)
 }

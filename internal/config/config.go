@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -93,12 +94,13 @@ type MCP struct {
 	MaxCostUSD float64 `yaml:"max_cost_usd"`
 }
 
-// Price is USD per million tokens.
+// Price is USD per million tokens. The cache rates may be left out: a
+// response that used cached tokens then has an unknown cost, not a free one.
 type Price struct {
-	Input      float64 `yaml:"input"`
-	Output     float64 `yaml:"output"`
-	CacheRead  float64 `yaml:"cache_read"`
-	CacheWrite float64 `yaml:"cache_write"`
+	Input      float64  `yaml:"input"`
+	Output     float64  `yaml:"output"`
+	CacheRead  *float64 `yaml:"cache_read,omitempty"`
+	CacheWrite *float64 `yaml:"cache_write,omitempty"`
 }
 
 // Keys holds provider API keys.
@@ -328,6 +330,23 @@ func (c *Config) Validate() error {
 	} {
 		if !check.ok {
 			return exit.Usagef("%s: must be %s", check.field, check.want)
+		}
+	}
+	for name, p := range c.Pricing {
+		rates := map[string]float64{"input": p.Input, "output": p.Output}
+		if p.CacheRead != nil {
+			rates["cache_read"] = *p.CacheRead
+		}
+		if p.CacheWrite != nil {
+			rates["cache_write"] = *p.CacheWrite
+		}
+		for field, v := range rates {
+			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+				return exit.Usagef("pricing.%s.%s: must be 0 or more", name, field)
+			}
+		}
+		if strings.TrimSpace(name) == "" {
+			return exit.Usagef("pricing: a model name is empty")
 		}
 	}
 	if strings.TrimSpace(c.StateDir) == "" {
