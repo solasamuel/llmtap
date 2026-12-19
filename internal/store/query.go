@@ -13,23 +13,23 @@ import (
 // Filter selects cases. The zero value selects every case; each field that
 // is set narrows the selection.
 type Filter struct {
-	Provider string    // adapter name, exact
-	Model    string    // exact
-	PromptFP string    // prompt fingerprint, or model.NoPrompt
-	Since    time.Time // captured at or after
-	Until    time.Time // captured before
-	IDs      []int64
-	Tag      string // exact
+	Provider string    `json:"provider,omitempty"`  // adapter name, exact
+	Model    string    `json:"model,omitempty"`     // exact
+	PromptFP string    `json:"prompt_fp,omitempty"` // prompt fingerprint, or model.NoPrompt
+	Since    time.Time `json:"since,omitzero"`      // captured at or after
+	Until    time.Time `json:"until,omitzero"`      // captured before
+	IDs      []int64   `json:"ids,omitempty"`
+	Tag      string    `json:"tag,omitempty"` // exact
 	// Text is a substring of what was said: the system prompt, the
 	// messages, tool inputs and results, and the output. Letter case is
 	// ignored for ASCII. JSON structure, field names and tool names are
 	// not searched.
-	Text string
+	Text string `json:"text,omitempty"`
 
 	// Limit is the most cases to return; 0 means no limit. Offset skips
 	// that many first. Cases are ordered by id.
-	Limit  int
-	Offset int
+	Limit  int `json:"limit,omitempty"`
+	Offset int `json:"offset,omitempty"`
 }
 
 // IsZero reports whether the filter selects every case.

@@ -186,16 +186,16 @@ func joinText(blocks []Block) string {
 // Override is the change under test: what a replay alters in a captured
 // request. Everything it does not name is replayed as captured.
 type Override struct {
-	Prompt      *string        // replaces the system prompt
-	PromptPatch []Patch        // find and replace inside the system prompt
-	Model       *string        // replaces the model
-	Params      map[string]any // merged per key; a nil value deletes the key
+	Prompt      *string        `json:"prompt,omitempty"`       // replaces the system prompt
+	PromptPatch []Patch        `json:"prompt_patch,omitempty"` // find and replace inside the system prompt
+	Model       *string        `json:"model,omitempty"`        // replaces the model
+	Params      map[string]any `json:"params,omitempty"`       // merged per key; a nil value deletes the key
 }
 
 // Patch replaces every occurrence of Find in the system prompt.
 type Patch struct {
-	Find    string
-	Replace string
+	Find    string `json:"find"`
+	Replace string `json:"replace"`
 }
 
 // IsZero reports whether the override changes nothing.
