@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"path/filepath"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -322,5 +323,42 @@ func TestNonLoopbackListenWarns(t *testing.T) {
 		if got := strings.Contains(errb.String(), "not a loopback address"); got != wantWarning {
 			t.Errorf("--listen %s: warning shown = %v, want %v\n%s", listen, got, wantWarning, errb.String())
 		}
+	}
+}
+
+// --no-dedup and --tag are the flag layer of capture.dedup and capture.tags.
+func TestNoDedupAndTagFlags(t *testing.T) {
+	code, stdout, stderr := run(t, noEnv, "record", "--upstream", "https://api.example.com", "--store", "cases.db", "--print-config")
+	if code != exit.OK || !strings.Contains(stdout, "dedup: true") || !strings.Contains(stdout, "tags: []") {
+		t.Fatalf("defaults: exit %d\n%s%s", code, stdout, stderr)
+	}
+	code, stdout, stderr = run(t, noEnv, "record", "--upstream", "https://api.example.com", "--store", "cases.db", "--no-dedup", "--tag", "smoke,billing", "--print-config")
+	if code != exit.OK || !strings.Contains(stdout, "dedup: false") || !strings.Contains(stdout, "- smoke") || !strings.Contains(stdout, "- billing") {
+		t.Fatalf("flags: exit %d\n%s%s", code, stdout, stderr)
+	}
+	code, stdout, _ = run(t, envOf(map[string]string{"LLMTAP_CAPTURE_DEDUP": "false", "LLMTAP_CAPTURE_TAGS": "nightly"}), "record", "--upstream", "https://api.example.com", "--store", "cases.db", "--print-config")
+	if code != exit.OK || !strings.Contains(stdout, "dedup: false") || !strings.Contains(stdout, "- nightly") {
+		t.Fatalf("environment: exit %d\n%s", code, stdout)
+	}
+	// A tag the store would refuse is refused before any work starts.
+	code, _, stderr = run(t, noEnv, "record", "--upstream", "https://api.example.com", "--store", "cases.db", "--tag", "two words")
+	if code != exit.Usage || !strings.Contains(stderr, "capture.tags") || strings.Contains(stderr, "listening") {
+		t.Fatalf("a bad tag: exit %d\n%s", code, stderr)
+	}
+}
+
+// A --store that is not a golden store is a usage error, found before the
+// proxy starts listening, and the file is left alone.
+func TestRecordRefusesAStoreThatIsNotOne(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.db")
+	if err := os.WriteFile(path, []byte(strings.Repeat("just some notes\n", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, stderr := run(t, noEnv, "record", "--upstream", "https://api.example.com", "--store", path, "--listen", "127.0.0.1:0")
+	if code != exit.Usage || !strings.Contains(stderr, "notes.db") || strings.Contains(stderr, "listening") {
+		t.Fatalf("exit %d\n%s", code, stderr)
+	}
+	if b, _ := os.ReadFile(path); !strings.HasPrefix(string(b), "just some notes") {
+		t.Error("the file was changed")
 	}
 }

@@ -4,7 +4,9 @@ package e2e
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/solasamuel/llmtap/internal/fakellm"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 type lockedBuffer struct {
@@ -314,4 +317,120 @@ func TestRecordKeepsItsSaltInAnIgnoredStateDirectory(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(r.cmd.Dir, ".llmtap")); err == nil {
 		t.Error("the default state directory was created although --state-dir was given")
 	}
+}
+
+// record writes what it captures to the golden store: identical requests
+// are stored once and counted, and what is left when it exits is one file
+// (AC5.2.1, AC5.2.2).
+func TestRecordStoresCasesInTheGoldenStore(t *testing.T) {
+	const hello = `{"model":"claude-test-1","max_tokens":16,"system":"Be brief.","messages":[{"role":"user","content":"hello"}]}`
+	const other = `{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"something else"}]}`
+	open := func(r *recorder) *store.Golden {
+		t.Helper()
+		for _, sidecar := range []string{"cases.db-wal", "cases.db-shm"} {
+			if _, err := os.Stat(filepath.Join(r.cmd.Dir, sidecar)); !os.IsNotExist(err) {
+				t.Errorf("%s was left behind (%v)", sidecar, err)
+			}
+		}
+		g, err := store.OpenGolden(context.Background(), filepath.Join(r.cmd.Dir, "cases.db"), store.ReadOnly)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = g.Close() })
+		return g
+	}
+
+	t.Run("dedup", func(t *testing.T) {
+		r := startRecord(t, "--log-format", "json", "--tag", "smoke")
+		addr := r.addr(t)
+		for _, body := range []string{hello, hello, other, hello} {
+			if status, _ := post(t, addr, "/v1/messages", body); status != http.StatusOK {
+				t.Fatalf("status %d", status)
+			}
+		}
+		if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+			t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+		}
+		for _, want := range []string{"captured      2", "deduplicated  2", "errors        0"} {
+			if !strings.Contains(r.stderr.String(), want) {
+				t.Errorf("summary lacks %q:\n%s", want, r.stderr.String())
+			}
+		}
+		if strings.Contains(r.stderr.String(), "not implemented") {
+			t.Errorf("record still says the store is not implemented:\n%s", r.stderr.String())
+		}
+		g := open(r)
+		hits := map[string]int{}
+		for id := int64(1); id <= 2; id++ {
+			c, err := g.Case(context.Background(), id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hits[c.PromptFP] = c.HitCount
+			if c.Provider != "anthropic" || c.Model != "claude-test-1" || len(c.Tags) != 1 || c.Tags[0] != "smoke" || c.Output.Text() == "" {
+				t.Errorf("case %d: %+v", id, c)
+			}
+		}
+		if len(hits) != 2 || hits["none"] != 1 {
+			t.Errorf("hit counts by prompt fingerprint: %v", hits)
+		}
+		if _, err := g.Case(context.Background(), 3); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("a third case: %v", err)
+		}
+	})
+
+	t.Run("no dedup", func(t *testing.T) {
+		r := startRecord(t, "--no-dedup")
+		addr := r.addr(t)
+		for range 3 {
+			post(t, addr, "/v1/messages", hello)
+		}
+		if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+			t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+		}
+		if !strings.Contains(r.stderr.String(), "captured      3") {
+			t.Errorf("summary:\n%s", r.stderr.String())
+		}
+		g := open(r)
+		for id := int64(1); id <= 3; id++ {
+			if c, err := g.Case(context.Background(), id); err != nil || c.Copy != int(id-1) {
+				t.Errorf("case %d: copy %d, %v", id, c.Copy, err)
+			}
+		}
+	})
+
+	// A second session adds to the same store.
+	t.Run("reopen", func(t *testing.T) {
+		r := startRecord(t)
+		post(t, r.addr(t), "/v1/messages", hello)
+		if code, _ := r.stop(t, syscall.SIGINT); code != 0 {
+			t.Fatal(r.stderr.String())
+		}
+		again := &recorder{upstream: r.upstream, stdout: &lockedBuffer{}, stderr: &lockedBuffer{}}
+		again.cmd = exec.Command(bin, "record", "--upstream", r.upstream.URL, "--store", "cases.db", "--listen", "127.0.0.1:0", "--log-format", "json")
+		again.cmd.Dir, again.cmd.Env = r.cmd.Dir, []string{}
+		again.cmd.Stdout, again.cmd.Stderr = again.stdout, again.stderr
+		if err := again.cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = again.cmd.Process.Kill() })
+		for deadline := time.Now().Add(5 * time.Second); !strings.Contains(again.stderr.String(), "listening"); {
+			if time.Now().After(deadline) {
+				t.Fatalf("the second session never listened:\n%s", again.stderr.String())
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		post(t, again.addr(t), "/v1/messages", hello)
+		post(t, again.addr(t), "/v1/messages", other)
+		if code, _ := again.stop(t, syscall.SIGTERM); code != 0 {
+			t.Fatal(again.stderr.String())
+		}
+		if !strings.Contains(again.stderr.String(), "captured      1") || !strings.Contains(again.stderr.String(), "deduplicated  1") {
+			t.Errorf("summary of the second session:\n%s", again.stderr.String())
+		}
+		g := open(again)
+		if c, err := g.Case(context.Background(), 1); err != nil || c.HitCount != 2 {
+			t.Errorf("case 1: hit_count %d, %v", c.HitCount, err)
+		}
+	})
 }
