@@ -33,7 +33,7 @@ func ParseParam(s string) (name string, value any, err error) {
 	dec := json.NewDecoder(strings.NewReader(raw))
 	dec.UseNumber() // 0.10 stays 0.10
 	if err := dec.Decode(&value); err != nil || dec.More() {
-		return name, raw, nil
+		return name, raw, nil //nolint:nilerr // what is not JSON is the text it is, not an error
 	}
 	return name, value, nil
 }

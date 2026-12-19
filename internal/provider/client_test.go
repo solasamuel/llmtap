@@ -56,8 +56,8 @@ func client(t *testing.T, up *fakellm.Server) (*Client, *sleeps) {
 	}, s
 }
 
-func messages(body string) Request {
-	return Request{Provider: "anthropic", Endpoint: "/v1/messages", Body: []byte(body)}
+func messages() Request {
+	return Request{Provider: "anthropic", Endpoint: "/v1/messages", Body: []byte(`{}`)}
 }
 
 func wantKind(t *testing.T, err error, kind Kind) *Error {
@@ -108,7 +108,7 @@ func TestAuthAndVersionHeaders(t *testing.T) {
 	}
 
 	// A case with no stored version still needs one.
-	if _, err := c.Do(ctx, messages(`{}`)); err != nil {
+	if _, err := c.Do(ctx, messages()); err != nil {
 		t.Fatal(err)
 	}
 	if v := up.Requests()[1].Header.Get("Anthropic-Version"); v != DefaultAnthropicVersion {
@@ -130,7 +130,7 @@ func TestBaseURLWithAPathPrefix(t *testing.T) {
 	up.On("POST", "/gateway/anthropic/v1/messages", fakellm.Response{Body: fakellm.AnthropicMessage("via gateway")})
 	c, _ := client(t, up)
 	c.BaseURL["anthropic"], _ = url.Parse(up.URL + "/gateway/anthropic/")
-	resp, err := c.Do(ctx, messages(`{}`))
+	resp, err := c.Do(ctx, messages())
 	if err != nil || !strings.Contains(string(resp.Body), "via gateway") {
 		t.Fatalf("%s, %v", resp.Body, err)
 	}
@@ -164,7 +164,7 @@ func TestRetryPolicy(t *testing.T) {
 			fakellm.Response{Status: 429, Header: http.Header{"Retry-After": {"1"}}, Body: []byte(`{"type":"error","error":{"type":"rate_limit_error","message":"slow down"}}`)},
 			fakellm.Response{Body: fakellm.AnthropicMessage("after the wait")})
 		c, s := client(t, up)
-		resp, err := c.Do(ctx, messages(`{}`))
+		resp, err := c.Do(ctx, messages())
 		if err != nil || resp.Attempts != 2 || !strings.Contains(string(resp.Body), "after the wait") {
 			t.Fatalf("%+v, %v", resp, err)
 		}
@@ -180,7 +180,7 @@ func TestRetryPolicy(t *testing.T) {
 		up := fakellm.New(t)
 		up.On("POST", "/v1/messages", fakellm.Response{Status: 400, Body: []byte(`{"type":"error","error":{"type":"invalid_request_error","message":"temperature is not supported for this model"}}`)})
 		c, s := client(t, up)
-		_, err := c.Do(ctx, messages(`{}`))
+		_, err := c.Do(ctx, messages())
 		pe := wantKind(t, err, KindRejected)
 		if pe.Status != 400 || pe.Attempts != 1 || !strings.Contains(err.Error(), "temperature is not supported") || !strings.Contains(err.Error(), "invalid_request_error") {
 			t.Errorf("%+v: %v", pe, err)
@@ -203,7 +203,7 @@ func TestRetryPolicy(t *testing.T) {
 			up.On("POST", "/v1/messages", fakellm.Response{Status: status, Header: http.Header{"Location": {"http://127.0.0.1:1/elsewhere"}}, Body: []byte(`not json`)})
 			c, _ := client(t, up)
 			c.Retries = 2
-			_, err := c.Do(ctx, messages(`{}`))
+			_, err := c.Do(ctx, messages())
 			pe := wantKind(t, err, want.kind)
 			if n := len(up.Requests()); n != want.requests || pe.Attempts != want.requests || pe.Status != status {
 				t.Errorf("status %d: %d requests, error %+v; want %d requests", status, n, pe, want.requests)
@@ -217,8 +217,8 @@ func TestBackoffGrowsIsJitteredAndIsCapped(t *testing.T) {
 	up.On("POST", "/v1/messages", fakellm.Response{Status: 503})
 	c, s := client(t, up)
 	c.Retries = 9
-	_, err := c.Do(ctx, messages(`{}`))
-	wantKind(t, err, KindServerError)
+	_, err := c.Do(ctx, messages())
+	_ = wantKind(t, err, KindServerError)
 	waits := s.all()
 	if len(waits) != 9 || len(up.Requests()) != 10 {
 		t.Fatalf("%d waits and %d requests; want 9 and 10", len(waits), len(up.Requests()))
@@ -272,7 +272,7 @@ func TestRetryAfterForms(t *testing.T) {
 	up := fakellm.New(t)
 	up.On("POST", "/v1/messages", fakellm.Response{Status: 429, Header: http.Header{"Retry-After": {"3600"}}})
 	c, s := client(t, up)
-	_, err := c.Do(ctx, messages(`{}`))
+	_, err := c.Do(ctx, messages())
 	pe := wantKind(t, err, KindRateLimited)
 	if len(up.Requests()) != 1 || len(s.all()) != 0 || !strings.Contains(pe.Error(), "1h0m0s") {
 		t.Errorf("%d requests, waits %v, error %v", len(up.Requests()), s.all(), pe)
@@ -286,7 +286,7 @@ func TestNetworkErrorsAreRetried(t *testing.T) {
 		fakellm.Response{Truncate: true}, fakellm.Response{Truncate: true},
 		fakellm.Response{Body: fakellm.AnthropicMessage("third time")})
 	c, s := client(t, up)
-	resp, err := c.Do(ctx, messages(`{}`))
+	resp, err := c.Do(ctx, messages())
 	if err != nil || resp.Attempts != 3 || len(s.all()) != 2 {
 		t.Fatalf("%+v, %v, waits %v", resp, err, s.all())
 	}
@@ -295,7 +295,7 @@ func TestNetworkErrorsAreRetried(t *testing.T) {
 	c, _ = client(t, gone)
 	gone.Close()
 	c.Retries = 2
-	_, err = c.Do(ctx, messages(`{}`))
+	_, err = c.Do(ctx, messages())
 	if pe := wantKind(t, err, KindNetwork); pe.Attempts != 3 {
 		t.Errorf("%+v", pe)
 	}
@@ -309,7 +309,7 @@ func TestTimeout(t *testing.T) {
 	c, s := client(t, up)
 	c.Timeout = 60 * time.Millisecond
 	start := time.Now()
-	_, err := c.Do(ctx, messages(`{}`))
+	_, err := c.Do(ctx, messages())
 	pe := wantKind(t, err, KindTimeout)
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("took %v to give up on a 60ms timeout", took)
@@ -326,8 +326,8 @@ func TestCancellation(t *testing.T) {
 	cctx, cancel := context.WithCancel(ctx)
 	time.AfterFunc(50*time.Millisecond, cancel)
 	start := time.Now()
-	_, err := c.Do(cctx, messages(`{}`))
-	wantKind(t, err, KindCancelled)
+	_, err := c.Do(cctx, messages())
+	_ = wantKind(t, err, KindCancelled)
 	if took := time.Since(start); took > time.Second {
 		t.Errorf("took %v to notice the cancellation", took)
 	}
@@ -338,8 +338,8 @@ func TestCancellation(t *testing.T) {
 	c, _ = client(t, busy)
 	cctx, cancel = context.WithCancel(ctx)
 	c.Sleep = func(context.Context, time.Duration) error { cancel(); return context.Canceled }
-	_, err = c.Do(cctx, messages(`{}`))
-	wantKind(t, err, KindCancelled)
+	_, err = c.Do(cctx, messages())
+	_ = wantKind(t, err, KindCancelled)
 	if n := len(busy.Requests()); n != 1 {
 		t.Errorf("%d requests after cancellation, want 1", n)
 	}
@@ -360,8 +360,8 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 	up := fakellm.New(t)
 	up.On("POST", "/v1/messages", fakellm.Response{Status: 307, Header: http.Header{"Location": {other.URL + "/v1/messages"}}})
 	c, _ := client(t, up)
-	_, err := c.Do(ctx, messages(`{}`))
-	wantKind(t, err, KindRejected)
+	_, err := c.Do(ctx, messages())
+	_ = wantKind(t, err, KindRejected)
 	mu.Lock()
 	defer mu.Unlock()
 	if len(elsewhere) != 0 {
@@ -375,7 +375,7 @@ func TestErrorsDoNotCarryTheKeyAndAreBounded(t *testing.T) {
 	up := fakellm.New(t)
 	up.On("POST", "/v1/messages", fakellm.Response{Status: 401, Body: []byte(`{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key: ` + anthropicKey + ` ` + strings.Repeat("x", 5000) + `"}}`)})
 	c, _ := client(t, up)
-	_, err := c.Do(ctx, messages(`{}`))
+	_, err := c.Do(ctx, messages())
 	pe := wantKind(t, err, KindAuth)
 	if strings.Contains(err.Error(), anthropicKey) || strings.Contains(pe.Message, "Te5tKey0") {
 		t.Errorf("the error carries the key: %v", err)

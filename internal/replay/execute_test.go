@@ -120,12 +120,12 @@ func TestExecuteReplaysEveryCase(t *testing.T) {
 		if _, has := body["stream_options"]; has {
 			t.Errorf("stream options were sent with a request that is not a stream: %s", req.Body)
 		}
-		switch {
-		case req.Path == "/v1/chat/completions":
+		switch req.Path {
+		case "/v1/chat/completions":
 			if req.Header.Get("Authorization") != "Bearer test-openai-key" || !asks(req, "three") {
 				t.Errorf("openai request: %v %s", req.Header, req.Body)
 			}
-		case req.Path == "/v1/messages":
+		case "/v1/messages":
 			if req.Header.Get("X-Api-Key") != "test-anthropic-key" || req.Header.Get("Anthropic-Version") != "2023-06-01" {
 				t.Errorf("anthropic headers: %v", req.Header)
 			}
