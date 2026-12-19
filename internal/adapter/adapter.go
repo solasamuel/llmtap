@@ -39,6 +39,14 @@ type Adapter interface {
 	BuildRequest(c model.Case, o model.Override) ([]byte, error)
 	// ParseResponse reads a non-streaming response.
 	ParseResponse(resp []byte) (model.Output, model.Usage, error)
+
+	// Portable picks out, from the parameters of a case captured from this
+	// provider, the ones every provider has, and names the rest.
+	Portable(params map[string]json.RawMessage) (p Portable, notPortable []string)
+	// Translate builds this provider's request for a case captured from
+	// another provider. Registry.Build is the way in: it checks that the
+	// case can be translated at all.
+	Translate(p Portable) ([]byte, error)
 }
 
 // ErrUnsupported reports an endpoint no adapter handles, or a request an

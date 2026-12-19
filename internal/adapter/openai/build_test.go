@@ -139,7 +139,7 @@ func TestOverrideTable(t *testing.T) {
 // TC-041, second half: a field the adapter does not model is in the rebuilt
 // request, unchanged (AC3.2.3).
 func TestUnknownFieldSurvivesARebuild(t *testing.T) {
-	c := normalise(t, `{"model":"m","messages":[{"role":"user","content":"hi"}],"future":{"n":1.50,"deep":[{"k":null}],"html":"<b>&"}}`, okResp)
+	c := normalise(t, `{"model":"m","messages":[{"role":"user","content":"hi"}],"future":{"n":1.50,"deep":[{"k":null}],"html":"<b>&"}}`)
 	for name, o := range map[string]model.Override{"identity": {}, "with overrides": {Prompt: ptr("p"), Model: ptr("m2"), Params: map[string]any{"temperature": 0}}} {
 		var top map[string]json.RawMessage
 		if err := json.Unmarshal(build(t, c, o), &top); err != nil {
@@ -152,7 +152,7 @@ func TestUnknownFieldSurvivesARebuild(t *testing.T) {
 }
 
 func TestBuildRequestRejects(t *testing.T) {
-	c := normalise(t, `{"model":"m","messages":[]}`, okResp)
+	c := normalise(t, `{"model":"m","messages":[]}`)
 	other := c
 	other.Provider = "someone-else"
 	broken := c
@@ -202,7 +202,7 @@ var promptKeys = []string{"messages"}
 // A rebuilt request is never streamed, and stream_options is only valid on
 // a streaming request, so it goes too.
 func TestRebuildDropsStreamOptions(t *testing.T) {
-	c := normalise(t, `{"model":"m","stream":true,"stream_options":{"include_usage":true},"messages":[]}`, okResp)
+	c := normalise(t, `{"model":"m","stream":true,"stream_options":{"include_usage":true},"messages":[]}`)
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(build(t, c, model.Override{}), &top); err != nil {
 		t.Fatal(err)
@@ -221,7 +221,7 @@ func TestPromptPatch(t *testing.T) {
 		{"role":"system","content":[{"type":"text","text":"Always answer formally. Cite sources."},{"type":"future","v":1}],"name":"policy"},
 		{"role":"user","content":"Always answer formally."},
 		{"role":"system","content":"Always answer formally."}
-	]}`, okResp)
+	]}`)
 	req := build(t, c, patchOf("Always answer formally.", "Keep it casual."))
 	got := rebuilt(t, c, req)
 	want := []model.Block{text("You are helping Ada Lovelace (plan: Pro). Keep it casual."), text("Keep it casual. Cite sources."), {Type: "future", Raw: json.RawMessage(`{"type":"future","v":1}`)}}
@@ -250,7 +250,7 @@ func TestPromptPatch(t *testing.T) {
 }
 
 func TestPromptPatchWithoutASystemPrompt(t *testing.T) {
-	c := normalise(t, `{"model":"m","messages":[{"role":"user","content":"formal"},{"role":"system","content":"formal"}]}`, okResp)
+	c := normalise(t, `{"model":"m","messages":[{"role":"user","content":"formal"},{"role":"system","content":"formal"}]}`)
 	if _, err := (Adapter{}).BuildRequest(c, patchOf("formal", "casual")); !errors.Is(err, model.ErrPatchNoMatch) {
 		t.Errorf("err = %v, want ErrPatchNoMatch", err)
 	}
@@ -277,8 +277,8 @@ func TestPromptOverrideForms(t *testing.T) {
 		}
 		return strings.Join(out, " ")
 	}
-	two := normalise(t, `{"model":"m","messages":[{"role":"developer","content":"a"},{"role":"system","content":"b"},{"role":"user","content":"hi"},{"role":"system","content":"mid"}]}`, okResp)
-	none := normalise(t, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`, okResp)
+	two := normalise(t, `{"model":"m","messages":[{"role":"developer","content":"a"},{"role":"system","content":"b"},{"role":"user","content":"hi"},{"role":"system","content":"mid"}]}`)
+	none := normalise(t, `{"model":"m","messages":[{"role":"user","content":"hi"}]}`)
 	for name, tt := range map[string]struct {
 		c      model.Case
 		prompt string
