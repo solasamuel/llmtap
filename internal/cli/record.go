@@ -18,6 +18,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/proxy"
+	"github.com/solasamuel/llmtap/internal/redact"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -52,6 +53,10 @@ func (a *app) record(ctx context.Context) error {
 	if err != nil {
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
 	}
+	headers, err := redact.NewHeaders(a.cfg.Redact.AllowHeaders)
+	if err != nil { // config.Validate has already accepted them
+		return exit.Usagef("redact.allow_headers: %v", err)
+	}
 	counters := &capture.Counters{}
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
@@ -74,6 +79,7 @@ func (a *app) record(ctx context.Context) error {
 			Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
 			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
 			Counters:        counters,
+			Headers:         headers.Filter,
 			Match: func(method, path string) (string, bool) {
 				ad, err := adapters.Detect(method, path, upstream.Host)
 				if err != nil {

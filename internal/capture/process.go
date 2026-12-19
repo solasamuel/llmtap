@@ -71,6 +71,7 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 		}
 		c.Provider = ex.Provider
 		c.Endpoint = ex.Path
+		c.Headers = ex.Header
 		c.Stream = ex.Stream
 		c.CapturedAt = ex.StartedAt
 		c.TTFBMs = ex.TTFB.Milliseconds()

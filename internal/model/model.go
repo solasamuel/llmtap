@@ -22,7 +22,10 @@ type Case struct {
 	CapturedAt time.Time `json:"captured_at,omitzero"`
 	Provider   string    `json:"provider"`           // adapter name, e.g. "anthropic"
 	Endpoint   string    `json:"endpoint,omitempty"` // request path, e.g. "/v1/messages"
-	Model      string    `json:"model"`
+	// Headers are the request headers kept with the case: the ones a replay
+	// sends again, such as the API version. Never a credential.
+	Headers map[string][]string `json:"headers,omitempty"`
+	Model   string              `json:"model"`
 	// Params holds the request's generation parameters by their provider
 	// name. Values stay as raw JSON so numbers keep their exact text.
 	Params    map[string]json.RawMessage `json:"params,omitempty"`

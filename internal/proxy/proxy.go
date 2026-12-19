@@ -15,6 +15,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/logging"
+	"github.com/solasamuel/llmtap/internal/redact"
 )
 
 // Options configures the proxy.
@@ -39,6 +40,9 @@ type Options struct {
 	// which provider it belongs to. Requests it rejects are proxied without
 	// their bodies being copied. Nil captures every request.
 	Match func(method, path string) (provider string, ok bool)
+	// Headers picks the request headers an exchange keeps. Nil keeps the
+	// default allowlist. Credentials must never pass it.
+	Headers func(http.Header) http.Header
 }
 
 // DefaultMaxCaptureBytes is used when Options.MaxCaptureBytes is zero.
@@ -74,6 +78,9 @@ func New(o Options) http.Handler {
 	if o.MaxCaptureBytes <= 0 {
 		o.MaxCaptureBytes = DefaultMaxCaptureBytes
 	}
+	if o.Headers == nil {
+		o.Headers = redact.Headers{}.Filter
+	}
 	if o.Capture != nil && o.Counters == nil {
 		o.Counters = &capture.Counters{}
 	}
@@ -105,7 +112,7 @@ func New(o Options) http.Handler {
 				Provider:  provider,
 				Method:    r.Method,
 				Path:      r.URL.Path,
-				Header:    capture.PickSafeHeaders(r.Header),
+				Header:    o.Headers(r.Header),
 				StartedAt: start,
 			}}
 			if r.Body != nil && r.Body != http.NoBody {
