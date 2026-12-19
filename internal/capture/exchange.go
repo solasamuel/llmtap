@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"time"
+
+	"github.com/solasamuel/llmtap/internal/model"
 )
 
 // Exchange is one request/response pair as it crossed the proxy, before
@@ -29,6 +31,8 @@ type Exchange struct {
 	// Response is the decoded response in non-streaming shape. The
 	// processor fills it in; the proxy leaves it nil.
 	Response json.RawMessage
+	// Case is the normalised exchange. The processor fills it in.
+	Case *model.Case
 }
 
 // SafeHeaders are the request headers an Exchange may keep. Everything

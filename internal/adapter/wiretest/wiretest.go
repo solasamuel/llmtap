@@ -1,0 +1,103 @@
+// Package wiretest is the harness for wire-format fixtures. A fixture is a
+// directory under testdata/wire holding a provider request and response as
+// they appear on the wire, and golden files derived from them. When a
+// provider changes its format, one fixture diff shows it.
+//
+// Run the tests of a package that uses this harness with -update to
+// rewrite its golden files, then review the diff.
+package wiretest
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"os"
+	"path/filepath"
+	"sort"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files of wire fixtures")
+
+// TB is the part of testing.TB the harness uses.
+type TB interface {
+	Helper()
+	Errorf(format string, args ...any)
+	Fatalf(format string, args ...any)
+}
+
+// Fixture is one request/response pair from testdata.
+type Fixture struct {
+	Name     string
+	Request  []byte
+	Response []byte
+	dir      string
+}
+
+// Load reads every fixture directory under root, in name order. Each must
+// hold request.json and response.json.
+func Load(t TB, root string) []Fixture {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatalf("wire fixtures: %v", err)
+	}
+	var out []Fixture
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		f := Fixture{Name: e.Name(), dir: filepath.Join(root, e.Name())}
+		if f.Request, err = os.ReadFile(filepath.Join(f.dir, "request.json")); err != nil {
+			t.Fatalf("wire fixture %s: %v", f.Name, err)
+		}
+		if f.Response, err = os.ReadFile(filepath.Join(f.dir, "response.json")); err != nil {
+			t.Fatalf("wire fixture %s: %v", f.Name, err)
+		}
+		out = append(out, f)
+	}
+	if len(out) == 0 {
+		t.Fatalf("wire fixtures: none under %s", root)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+// Golden compares got with the fixture's golden file of the given name, or
+// rewrites the file when the test runs with -update.
+func (f Fixture) Golden(t TB, name string, got []byte) {
+	t.Helper()
+	f.golden(t, name, got, *update)
+}
+
+func (f Fixture) golden(t TB, name string, got []byte, write bool) {
+	t.Helper()
+	path := filepath.Join(f.dir, name)
+	if write {
+		if err := os.WriteFile(path, got, 0o644); err != nil { //nolint:gosec // test fixtures are not secrets
+			t.Fatalf("wire fixture %s: %v", f.Name, err)
+		}
+		return
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Errorf("wire fixture %s: %v (run the test with -update to create it)", f.Name, err)
+		return
+	}
+	if !bytes.Equal(got, want) {
+		t.Errorf("wire fixture %s: %s differs from the golden file (run with -update if the change is intended)\n--- got\n%s\n--- want\n%s", f.Name, name, got, want)
+	}
+}
+
+// Indent renders v as the stable, readable JSON that golden files hold:
+// two-space indent, HTML characters left as they are, a trailing newline.
+func Indent(t TB, v any) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(v); err != nil {
+		t.Fatalf("encode golden: %v", err)
+	}
+	return buf.Bytes()
+}

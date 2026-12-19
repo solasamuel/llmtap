@@ -8,7 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
+	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/sse"
 )
 
@@ -25,8 +28,23 @@ func gz(t *testing.T, s string) []byte {
 	return b.Bytes()
 }
 
-// joiner is a fake assembler: it joins event data, or fails as scripted.
-type joiner struct{ err error }
+// joiner is a fake provider: it joins event data and wraps the bodies in a
+// case, or fails as scripted.
+type joiner struct {
+	err     error // from ReassembleStream
+	normErr error // from Normalise
+}
+
+func (j joiner) Normalise(req, resp []byte) (model.Case, error) {
+	if j.normErr != nil {
+		return model.Case{}, j.normErr
+	}
+	return model.Case{Provider: "fake", Model: "m", Request: req, Response: resp}, nil
+}
+
+// one is the provider table most tests use: exchanges with no Provider set
+// resolve to a well-behaved fake.
+var one = map[string]Provider{"": joiner{}}
 
 func (j joiner) ReassembleStream(events []sse.Event) (json.RawMessage, error) {
 	if j.err != nil {
@@ -43,7 +61,7 @@ type sink struct{ got []*Exchange }
 
 func (s *sink) save(_ context.Context, ex *Exchange) error { s.got = append(s.got, ex); return nil }
 
-func process(t *testing.T, ex *Exchange, asm map[string]Assembler) (*sink, error) {
+func process(t *testing.T, ex *Exchange, asm map[string]Provider) (*sink, error) {
 	t.Helper()
 	s := &sink{}
 	err := NewProcessor(asm, s.save, 1<<20)(context.Background(), ex)
@@ -68,7 +86,7 @@ func stageOf(err error) (Stage, bool) {
 
 func TestProcessPlainJSON(t *testing.T) {
 	ex := &Exchange{RequestBody: []byte(`{"model":"m"}`), ResponseBody: []byte(`{"id":"msg"}`)}
-	s, err := process(t, ex, nil)
+	s, err := process(t, ex, one)
 	if err != nil || len(s.got) != 1 || string(s.got[0].Response) != `{"id":"msg"}` {
 		t.Fatalf("err %v, sink %v", err, s.got)
 	}
@@ -80,7 +98,7 @@ func TestProcessDecodesGzipCopy(t *testing.T) {
 	wire := gz(t, `{"id":"msg"}`)
 	for _, enc := range []string{"gzip", "GZIP", "x-gzip", " gzip "} {
 		ex := &Exchange{RequestBody: []byte(`{}`), ResponseBody: wire, ContentEncoding: enc}
-		s, err := process(t, ex, nil)
+		s, err := process(t, ex, one)
 		if err != nil {
 			t.Fatalf("%q: %v", enc, err)
 		}
@@ -104,7 +122,7 @@ func TestProcessUndecodableEncodings(t *testing.T) {
 	}
 	for name, ex := range tests {
 		t.Run(name, func(t *testing.T) {
-			s, err := process(t, ex, nil)
+			s, err := process(t, ex, one)
 			if r, ok := skipReason(err); !ok || r != SkipUndecodable || len(s.got) != 0 {
 				t.Fatalf("err = %v, saved %d; want skip undecodable and nothing saved", err, len(s.got))
 			}
@@ -113,7 +131,7 @@ func TestProcessUndecodableEncodings(t *testing.T) {
 }
 
 func TestProcessReassemblesStreams(t *testing.T) {
-	asm := map[string]Assembler{"anthropic": joiner{}}
+	asm := map[string]Provider{"anthropic": joiner{}}
 	ex := &Exchange{Provider: "anthropic", Stream: true, RequestBody: []byte(`{"stream":true}`), ResponseBody: []byte("data: a\n\ndata: b\n\n")}
 	s, err := process(t, ex, asm)
 	if err != nil || string(s.got[0].Response) != `["a","b"]` {
@@ -131,19 +149,56 @@ func TestProcessReassemblesStreams(t *testing.T) {
 func TestProcessDiscardsBadStreams(t *testing.T) {
 	stream := &Exchange{Provider: "p", Stream: true, RequestBody: []byte(`{}`), ResponseBody: []byte("data: a\n\n")}
 
-	s, err := process(t, stream, map[string]Assembler{"p": joiner{err: fmt.Errorf("no message_stop: %w", sse.ErrIncomplete)}})
+	s, err := process(t, stream, map[string]Provider{"p": joiner{err: fmt.Errorf("no message_stop: %w", sse.ErrIncomplete)}})
 	if r, ok := skipReason(err); !ok || r != SkipIncomplete || len(s.got) != 0 {
 		t.Fatalf("incomplete stream: err = %v, saved %d", err, len(s.got))
 	}
 
-	s, err = process(t, stream, map[string]Assembler{"p": joiner{err: errors.New("data is not JSON")}})
+	s, err = process(t, stream, map[string]Provider{"p": joiner{err: errors.New("data is not JSON")}})
 	if st, ok := stageOf(err); !ok || st != StageReassemble || len(s.got) != 0 {
 		t.Fatalf("malformed stream: err = %v, saved %d", err, len(s.got))
 	}
 
 	s, err = process(t, stream, nil)
 	if r, ok := skipReason(err); !ok || r != SkipUnsupported || len(s.got) != 0 {
-		t.Fatalf("stream with no assembler: err = %v, saved %d", err, len(s.got))
+		t.Fatalf("stream with no provider: err = %v, saved %d", err, len(s.got))
+	}
+}
+
+// A request the adapter recognises but cannot represent is a counted skip;
+// any other normalisation failure is a counted error. Neither is stored
+// (AC3.1.3).
+func TestProcessNormalises(t *testing.T) {
+	started := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	ex := &Exchange{
+		Provider: "p", Path: "/v1/messages", Stream: true, StartedAt: started,
+		TTFB: 250 * time.Millisecond, Latency: 1500 * time.Millisecond,
+		RequestBody: []byte(`{"model":"m"}`), ResponseBody: []byte("data: a\n\n"),
+	}
+	s, err := process(t, ex, map[string]Provider{"p": joiner{}})
+	if err != nil || len(s.got) != 1 || s.got[0].Case == nil {
+		t.Fatalf("err %v, sink %v", err, s.got)
+	}
+	c := s.got[0].Case
+	if string(c.Request) != `{"model":"m"}` || string(c.Response) != `["a"]` {
+		t.Errorf("case bodies = %s, %s", c.Request, c.Response)
+	}
+	if c.Provider != "p" || c.Endpoint != "/v1/messages" || !c.Stream || !c.CapturedAt.Equal(started) || c.TTFBMs != 250 || c.LatencyMs != 1500 {
+		t.Errorf("case metadata = %+v", c)
+	}
+
+	plain := &Exchange{Provider: "p", RequestBody: []byte(`{}`), ResponseBody: []byte(`{}`)}
+	s, err = process(t, plain, map[string]Provider{"p": joiner{normErr: adapter.Unsupported("multi-choice")}})
+	if r, ok := skipReason(err); !ok || r != SkipUnsupported || len(s.got) != 0 {
+		t.Fatalf("unsupported request: err = %v, saved %d", err, len(s.got))
+	}
+	s, err = process(t, plain, map[string]Provider{"p": joiner{normErr: errors.New("messages is not an array")}})
+	if st, ok := stageOf(err); !ok || st != StageNormalise || len(s.got) != 0 {
+		t.Fatalf("malformed request: err = %v, saved %d", err, len(s.got))
+	}
+	s, err = process(t, plain, nil)
+	if r, ok := skipReason(err); !ok || r != SkipUnsupported || len(s.got) != 0 {
+		t.Fatalf("no provider: err = %v, saved %d", err, len(s.got))
 	}
 }
 
@@ -155,7 +210,7 @@ func TestProcessRejectsNonJSONBodies(t *testing.T) {
 		"empty response":       {RequestBody: []byte(`{}`)},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s, err := process(t, ex, nil)
+			s, err := process(t, ex, one)
 			if st, ok := stageOf(err); !ok || st != StageDecode || len(s.got) != 0 {
 				t.Fatalf("err = %v, saved %d; want a decode error", err, len(s.got))
 			}
@@ -165,7 +220,7 @@ func TestProcessRejectsNonJSONBodies(t *testing.T) {
 
 func TestProcessReturnsTheSinkResult(t *testing.T) {
 	ex := &Exchange{RequestBody: []byte(`{}`), ResponseBody: []byte(`{}`)}
-	err := NewProcessor(nil, func(context.Context, *Exchange) error { return ErrDuplicate }, 1<<20)(context.Background(), ex)
+	err := NewProcessor(one, func(context.Context, *Exchange) error { return ErrDuplicate }, 1<<20)(context.Background(), ex)
 	if !errors.Is(err, ErrDuplicate) {
 		t.Fatalf("err = %v", err)
 	}
