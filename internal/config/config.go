@@ -21,6 +21,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/redact"
 )
 
 // DefaultFile is read from the working directory when no file is named.
@@ -299,6 +300,9 @@ func (c *Config) Validate() error {
 		if !check.ok {
 			return exit.Usagef("%s: must be %s", check.field, check.want)
 		}
+	}
+	if err := redact.ValidateAllowHeaders(c.Redact.AllowHeaders); err != nil {
+		return exit.Usagef("redact.allow_headers: %v", err)
 	}
 	for i, p := range c.Redact.Patterns {
 		if p.Name == "" {

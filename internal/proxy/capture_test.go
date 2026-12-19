@@ -13,6 +13,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/fakellm"
+	"github.com/solasamuel/llmtap/internal/redact"
 )
 
 // capturing returns an option that collects captured exchanges on a channel.
@@ -214,5 +215,28 @@ func TestStalledCaptureDoesNotSlowTheProxy(t *testing.T) {
 	s := counters.Snapshot()
 	if s.Captured != 0 || s.Dropped == 0 {
 		t.Fatalf("captured %d, dropped %d: with a stalled handler and a queue of 4 most exchanges must be dropped", s.Captured, s.Dropped)
+	}
+}
+
+// The header filter decides what an exchange keeps: a configured extra
+// header is kept, and a credential never is (AC4.1.1, AC4.1.2).
+func TestConfiguredHeaderFilterDecidesWhatAnExchangeKeeps(t *testing.T) {
+	up := fakellm.New(t)
+	opt, ch := capturing(&capture.Counters{}, 1<<20)
+	filter, err := redact.NewHeaders([]string{"x-trace"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proxy := start(t, up.URL, opt, func(o *Options) { o.Headers = filter.Filter })
+
+	do(t, "POST", proxy+"/v1/messages", `{"model":"m","messages":[]}`, map[string]string{
+		"x-api-key": "sk-ant-secret", "x-trace": "t-1", "x-other": "o", "anthropic-beta": "b-1",
+	})
+	ex := next(t, ch)
+	if ex.Header.Get("x-trace") != "t-1" || ex.Header.Get("anthropic-beta") != "b-1" {
+		t.Errorf("allowed headers missing: %v", ex.Header)
+	}
+	if ex.Header.Get("x-api-key") != "" || ex.Header.Get("x-other") != "" {
+		t.Errorf("exchange retains a header that is not allowed: %v", ex.Header)
 	}
 }
