@@ -1,0 +1,42 @@
+{
+  "model": "claude-test-1",
+  "params": {
+    "max_tokens": 1024
+  },
+  "stream": false,
+  "canonical": {
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a terse assistant."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "What is the capital of France?"
+          }
+        ]
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Paris."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "end_turn"
+  },
+  "usage": {
+    "input_tokens": 19,
+    "output_tokens": 4,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}
