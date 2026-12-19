@@ -12,21 +12,6 @@ import (
 	"github.com/solasamuel/llmtap/internal/model"
 )
 
-// view is what a golden file pins: the parts of a case an adapter derives.
-// The raw request and response are the fixture's own files.
-type view struct {
-	Model     string                     `json:"model"`
-	Params    map[string]json.RawMessage `json:"params"`
-	Stream    bool                       `json:"stream"`
-	Canonical model.Conversation         `json:"canonical"`
-	Output    model.Output               `json:"output"`
-	Usage     model.Usage                `json:"usage"`
-}
-
-func viewOf(c model.Case) view {
-	return view{c.Model, c.Params, c.Stream, c.Canonical, c.Output, c.Usage}
-}
-
 // TC-039: every wire fixture normalises to its golden canonical form
 // (AC3.2.1, AC3.2.2). TC-037: the resulting case survives a marshal
 // round trip unchanged (AC3.1.2).
@@ -37,22 +22,12 @@ func TestWireFixturesNormalise(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f.Golden(t, "canonical.json", wiretest.Indent(t, viewOf(c)))
+			f.Golden(t, "canonical.json", wiretest.Indent(t, wiretest.ViewOf(c)))
 
 			if c.Provider != "anthropic" || string(c.Request) != string(f.Request) || string(c.Response) != string(f.Response) {
 				t.Errorf("provider %q; the raw request and response must be kept as they were", c.Provider)
 			}
-			first, err := json.Marshal(c)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var back model.Case
-			if err := json.Unmarshal(first, &back); err != nil {
-				t.Fatal(err)
-			}
-			if second, _ := json.Marshal(back); string(second) != string(first) {
-				t.Errorf("case does not round-trip\n first: %s\nsecond: %s", first, second)
-			}
+			wiretest.RoundTrips(t, c)
 		})
 	}
 }

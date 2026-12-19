@@ -1,0 +1,34 @@
+{
+  "model": "gpt-test-1",
+  "params": null,
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Do the thing you must not do."
+          }
+        ]
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "refusal",
+        "text": "I can't help with that."
+      }
+    ],
+    "stop_reason": "refusal",
+    "provider_stop_reason": "stop"
+  },
+  "usage": {
+    "input_tokens": 14,
+    "output_tokens": 8,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}

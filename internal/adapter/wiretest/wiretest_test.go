@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/solasamuel/llmtap/internal/model"
 )
 
 // recorder stands in for *testing.T so that failures can be asserted on.
@@ -117,5 +119,22 @@ func TestIndentIsStableAndEndsWithNewline(t *testing.T) {
 	want := "{\n  \"a\": \"<x>\",\n  \"b\": 1\n}\n"
 	if string(got) != want {
 		t.Errorf("Indent = %q, want %q", got, want)
+	}
+}
+
+func TestViewOfAndRoundTrips(t *testing.T) {
+	c := model.Case{Model: "m", Stream: true, Usage: model.Usage{InputTokens: 3}, Request: []byte(`{"a": 1}`)}
+	if v := ViewOf(c); v.Model != "m" || !v.Stream || v.Usage.InputTokens != 3 {
+		t.Errorf("view = %+v", v)
+	}
+	r := &recorder{}
+	RoundTrips(r, c)
+	if len(r.errors) != 0 {
+		t.Errorf("a plain case does not round-trip: %v", r.errors)
+	}
+	// Invalid raw JSON cannot be marshalled at all.
+	r = &recorder{}
+	if !fatal(func() { RoundTrips(r, model.Case{Request: []byte(`{oops`)}) }) {
+		t.Error("RoundTrips accepted a case that does not marshal")
 	}
 }
