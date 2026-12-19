@@ -226,6 +226,47 @@ func TestSigintSavesPartialResults(t *testing.T) {
 			t.Errorf("%s was left behind (%v)", sidecar, err)
 		}
 	}
+
+	// TC-099: resuming sends exactly the 20 outstanding requests, and the
+	// run then covers all 30 (AC6.5.1).
+	again := fakellm.New(t)
+	res := startReplay(t, dir, again, []string{"ANTHROPIC_API_KEY=" + e2eKey}, "--resume", run.ID)
+	if code := res.wait(t); code != 0 {
+		t.Fatalf("resume: exit %d\n%s\n%s", code, res.stdout.String(), res.stderr.String())
+	}
+	if n := len(again.Requests()); n != 20 {
+		t.Errorf("%d requests on resume, want the 20 outstanding", n)
+	}
+	seen := map[string]bool{}
+	for _, req := range append(up.Requests()[:10], again.Requests()...) {
+		seen[string(req.Body)] = true
+	}
+	if len(seen) != 30 {
+		t.Errorf("the two executions answered %d different cases between them, want 30", len(seen))
+	}
+	run, results = stored(t, dir)
+	if run.Status != store.RunComplete || len(results) != 30 || run.Totals.Replayed != 30 {
+		t.Errorf("after resume: run %s with %d results, totals %+v", run.Status, len(results), run.Totals)
+	}
+	if !strings.Contains(res.stdout.String(), "30 cases: 30 replayed, 0 failed") {
+		t.Errorf("stdout:\n%s", res.stdout.String())
+	}
+	list := startRuns(t, dir)
+	if !strings.Contains(list, run.ID) || !strings.Contains(list, "complete") || !strings.Contains(list, "baseline") {
+		t.Errorf("llmtap runs:\n%s", list)
+	}
+}
+
+// startRuns runs `llmtap runs` in dir and returns its output.
+func startRuns(t *testing.T, dir string) string {
+	t.Helper()
+	cmd := exec.Command(bin, "runs")
+	cmd.Dir, cmd.Env = dir, []string{}
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("llmtap runs: %v", err)
+	}
+	return string(out)
 }
 
 // TC-080: results are committed one by one, so a replay that is killed

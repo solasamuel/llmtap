@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -48,7 +49,14 @@ type replayFlags struct {
 
 	dryRun           bool
 	allowUnknownCost bool
+	resume           string
 }
+
+// startOnly are the flags that describe a new run. A resumed run already
+// has its override and its cases, so none of them may be given with
+// --resume.
+var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
+	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run"}
 
 func (a *app) replayCmd() *cobra.Command {
 	var f replayFlags
@@ -62,7 +70,17 @@ The golden store is only read.
 Say what to change with --prompt, --prompt-patch, --model and --param, or
 pass --baseline to send the cases exactly as they were captured.`,
 		Args: cobra.NoArgs,
-		RunE: runE(func(cmd *cobra.Command, _ []string) error { return a.replay(cmd.Context(), f) }),
+		RunE: runE(func(cmd *cobra.Command, _ []string) error {
+			if f.resume == "" {
+				return a.replay(cmd.Context(), f)
+			}
+			for _, name := range startOnly {
+				if cmd.Flags().Changed(name) {
+					return exit.Usagef("--resume continues a run as it was started and cannot be combined with --%s", name)
+				}
+			}
+			return a.resume(cmd.Context(), f)
+		}),
 	}
 	fs := cmd.Flags()
 	bind(fs, "store", "store", "golden store to replay from")
@@ -87,6 +105,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.BoolVar(&f.dryRun, "dry-run", false, "say what would be replayed and what it would cost, and send nothing")
 	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
+	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
 	return cmd
 }
@@ -235,9 +254,8 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	prices := a.prices()
 	est := replay.Estimate(cases, override, prices.Cost)
-	if limit := a.cfg.Replay.MaxCostUSD; limit > 0 && len(est.Unknown) > 0 && !f.allowUnknownCost {
-		return exit.Usagef("a cost cap of %s cannot be kept: there is no price for %s. Add prices under pricing: in llmtap.yaml, or pass --allow-unknown-cost to replay anyway, with those replies not counted towards the cap",
-			formatUSD(limit), countedNames(est.Unknown))
+	if err := a.checkCap(est, f.allowUnknownCost); err != nil {
+		return err
 	}
 	if f.dryRun {
 		printDryRun(a.stdout, cases, override, est)
@@ -264,7 +282,90 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err != nil {
 		return err
 	}
-	return a.execute(ctx, runs, run, cases, client, prices)
+	return a.execute(ctx, runs, run, cases, nil, client, prices)
+}
+
+// checkCap refuses a cost cap that cannot be kept because some of the
+// cases would be replayed on a model with no price.
+func (a *app) checkCap(est replay.Estimated, allowUnknown bool) error {
+	if limit := a.cfg.Replay.MaxCostUSD; limit > 0 && len(est.Unknown) > 0 && !allowUnknown {
+		return exit.Usagef("a cost cap of %s cannot be kept: there is no price for %s. Add prices under pricing: in llmtap.yaml, or pass --allow-unknown-cost to replay anyway, with those replies not counted towards the cap",
+			formatUSD(limit), countedNames(est.Unknown))
+	}
+	return nil
+}
+
+// resume continues a run: the cases with an answer are left alone, the
+// rest are replayed under the override the run was started with. The cost
+// cap, if any, applies to what this invocation spends.
+func (a *app) resume(ctx context.Context, f replayFlags) error {
+	if a.cfg.Store == "" {
+		return errRequired("store")
+	}
+	if _, err := os.Stat(a.runsPath()); errors.Is(err, os.ErrNotExist) {
+		return exit.Usagef("no run %s: there is no run store at %s", f.resume, a.runsPath())
+	}
+	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadWrite)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = runs.Close() }()
+	run, err := runs.Run(ctx, f.resume)
+	if errors.Is(err, store.ErrNotFound) {
+		return exit.Usagef("no run %s in %s; llmtap runs lists them", f.resume, a.runsPath())
+	}
+	if err != nil {
+		return err
+	}
+	results, err := runs.Results(ctx, run.ID)
+	if err != nil {
+		return err
+	}
+	done := map[int64]bool{}
+	for _, res := range results {
+		if res.Status == store.ResultOK {
+			done[res.CaseID] = true
+		}
+	}
+
+	golden, err := a.readGolden(ctx)
+	if err != nil {
+		return err
+	}
+	var cases []model.Case
+	if len(run.CaseIDs) > 0 {
+		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+	}
+	if cerr := golden.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if len(cases) != len(run.CaseIDs) {
+		return exit.Runtimef("run %s covers %d cases, but only %d of them are in %s: it cannot be resumed against this store",
+			run.ID, len(run.CaseIDs), len(cases), a.cfg.Store)
+	}
+	var todo []model.Case
+	for _, c := range cases {
+		if !done[c.ID] {
+			todo = append(todo, c)
+		}
+	}
+	prices := a.prices()
+	if len(todo) == 0 {
+		fmt.Fprintf(a.stdout, "Run %s has nothing left to replay.\n\n", run.ID)
+		return a.execute(ctx, runs, run, cases, done, nil, prices)
+	}
+	if err := a.checkCap(replay.Estimate(todo, run.Override, prices.Cost), f.allowUnknownCost); err != nil {
+		return err
+	}
+	client, err := a.client(todo)
+	if err != nil {
+		return err
+	}
+	a.log.Info("resuming", "run", run.ID, "outstanding", len(todo), "done", len(done))
+	return a.execute(ctx, runs, run, cases, done, client, prices)
 }
 
 // prices is the embedded price table with the configured prices on top.
@@ -329,12 +430,12 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 
 // execute carries out a run, prints its summary and turns how it ended
 // into the command's result.
-func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, cases []model.Case, client *provider.Client, prices pricing.Table) error {
+func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, cases []model.Case, done map[int64]bool, client *provider.Client, prices pricing.Table) error {
 	a.log.Info("replay started", "run", run.ID, "cases", len(cases), "concurrency", a.cfg.Replay.Concurrency)
 	out, err := replay.Execute(ctx, replay.Options{
 		Cases: cases, Override: run.Override, Adapters: adapters(), Client: client, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
-		Price: prices.Cost, MaxCostUSD: a.cfg.Replay.MaxCostUSD,
+		Price: prices.Cost, MaxCostUSD: a.cfg.Replay.MaxCostUSD, Done: done,
 		Progress: progressLine(a.stderr),
 	})
 	if err != nil {
@@ -349,14 +450,15 @@ func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, case
 	}
 	printRunSummary(a.stdout, run, out, results, cases)
 
+	how := fmt.Sprintf("with results for %d of %d cases; continue it with: llmtap replay --resume %s", len(results), out.Totals.Cases, run.ID)
 	switch {
 	case out.Stopped == replay.StoppedInterrupted:
-		return exit.Runtimef("interrupted: run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
+		return exit.Runtimef("interrupted: run %s is incomplete, %s", run.ID, how)
 	case out.Stopped == replay.StoppedBudget:
-		return exit.Runtimef("run %s stopped at the cost cap of %s, having spent %s, with results for %d of %d cases",
-			run.ID, formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(out.Totals.ReplayCostUSD), len(results), out.Totals.Cases)
+		return exit.Runtimef("run %s stopped at the cost cap of %s, having spent %s in all, %s",
+			run.ID, formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(out.Totals.ReplayCostUSD), how)
 	case out.Status != store.RunComplete:
-		return exit.Runtimef("run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
+		return exit.Runtimef("run %s is incomplete, %s", run.ID, how)
 	case out.Totals.ReplayErrors > 0:
 		return exit.Runtimef("%d of %d cases could not be replayed (run %s)", out.Totals.ReplayErrors, out.Totals.Cases, run.ID)
 	}
