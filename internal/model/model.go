@@ -1,0 +1,225 @@
+// Package model holds llmtap's provider-neutral types. It depends on
+// nothing else in llmtap; adapters translate wire formats into these types
+// and everything downstream of an adapter works on them alone.
+package model
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// Case is one golden request/response pair.
+//
+// It keeps the provider's request twice. Request is the raw body, used for
+// replay against the same provider so that fields llmtap does not model
+// survive. Canonical is the provider-neutral view, used by the judge, the
+// report, filters and cross-provider replay.
+type Case struct {
+	ID         int64     `json:"id,omitempty"`
+	CapturedAt time.Time `json:"captured_at,omitzero"`
+	Provider   string    `json:"provider"`           // adapter name, e.g. "anthropic"
+	Endpoint   string    `json:"endpoint,omitempty"` // request path, e.g. "/v1/messages"
+	Model      string    `json:"model"`
+	// Params holds the request's generation parameters by their provider
+	// name. Values stay as raw JSON so numbers keep their exact text.
+	Params    map[string]json.RawMessage `json:"params,omitempty"`
+	Request   json.RawMessage            `json:"request"`
+	Canonical Conversation               `json:"canonical"`
+	// Response is the provider response in non-streaming shape, whether or
+	// not it was captured as a stream.
+	Response    json.RawMessage `json:"response"`
+	Output      Output          `json:"output"`
+	Stream      bool            `json:"stream"` // captured as a server-sent event stream
+	PromptFP    string          `json:"prompt_fp,omitempty"`
+	RequestHash string          `json:"request_hash,omitempty"`
+	LatencyMs   int64           `json:"latency_ms,omitempty"`
+	TTFBMs      int64           `json:"ttfb_ms,omitempty"`
+	Usage       Usage           `json:"usage"`
+	CostUSD     *float64        `json:"cost_usd,omitempty"` // nil: the model's price is unknown
+	HitCount    int             `json:"hit_count,omitempty"`
+}
+
+// Conversation is the provider-neutral view of a request.
+type Conversation struct {
+	System   []Block   `json:"system,omitempty"`
+	Messages []Message `json:"messages"`
+	Tools    []Tool    `json:"tools,omitempty"`
+	// ToolChoice is the provider's tool_choice value, untranslated.
+	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
+	// ProviderFeatures names request features that the canonical view does
+	// not carry and that have no equivalent on another provider, such as
+	// "cache_control". Cross-provider replay refuses a case that has any.
+	ProviderFeatures []string `json:"provider_features,omitempty"`
+}
+
+// Roles of a Message. A provider role with no canonical equivalent is kept
+// as the provider spelled it.
+const (
+	RoleUser      = "user"
+	RoleAssistant = "assistant"
+	RoleSystem    = "system" // a system message that is not at the start of the conversation
+)
+
+// Message is one turn. Tool results are blocks in a user turn, whichever
+// way the provider sent them.
+type Message struct {
+	Role    string  `json:"role"`
+	Content []Block `json:"content"`
+}
+
+// Block types the canonical model gives a shape to. A provider block of
+// any other type keeps the provider's type name and its JSON in Raw.
+const (
+	BlockText       = "text"
+	BlockImage      = "image"    // content is in the raw request only
+	BlockDocument   = "document" // content is in the raw request only
+	BlockToolUse    = "tool_use"
+	BlockToolResult = "tool_result"
+	BlockThinking   = "thinking"
+	BlockRefusal    = "refusal" // the model declined; Text holds what it said
+)
+
+// Block is one piece of content in a message or an output.
+type Block struct {
+	Type string `json:"type"`
+	Text string `json:"text,omitempty"` // text, thinking, refusal
+
+	// Tool call.
+	ID    string          `json:"id,omitempty"`
+	Name  string          `json:"name,omitempty"`
+	Input json.RawMessage `json:"input,omitempty"`
+
+	// Tool result.
+	ToolUseID string  `json:"tool_use_id,omitempty"`
+	Content   []Block `json:"content,omitempty"`
+	IsError   bool    `json:"is_error,omitempty"`
+
+	// Raw is the provider's block, for types the model gives no shape to.
+	Raw json.RawMessage `json:"raw,omitempty"`
+}
+
+// Tool is a tool the request offered to the model.
+type Tool struct {
+	// Type is empty for a tool the caller defined with a schema, and the
+	// provider's type name for a provider-run tool such as web search.
+	Type        string          `json:"type,omitempty"`
+	Name        string          `json:"name,omitempty"`
+	Description string          `json:"description,omitempty"`
+	Schema      json.RawMessage `json:"schema,omitempty"`
+	Raw         json.RawMessage `json:"raw,omitempty"` // provider-run tools only
+}
+
+// Canonical stop reasons. Anything else is reported as StopOther, with the
+// provider's own value in Output.ProviderStopReason.
+const (
+	StopEndTurn       = "end_turn"
+	StopMaxTokens     = "max_tokens"
+	StopSequence      = "stop_sequence"
+	StopToolUse       = "tool_use"
+	StopRefusal       = "refusal"
+	StopContentFilter = "content_filter"
+	StopPauseTurn     = "pause_turn"
+	StopOther         = "other"
+)
+
+// Output is the provider-neutral view of a response.
+type Output struct {
+	Blocks             []Block `json:"blocks"`
+	StopReason         string  `json:"stop_reason,omitempty"`
+	ProviderStopReason string  `json:"provider_stop_reason,omitempty"`
+}
+
+// Usage counts tokens. InputTokens excludes cached tokens on every
+// provider: tokens read from a cache are in CacheReadTokens and tokens
+// written to one in CacheWriteTokens, so the four never overlap.
+type Usage struct {
+	InputTokens      int64 `json:"input_tokens"`
+	OutputTokens     int64 `json:"output_tokens"`
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+}
+
+// SystemText is the text of the system prompt, one line per text block.
+func (c Conversation) SystemText() string { return joinText(c.System) }
+
+// Text is the visible text of the output. Thinking is never included.
+func (o Output) Text() string { return joinText(o.Blocks) }
+
+func joinText(blocks []Block) string {
+	var parts []string
+	for _, b := range blocks {
+		if b.Type == BlockText {
+			parts = append(parts, b.Text)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+// Override is the change under test: what a replay alters in a captured
+// request. Everything it does not name is replayed as captured.
+type Override struct {
+	Prompt      *string        // replaces the system prompt
+	PromptPatch []Patch        // find and replace inside the system prompt
+	Model       *string        // replaces the model
+	Params      map[string]any // merged per key; a nil value deletes the key
+}
+
+// Patch replaces every occurrence of Find in the system prompt.
+type Patch struct {
+	Find    string
+	Replace string
+}
+
+// IsZero reports whether the override changes nothing.
+func (o Override) IsZero() bool {
+	return o.Prompt == nil && len(o.PromptPatch) == 0 && o.Model == nil && len(o.Params) == 0
+}
+
+// reservedParams are request fields that a parameter override must not
+// reach: each has its own override, or is never changed by a replay.
+var reservedParams = map[string]string{
+	"model":    "use the model override",
+	"system":   "use the prompt override",
+	"messages": "a replay never changes the conversation",
+	"tools":    "a replay never changes the tools",
+	"stream":   "a replay is never streamed",
+}
+
+// Validate reports an override that cannot be applied to any case.
+func (o Override) Validate() error {
+	if o.Prompt != nil && len(o.PromptPatch) > 0 {
+		return errors.New("a prompt and a prompt patch cannot be combined: the patch would have nothing of the original to edit")
+	}
+	if o.Model != nil && strings.TrimSpace(*o.Model) == "" {
+		return errors.New("model override is empty")
+	}
+	for i, p := range o.PromptPatch {
+		if p.Find == "" {
+			return fmt.Errorf("prompt patch %d has nothing to find", i+1)
+		}
+	}
+	for name, v := range o.Params {
+		if name == "" {
+			return errors.New("parameter override with an empty name")
+		}
+		if why, reserved := reservedParams[name]; reserved {
+			return fmt.Errorf("%q cannot be set as a parameter: %s", name, why)
+		}
+		if _, err := json.Marshal(v); err != nil {
+			return fmt.Errorf("parameter %q cannot be encoded as JSON: %w", name, err)
+		}
+	}
+	return nil
+}
+
+// ErrPatchNoMatch reports a prompt patch that found nothing to replace in
+// a case's system prompt.
+var ErrPatchNoMatch = errors.New("prompt patch matched nothing")
+
+// PatchNoMatch is ErrPatchNoMatch for one patch.
+func PatchNoMatch(find string) error {
+	return fmt.Errorf("%w: %q does not occur in the system prompt", ErrPatchNoMatch, find)
+}

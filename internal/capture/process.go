@@ -9,23 +9,29 @@ import (
 	"io"
 	"strings"
 
+	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/sse"
 )
 
-// Assembler rebuilds a non-streaming response from a provider's event stream.
-type Assembler interface {
+// Provider is the part of a provider adapter the capture path uses.
+type Provider interface {
+	// ReassembleStream rebuilds a non-streaming response from an event stream.
 	ReassembleStream(events []sse.Event) (json.RawMessage, error)
+	// Normalise turns a request and response into a case.
+	Normalise(req, resp []byte) (model.Case, error)
 }
 
 // NewProcessor returns the Handler that prepares a raw exchange for storage:
 // it decodes the response copy, reassembles a stream into the response a
-// non-streaming call would have returned, checks both bodies are JSON, and
-// passes the exchange to next with Response filled in.
+// non-streaming call would have returned, checks both bodies are JSON,
+// normalises the pair into a case, and passes the exchange to next with
+// Response and Case filled in.
 //
-// assemblers is keyed by Exchange.Provider. maxDecoded bounds the decoded
+// providers is keyed by Exchange.Provider. maxDecoded bounds the decoded
 // size of a compressed body, so a small malicious response cannot expand
 // without limit.
-func NewProcessor(assemblers map[string]Assembler, next Handler, maxDecoded int64) Handler {
+func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64) Handler {
 	return func(ctx context.Context, ex *Exchange) error {
 		body, err := decodeBody(ex.ResponseBody, ex.ContentEncoding, maxDecoded)
 		if err != nil {
@@ -34,11 +40,11 @@ func NewProcessor(assemblers map[string]Assembler, next Handler, maxDecoded int6
 		if !json.Valid(ex.RequestBody) {
 			return StageErr(StageDecode, errors.New("request body is not JSON"))
 		}
+		asm, ok := providers[ex.Provider]
+		if !ok {
+			return Skip(SkipUnsupported)
+		}
 		if ex.Stream {
-			asm, ok := assemblers[ex.Provider]
-			if !ok {
-				return Skip(SkipUnsupported)
-			}
 			events, err := sse.Parse(bytes.NewReader(body))
 			if err != nil {
 				return StageErr(StageReassemble, err)
@@ -55,6 +61,21 @@ func NewProcessor(assemblers map[string]Assembler, next Handler, maxDecoded int6
 			return StageErr(StageDecode, errors.New("response body is not JSON"))
 		}
 		ex.Response = body
+
+		c, err := asm.Normalise(ex.RequestBody, body)
+		switch {
+		case errors.Is(err, adapter.ErrUnsupported):
+			return Skip(SkipUnsupported)
+		case err != nil:
+			return StageErr(StageNormalise, err)
+		}
+		c.Provider = ex.Provider
+		c.Endpoint = ex.Path
+		c.Stream = ex.Stream
+		c.CapturedAt = ex.StartedAt
+		c.TTFBMs = ex.TTFB.Milliseconds()
+		c.LatencyMs = ex.Latency.Milliseconds()
+		ex.Case = &c
 		return next(ctx, ex)
 	}
 }
