@@ -152,30 +152,9 @@ func discard(context.Context, redact.Redacted) error { return nil }
 // takes only redacted cases, so there is no path from here to storage that
 // skips redaction.
 func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink capture.Sink) (*capture.Pipeline, proxy.Options, error) {
-	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
-	salt, err := redact.LoadSalt(a.cfg.StateDir)
+	engine, adapters, err := a.newEngine()
 	if err != nil {
-		return nil, proxy.Options{}, exit.Runtimef("%v", err)
-	}
-	patterns := make([]redact.Pattern, len(a.cfg.Redact.Patterns))
-	for i, p := range a.cfg.Redact.Patterns {
-		patterns[i] = redact.Pattern{Name: p.Name, Regex: p.Regex}
-	}
-	engine, err := redact.New(redact.Options{
-		Salt:         salt,
-		AllowHeaders: a.cfg.Redact.AllowHeaders,
-		Keys:         a.cfg.Redact.Keys,
-		Patterns:     patterns,
-		Normalise: func(provider string, req, resp []byte) (model.Case, error) {
-			ad, ok := adapters.ByName(provider)
-			if !ok {
-				return model.Case{}, fmt.Errorf("no adapter named %q", provider)
-			}
-			return ad.Normalise(req, resp)
-		},
-	})
-	if err != nil { // config.Validate has already accepted the rules
-		return nil, proxy.Options{}, exit.Usagef("redact: %v", err)
+		return nil, proxy.Options{}, err
 	}
 	if sink == nil {
 		sink = discard
@@ -244,4 +223,36 @@ func isLoopback(listen string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// newEngine builds the redaction engine from the configuration, with the
+// salt from the state directory. Every command that puts cases into a
+// store goes through it.
+func (a *app) newEngine() (*redact.Engine, adapter.Registry, error) {
+	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
+	salt, err := redact.LoadSalt(a.cfg.StateDir)
+	if err != nil {
+		return nil, nil, exit.Runtimef("%v", err)
+	}
+	patterns := make([]redact.Pattern, len(a.cfg.Redact.Patterns))
+	for i, p := range a.cfg.Redact.Patterns {
+		patterns[i] = redact.Pattern{Name: p.Name, Regex: p.Regex}
+	}
+	engine, err := redact.New(redact.Options{
+		Salt:         salt,
+		AllowHeaders: a.cfg.Redact.AllowHeaders,
+		Keys:         a.cfg.Redact.Keys,
+		Patterns:     patterns,
+		Normalise: func(provider string, req, resp []byte) (model.Case, error) {
+			ad, ok := adapters.ByName(provider)
+			if !ok {
+				return model.Case{}, fmt.Errorf("no adapter named %q", provider)
+			}
+			return ad.Normalise(req, resp)
+		},
+	})
+	if err != nil { // config.Validate has already accepted the rules
+		return nil, nil, exit.Usagef("redact: %v", err)
+	}
+	return engine, adapters, nil
 }
