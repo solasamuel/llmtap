@@ -104,8 +104,8 @@ func (a *app) rootCmd() *cobra.Command {
 	root.AddCommand(
 		a.recordCmd(),
 		a.replayCmd(),
-		stub("cases", "List and inspect captured cases", "M2"),
-		stub("prompts", "List the system prompts found in a store", "M2"),
+		a.casesCmd(),
+		a.promptsCmd(),
 		stub("stats", "Show cost and latency statistics", "M4"),
 		stub("export", "Export a store as deterministic JSONL fixtures", "M4"),
 		stub("import", "Import JSONL fixtures into a store", "M4"),

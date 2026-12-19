@@ -380,6 +380,30 @@ func TestRecordStoresCasesInTheGoldenStore(t *testing.T) {
 		if _, err := g.Case(context.Background(), 3); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("a third case: %v", err)
 		}
+
+		// TC-075, TC-076: the binary's own view of what it recorded.
+		db := filepath.Join(r.cmd.Dir, "cases.db")
+		res := llmtap(t, "cases", "--store", db, "--json", "--text", "be BRIEF")
+		var list struct {
+			Total int
+			Cases []struct {
+				ID           int64
+				HitCount     int    `json:"hit_count"`
+				InputPreview string `json:"input_preview"`
+			}
+		}
+		if err := json.Unmarshal([]byte(res.stdout), &list); res.code != 0 || err != nil || list.Total != 1 ||
+			list.Cases[0].HitCount != 3 || list.Cases[0].InputPreview != "hello" {
+			t.Errorf("cases --json: exit %d, %v\n%s%s", res.code, err, res.stdout, res.stderr)
+		}
+		res = llmtap(t, "cases", "show", "1", "--store", db)
+		if res.code != 0 || !strings.Contains(res.stdout, "--- request ---") || !strings.Contains(res.stdout, "--- response ---") {
+			t.Errorf("cases show: exit %d\n%s%s", res.code, res.stdout, res.stderr)
+		}
+		res = llmtap(t, "prompts", "--store", db)
+		if res.code != 0 || strings.Count(res.stdout, "\n") != 3 || !strings.Contains(res.stdout, "Be brief.") {
+			t.Errorf("prompts: exit %d\n%s%s", res.code, res.stdout, res.stderr)
+		}
 	})
 
 	t.Run("no dedup", func(t *testing.T) {
