@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 33,
-      "not_run": 149
+      "passed": 48,
+      "not_run": 134
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -780,7 +780,7 @@
       "automated": true,
       "procedure": "Detect on /v1/messages, /v1/chat/completions, the same paths on a custom host, and /v1/embeddings.",
       "expected": "Anthropic, OpenAI, OpenAI, ErrUnsupported.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-037",
@@ -796,7 +796,8 @@
       "automated": true,
       "procedure": "Marshal, unmarshal and re-marshal canonical cases from every fixture.",
       "expected": "Second marshal is byte-identical to the first.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Run on a hand-built case in internal/model and on the case normalised from every wire fixture of both adapters."
     },
     {
       "id": "TC-038",
@@ -812,7 +813,8 @@
       "automated": true,
       "procedure": "Proxy POST /v1/embeddings.",
       "expected": "Client gets the upstream response; skipped[unsupported] is 1.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Run as e2e TestRecordNormalisesAndCountsWhatItCannot. POST /v1/embeddings is counted under skip reason 'endpoint', not 'unsupported' (see F3.1); the same test checks that a request for several choices is counted as unsupported and a malformed request as a normalise error."
     },
     {
       "id": "TC-039",
@@ -829,7 +831,7 @@
       "automated": true,
       "procedure": "Normalise each fixture pair.",
       "expected": "Canonical output equals the golden file for every fixture.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-040",
@@ -845,7 +847,7 @@
       "automated": true,
       "procedure": "Normalise a response with cache_creation_input_tokens and cache_read_input_tokens.",
       "expected": "All four token counts are populated.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-041",
@@ -861,7 +863,7 @@
       "automated": true,
       "procedure": "Normalise a request with an unmodelled top-level field, then BuildRequest with no override.",
       "expected": "The field is present and unchanged in the rebuilt request.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-042",
@@ -878,7 +880,7 @@
       "automated": true,
       "procedure": "Normalise each fixture pair.",
       "expected": "Canonical output equals the golden file for every fixture.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-043",
@@ -894,7 +896,7 @@
       "automated": true,
       "procedure": "Normalise a request with n=3.",
       "expected": "ErrUnsupported with reason multi-choice.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-044",
@@ -910,7 +912,7 @@
       "automated": true,
       "procedure": "Detect /v1/chat/completions on host localhost:11434.",
       "expected": "OpenAI adapter selected.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-045",
@@ -926,7 +928,7 @@
       "automated": true,
       "procedure": "For every fixture: Normalise, BuildRequest with empty Override, Normalise again.",
       "expected": "Canonical forms are equal apart from stream=false.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-046",
@@ -942,7 +944,7 @@
       "automated": true,
       "procedure": "Apply prompt, model, param set, param delete and all combined, for both adapters.",
       "expected": "Each rebuilt request differs from the original only in the overridden fields.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-047",
@@ -958,7 +960,7 @@
       "automated": true,
       "procedure": "Patch a system prompt containing a per-user name; then apply a patch that matches nothing.",
       "expected": "Name survives the edit; second call returns ErrPatchNoMatch.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-048",
@@ -974,7 +976,7 @@
       "automated": true,
       "procedure": "Deep-compare messages and tools before and after every override in the table.",
       "expected": "Always equal.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-049",
@@ -990,7 +992,8 @@
       "automated": true,
       "procedure": "Build an OpenAI request from an Anthropic case and the reverse.",
       "expected": "Result validates against the target adapter's Normalise and preserves system and messages.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "The result is normalised by the target adapter against a hand-written response; no live provider is called."
     },
     {
       "id": "TC-050",
@@ -1006,7 +1009,7 @@
       "automated": true,
       "procedure": "Attempt to translate a case with a thinking block.",
       "expected": "ErrUntranslatable naming the feature.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-051",
