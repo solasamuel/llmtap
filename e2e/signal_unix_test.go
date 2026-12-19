@@ -7,7 +7,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -279,5 +281,37 @@ func TestRecordNormalisesAndCountsWhatItCannot(t *testing.T) {
 		if !strings.Contains(summary, want) {
 			t.Errorf("summary lacks %q:\n%s", want, summary)
 		}
+	}
+}
+
+// The redaction salt lives in a state directory beside the project, with a
+// .gitignore that keeps everything in it out of version control (AC4.2.3).
+func TestRecordKeepsItsSaltInAnIgnoredStateDirectory(t *testing.T) {
+	r := startRecord(t)
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	salt, err := os.ReadFile(filepath.Join(r.cmd.Dir, ".llmtap", "salt"))
+	if err != nil || len(strings.TrimSpace(string(salt))) != 64 {
+		t.Errorf("salt = %d bytes, %v; want 64 hex characters", len(salt), err)
+	}
+	if ignore, err := os.ReadFile(filepath.Join(r.cmd.Dir, ".llmtap", ".gitignore")); err != nil || string(ignore) != "*\n" {
+		t.Errorf(".gitignore = %q, %v", ignore, err)
+	}
+	if strings.Contains(r.stderr.String(), strings.TrimSpace(string(salt))) {
+		t.Error("the salt was logged")
+	}
+
+	// --state-dir moves it.
+	elsewhere := filepath.Join(t.TempDir(), "state")
+	r = startRecord(t, "--state-dir", elsewhere)
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "salt")); err != nil {
+		t.Errorf("no salt under --state-dir: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.cmd.Dir, ".llmtap")); err == nil {
+		t.Error("the default state directory was created although --state-dir was given")
 	}
 }

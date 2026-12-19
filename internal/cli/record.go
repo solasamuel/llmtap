@@ -17,7 +17,9 @@ import (
 	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/proxy"
+	"github.com/solasamuel/llmtap/internal/redact"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -48,40 +50,24 @@ func (a *app) record(ctx context.Context) error {
 	if err != nil { // config.Validate has already accepted it
 		return exit.Usagef("upstream: %v", err)
 	}
+	counters := &capture.Counters{}
+	// Persistence arrives with the store (epic E5); until then a case is
+	// built and redacted in full, then discarded.
+	pipeline, opts, err := a.newCapture(upstream, counters, discard)
+	if err != nil {
+		return err
+	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {
+		_ = pipeline.Close(ctx)
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
 	}
-	counters := &capture.Counters{}
 	// The summary is the result of the command, so it prints at every log level.
 	defer func() { fmt.Fprintf(a.stderr, "llmtap: %s", counters.Snapshot()) }()
 
-	// Each exchange is decoded, reassembled if streamed, and normalised. Persistence
-	// arrives with the store (epic E5); until then the result is discarded.
-	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
-	providers := map[string]capture.Provider{}
-	for _, ad := range adapters {
-		providers[ad.Name()] = ad
-	}
-	process := capture.NewProcessor(providers, discard, maxDecodedFactor*a.cfg.Capture.MaxBytes)
-	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
-
 	unused := &unusedConns{conns: map[net.Conn]struct{}{}}
 	srv := &http.Server{
-		Handler: proxy.New(proxy.Options{
-			Upstream:        upstream,
-			Log:             a.log,
-			Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
-			MaxCaptureBytes: a.cfg.Capture.MaxBytes,
-			Counters:        counters,
-			Match: func(method, path string) (string, bool) {
-				ad, err := adapters.Detect(method, path, upstream.Host)
-				if err != nil {
-					return "", false
-				}
-				return ad.Name(), true
-			},
-		}),
+		Handler:           proxy.New(opts),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnState:         unused.track,
 	}
@@ -91,7 +77,7 @@ func (a *app) record(ctx context.Context) error {
 	if !isLoopback(a.cfg.Listen) {
 		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
 	}
-	a.log.Warn("the golden store is not implemented yet: exchanges are captured and counted, then discarded")
+	a.log.Warn("the golden store is not implemented yet: exchanges are captured, redacted and counted, then discarded")
 
 	select {
 	case err := <-serveErr:
@@ -122,7 +108,64 @@ const captureWorkers = 2
 // multiple of the capture cap.
 const maxDecodedFactor = 8
 
-func discard(context.Context, *capture.Exchange) error { return nil }
+func discard(context.Context, redact.Redacted) error { return nil }
+
+// newCapture builds everything between the proxy and the sink: the header
+// allowlist the proxy applies, and the pipeline that decodes, reassembles,
+// normalises and redacts each exchange before the sink sees it. The sink
+// takes only redacted cases, so there is no path from here to storage that
+// skips redaction.
+func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink capture.Sink) (*capture.Pipeline, proxy.Options, error) {
+	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
+	salt, err := redact.LoadSalt(a.cfg.StateDir)
+	if err != nil {
+		return nil, proxy.Options{}, exit.Runtimef("%v", err)
+	}
+	patterns := make([]redact.Pattern, len(a.cfg.Redact.Patterns))
+	for i, p := range a.cfg.Redact.Patterns {
+		patterns[i] = redact.Pattern{Name: p.Name, Regex: p.Regex}
+	}
+	engine, err := redact.New(redact.Options{
+		Salt:         salt,
+		AllowHeaders: a.cfg.Redact.AllowHeaders,
+		Keys:         a.cfg.Redact.Keys,
+		Patterns:     patterns,
+		Normalise: func(provider string, req, resp []byte) (model.Case, error) {
+			ad, ok := adapters.ByName(provider)
+			if !ok {
+				return model.Case{}, fmt.Errorf("no adapter named %q", provider)
+			}
+			return ad.Normalise(req, resp)
+		},
+	})
+	if err != nil { // config.Validate has already accepted the rules
+		return nil, proxy.Options{}, exit.Usagef("redact: %v", err)
+	}
+	if sink == nil {
+		sink = discard
+	}
+	providers := map[string]capture.Provider{}
+	for _, ad := range adapters {
+		providers[ad.Name()] = ad
+	}
+	process := capture.NewProcessor(providers, capture.Redact(engine, sink), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
+	return pipeline, proxy.Options{
+		Upstream:        upstream,
+		Log:             a.log,
+		Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
+		MaxCaptureBytes: a.cfg.Capture.MaxBytes,
+		Counters:        counters,
+		Headers:         engine.Headers().Filter,
+		Match: func(method, path string) (string, bool) {
+			ad, err := adapters.Detect(method, path, upstream.Host)
+			if err != nil {
+				return "", false
+			}
+			return ad.Name(), true
+		},
+	}, nil
+}
 
 // unusedConns tracks connections that have been accepted but have not yet
 // sent a request. HTTP clients pre-dial such connections, and

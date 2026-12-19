@@ -141,6 +141,7 @@ type Case struct {
     CapturedAt  time.Time
     Provider    string          // "anthropic" | "openai"
     Endpoint    string          // "/v1/messages"
+    Headers     map[string][]string // allowlisted request headers a replay sends again; never a credential
     Model       string
     Params      map[string]json.RawMessage // every request field that is not the conversation; raw, so 0.10 stays 0.10
     Request     json.RawMessage // raw provider request, redacted; used for same-provider replay
@@ -149,7 +150,7 @@ type Case struct {
     Output      Output          // provider-neutral: blocks, canonical stop reason, provider's own stop reason
     Stream      bool            // captured as SSE
     PromptFP    string          // fingerprint of the system prompt
-    RequestHash string          // sha256 of canonical redacted request
+    RequestHash string          // sha256 of provider, endpoint and the redacted request in canonical form
     LatencyMs   int64
     TTFBMs      int64
     Usage       Usage           // input, output, cache read, cache write tokens; the four never overlap
@@ -387,32 +388,62 @@ Redaction happens in the capture worker, in memory, before anything is written.
 
 ### 8.1 Headers
 
-An allowlist: `content-type`, `anthropic-version`, `anthropic-beta`, plus any configured additions. `authorization`, `x-api-key`, `cookie`, `set-cookie` and `proxy-authorization` are rejected even if someone adds them to the allowlist.
+An allowlist: `content-type`, `anthropic-version`, `anthropic-beta`, plus any configured additions. The proxy applies it as each request arrives, so a credential header is never held beyond the request, and `Apply` applies it again.
+
+Some headers are refused even if someone adds them to the allowlist, and the config is rejected (exit 2): `authorization`, `proxy-authorization`, `x-api-key`, `api-key`, `cookie`, `set-cookie`, and any header whose name contains `authorization`, `api-key`, `token`, `secret`, `cookie`, `credential`, `password` or `signature`. The list errs towards refusing. Values of the headers that are kept go through the same detectors as bodies.
 
 ### 8.2 Bodies
 
-A JSON walker visits every string leaf of the request and response and applies, in order:
+Every string value of the request and response is checked, in this order:
 
-1. **Key rules** — if the key name matches (for example `ssn`, `password`), the whole value is replaced.
-2. **Built-in detectors** — provider API keys, bearer tokens, JWTs, AWS access keys, PEM private keys, email addresses, Luhn-valid card numbers.
-3. **Configured regex rules.**
+1. **Key rules** — if the value sits under a configured key name (for example `ssn`, matched without regard to case), the whole value is replaced. This covers strings, numbers and booleans, and the scalar elements of an array under the key. An object under a matching key is walked like any other, so a tool schema that declares a property called `ssn` is not damaged.
+2. **Built-in detectors** — provider API keys, JWTs, bearer tokens, AWS access keys, PEM private keys, email addresses, Luhn-valid card numbers.
+3. **Configured regex rules.** An expression that matches the empty string is rejected at start-up.
 
-Strings that are themselves JSON (OpenAI tool-call `arguments`) are parsed, walked and re-encoded. The output is always valid JSON of the same shape.
+Strings that are themselves JSON (OpenAI tool-call `arguments`) are unpacked, checked and put back, to a depth of eight; below that the content is still scanned as text. Object keys are never rewritten.
 
-Placeholders look like `[REDACTED:email:3fa9c1]`. The suffix is a truncated HMAC of the original value under a salt stored in `.llmtap/salt`. The same value therefore maps to the same placeholder across a conversation — so a replayed request still reads coherently — while the committed store carries nothing that allows the value to be recovered or guessed-and-confirmed.
+The walker is a scanner over the bytes, not a decode and re-encode. Anything that is not redacted keeps its exact bytes: key order, number text, whitespace, escapes. The output is therefore valid JSON of the same shape by construction, and a document with nothing to redact comes back unchanged.
+
+Speed comes from not running regular expressions over every string. Each detector first looks for a literal its matches start with (`sk-`, `eyJ`, `AKIA`, `@`, …) and only then runs its expression, anchored at that position. A 1 MB conversation takes about 11 ms on the development machine against a 20 ms budget.
+
+**Two kinds of placeholder.**
+
+| Kind | Example | Used for | Why |
+|---|---|---|---|
+| Plain | `[REDACTED:api_key]` | Credentials: API keys, bearer tokens, JWTs, AWS keys, private keys | Nothing derived from the value is kept. Two requests that differ only in a key redact to the same bytes, so they deduplicate, and nothing about a key can be confirmed from a store. |
+| Keyed | `[REDACTED:email:3fa9c1ab]` | Values that identify someone or something: emails, cards, key-rule and regex matches | The suffix is a truncated HMAC of the value under the salt. One value gets one placeholder everywhere, so a replayed conversation still reads coherently, and without the salt a guess cannot be confirmed. |
+
+The salt is 32 random bytes in `<state_dir>/salt` (default `.llmtap/salt`), created on first use with mode 0600. The state directory gets a `.gitignore` containing `*`. A salt file that exists but is unreadable or damaged is an error; replacing it quietly would change every placeholder from then on.
+
+Redaction is idempotent: a second pass over redacted output changes nothing and reports nothing. `llmtap scan` depends on that.
 
 ### 8.3 The guarantee
 
 ```go
 package redact
-type Redacted struct{ c model.Case }      // field unexported; no constructor exported
+type Redacted struct{ c model.Case; ... }  // fields unexported; no constructor exported
 func (e *Engine) Apply(c model.Case) (Redacted, error)
 
+package capture
+type Sink func(ctx context.Context, r redact.Redacted) error   // the only way to storage
+
 package store
-func (s *Golden) SaveCase(ctx context.Context, r redact.Redacted) error
+func (s *Golden) SaveCase(ctx context.Context, r redact.Redacted) error   // E5
 ```
 
-Nothing outside `internal/redact` can build a `Redacted`, so nothing can store a case that skipped redaction. If `Apply` returns an error the case is dropped. A black-box test plants canary strings in every place traffic can carry them and scans the raw bytes of `cases.db`, its WAL and SHM files, and stderr.
+Nothing outside `internal/redact` can build a `Redacted` from a raw case, so nothing can store a case that skipped redaction. A test compiles a program that tries, and checks that the compiler refuses.
+
+`Apply` works in this order:
+
+1. Redact the raw request and the raw response.
+2. **Derive the canonical view, the output and the parameters again** from the redacted bodies, with the provider's own `Normalise`. They cannot then hold anything the bodies do not, and there is no second walker to keep in step with the model types.
+3. Filter and redact the headers and the endpoint.
+4. Compute the request hash over the provider, the endpoint and the redacted request in a canonical encoding.
+5. **Check its own output**: scan the derived case once more as plain text. A match means a value got round the rules, and the case is refused.
+
+It fails closed. On any error the result is the zero `Redacted`, the case is dropped, and `errors[redact]` is counted. A rule that damages a request so that it no longer normalises drops the case the same way. The capture stage lets go of the raw bodies before the sink runs.
+
+A black-box test plants canaries in every place traffic can carry them (headers, query string, request body, tool payloads, response body, SSE deltas, for both providers) and checks that none is in any case handed to the sink or in the logs. When the store exists the same test scans the raw bytes of `cases.db` and its WAL and SHM files.
 
 ### 8.4 What redaction does not promise
 
@@ -561,6 +592,7 @@ Precedence: flags, then `LLMTAP_*` environment variables, then `llmtap.yaml`, th
 upstream: https://api.anthropic.com
 listen: 127.0.0.1:7070
 store: cases.db
+state_dir: .llmtap     # redaction salt and run store; never committed
 capture:
   max_bytes: 8388608
   queue: 1024
