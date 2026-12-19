@@ -269,7 +269,7 @@ func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, case
 	if err := runs.Close(); err != nil {
 		return err
 	}
-	printRunSummary(a.stdout, run, out, results)
+	printRunSummary(a.stdout, run, out, results, cases)
 
 	switch {
 	case out.Stopped == replay.StoppedInterrupted:
@@ -306,7 +306,7 @@ const maxListed = 10
 
 // printRunSummary writes what a replay did. It is plain on purpose: the
 // report proper, with verdicts, comes from the judge and report stages.
-func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []store.Result) {
+func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []store.Result, cases []model.Case) {
 	status := out.Status
 	if out.Stopped != "" {
 		status += " (" + out.Stopped + ")"
@@ -317,6 +317,8 @@ func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []s
 		fmt.Fprintf(w, ", %d not attempted", left)
 	}
 	fmt.Fprintln(w)
+
+	printChanges(w, run.Override, cases)
 
 	if out.Totals.ReplayErrors > 0 {
 		kinds := make([]string, 0, len(out.Errors))
@@ -349,4 +351,41 @@ func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []s
 	}
 
 	fmt.Fprintln(w, "\nNot judged: these answers have not been compared with the captured ones, so this run says nothing yet about regressions.")
+}
+
+// printChanges says how the requests of a run differ from the captured
+// ones: without it, a reader cannot tell what the run compared.
+func printChanges(w io.Writer, o model.Override, cases []model.Case) {
+	changes := replay.ParamChanges(cases, o)
+	if o.Prompt == nil && len(o.PromptPatch) == 0 && len(changes) == 0 {
+		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
+		return
+	}
+	fmt.Fprintln(w, "\nChanged from the captured requests:")
+	if o.Prompt != nil {
+		was := "several prompts"
+		if len(cases) > 0 {
+			was = cases[0].PromptFP
+		}
+		fmt.Fprintf(w, "  system prompt replaced (%s, was %s, now %s)\n", plural(len(cases), "case"), was, model.PromptFingerprint(*o.Prompt))
+	}
+	for _, p := range o.PromptPatch {
+		fmt.Fprintf(w, "  system prompt edited: %q → %q\n", p.Find, p.Replace)
+	}
+	name, value := 0, 0
+	for _, c := range changes {
+		name = max(name, len(c.Name))
+		value = max(value, len([]rune(c.From+" → "+c.To)))
+	}
+	for _, c := range changes {
+		change := c.From + " → " + c.To
+		fmt.Fprintf(w, "  %-*s   %s%s   %s\n", name, c.Name, change, strings.Repeat(" ", value-len([]rune(change))), plural(c.Cases, "case"))
+	}
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
 }
