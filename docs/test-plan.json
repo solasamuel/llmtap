@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 58,
-      "not_run": 124
+      "passed": 75,
+      "not_run": 107
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -1156,8 +1156,8 @@
       "automated": true,
       "procedure": "Record streaming and non-streaming traffic carrying canaries in every location; byte-scan cases.db, -wal and -shm.",
       "expected": "Zero canary occurrences.",
-      "status": "not_run",
-      "status_note": "Not run as written: there is no database yet. cli TestNoCanaryReachesTheSinkOrTheLogs sends streaming and non-streaming Anthropic and OpenAI traffic with canaries in headers, query string, request body, tool payloads, response body and SSE deltas through record's proxy and capture path, and finds none in any case handed to the sink or in the logs. The byte scan of cases.db, -wal and -shm follows with E5."
+      "status": "passed",
+      "status_note": "cli TestNoCanaryReachesTheStoreOrTheLogs: streaming and non-streaming traffic for both providers, then a byte scan of the -wal and -shm files while the store is open and of cases.db after it is closed."
     },
     {
       "id": "TC-060",
@@ -1173,8 +1173,8 @@
       "automated": true,
       "procedure": "Compile-fail test: a file calling store.SaveCase with model.Case.",
       "expected": "Compilation fails.",
-      "status": "not_run",
-      "status_note": "Not run as written: there is no store.SaveCase yet. redact TestRawCaseCannotBecomeRedacted compiles two programs, one building a Redacted from a raw case and one passing a raw case to a function that takes Redacted, and checks that both fail to compile."
+      "status": "passed",
+      "status_note": "store TestRawCaseCannotBeSaved compiles a program that passes model.Case to SaveCase and SaveCases and checks that both lines are rejected by the compiler."
     },
     {
       "id": "TC-061",
@@ -1256,7 +1256,7 @@
       "automated": true,
       "procedure": "Open a new path; query pragmas and sqlite_master.",
       "expected": "journal_mode is wal; tables exist; user_version is current.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-066",
@@ -1272,7 +1272,7 @@
       "automated": true,
       "procedure": "Create a v1 store with cases, apply a synthetic v2 migration.",
       "expected": "Rows intact; user_version 2; failure mid-migration rolls back.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-067",
@@ -1288,7 +1288,7 @@
       "automated": true,
       "procedure": "Open a store whose user_version exceeds the binary's.",
       "expected": "ErrUsage telling the user to upgrade llmtap.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-068",
@@ -1304,7 +1304,8 @@
       "automated": true,
       "procedure": "Write 1,000 cases while 4 goroutines query.",
       "expected": "No SQLITE_BUSY errors.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Two writers and four readers on one handle, plus two handles writing to one file."
     },
     {
       "id": "TC-069",
@@ -1320,7 +1321,7 @@
       "automated": true,
       "procedure": "Save a fully populated case and load it.",
       "expected": "Every field equal.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-070",
@@ -1336,7 +1337,7 @@
       "automated": true,
       "procedure": "Save the same request three times in each mode.",
       "expected": "Dedup: one row with hit_count 3 and the first response. No-dedup: three rows.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-071",
@@ -1352,7 +1353,7 @@
       "automated": true,
       "procedure": "Fingerprint prompts differing only in whitespace, then in one word, then empty.",
       "expected": "Equal; different; `none`.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-072",
@@ -1368,7 +1369,8 @@
       "automated": true,
       "procedure": "Benchmark batched SaveCase with 2 KB cases.",
       "expected": "At least 500 cases per second.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "About 24,000 cases/s in batches of 100 on the development machine. Skipped under the race detector and -short, so the CI race job does not check it."
     },
     {
       "id": "TC-073",
@@ -1384,7 +1386,7 @@
       "automated": true,
       "procedure": "Query a seeded store with each filter alone and combined.",
       "expected": "Returned ids match the expected set every time.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-074",
@@ -1400,7 +1402,7 @@
       "automated": true,
       "procedure": "Pass `'; DROP TABLE cases;--` as model and text filters.",
       "expected": "Zero results; table intact.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-075",
@@ -1416,7 +1418,8 @@
       "automated": true,
       "procedure": "Run both against a seeded store.",
       "expected": "JSON parses and matches the documented shape; show prints request and response.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Run in process against a seeded store and against the built binary after a record session."
     },
     {
       "id": "TC-076",
@@ -1432,7 +1435,7 @@
       "automated": true,
       "procedure": "Run against a store with two system prompts.",
       "expected": "Two rows with correct counts.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-077",
@@ -1449,7 +1452,7 @@
       "automated": true,
       "procedure": "Export, import into a new store, export again.",
       "expected": "The two JSONL files are identical.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-078",
@@ -1465,7 +1468,8 @@
       "automated": true,
       "procedure": "Import a file twice; the file contains one hand-edited line with a planted key.",
       "expected": "No duplicate rows; the planted key is redacted in the store.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "The planted key is put in a message and in a tag; neither is in the store's bytes afterwards."
     },
     {
       "id": "TC-079",
@@ -1481,7 +1485,8 @@
       "automated": true,
       "procedure": "Checksum cases.db, run a replay, checksum again.",
       "expected": "Checksums equal.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run as written: there is no replay yet. store TestRunStoreWritesLeaveTheGoldenStoreUntouched reads every case from a read-only golden store while writing results and verdicts to a run store beside it, and the golden file is byte for byte the same afterwards, with no file left beside it. Run as written in E6."
     },
     {
       "id": "TC-080",
@@ -1497,7 +1502,8 @@
       "automated": true,
       "procedure": "SIGKILL a replay after 10 of 30 cases complete.",
       "expected": "Run store holds at least those 10 results.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run as written: there is no replay yet. store TestCompletedResultsSurviveAKill kills (SIGKILL) a child process that is writing results and finds every result whose write had returned. Run as written in E6."
     },
     {
       "id": "TC-081",
@@ -1513,7 +1519,7 @@
       "automated": true,
       "procedure": "Create a run and reload it.",
       "expected": "Override, filter, judge model, prompt hash and version present.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-082",
