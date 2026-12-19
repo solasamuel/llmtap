@@ -266,3 +266,25 @@ func TestCompletedResultsSurviveAKill(t *testing.T) {
 		t.Error("the golden store changed")
 	}
 }
+
+// TC-095: a dry run prints an estimate, exits 0 and sends nothing. It
+// needs no API key (AC6.4.1).
+func TestDryRunMakesNoRequests(t *testing.T) {
+	dir := recordedStore(t, 5)
+	up := fakellm.New(t)
+	p := startReplay(t, dir, up, nil, "--dry-run", "--model", "claude-opus-5-5")
+	if code := p.wait(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, p.stderr.String())
+	}
+	for _, want := range []string{"Dry run: nothing was sent", "5 cases", "input tokens", "estimated replay cost: $"} {
+		if !strings.Contains(p.stdout.String(), want) {
+			t.Errorf("stdout lacks %q:\n%s", want, p.stdout.String())
+		}
+	}
+	if n := len(up.Requests()); n != 0 {
+		t.Errorf("%d requests reached the provider", n)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".llmtap", "runs.db")); !os.IsNotExist(err) {
+		t.Errorf("a dry run created a run store (%v)", err)
+	}
+}
