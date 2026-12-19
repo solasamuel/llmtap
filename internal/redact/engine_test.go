@@ -278,7 +278,7 @@ func TestKeyAndRegexRules(t *testing.T) {
 // that are themselves JSON (AC4.2.1).
 func TestSecretsInsideToolPayloads(t *testing.T) {
 	e := engine(t, func(o *Options) { o.Keys = []string{"password"} })
-	args, _ := json.Marshal(map[string]any{"api_key": legacyKey, "to": "ada@example.com", "password": "hunter2", "n": 1.50})
+	args, _ := json.Marshal(map[string]any{"api_key": legacyKey, "to": "ada@example.com", "password": "hunter2", "n": json.RawMessage(`1.50`)})
 	nested, _ := json.Marshal(map[string]any{"inner": string(args)})
 	docs := map[string]string{
 		"anthropic tool_use input":     `{"content":[{"type":"tool_use","id":"t1","name":"send","input":{"api_key":"` + legacyKey + `","to":"ada@example.com","password":"hunter2"}}]}`,
@@ -406,7 +406,7 @@ func TestJSONRejectsInvalidDocuments(t *testing.T) {
 func TestDeepNestingIsBounded(t *testing.T) {
 	e := engine(t)
 	s := `{"k":"ada@example.com"}`
-	for range 40 {
+	for range 12 { // each level doubles the escaping, so this is already large
 		b, _ := json.Marshal(map[string]string{"k": s})
 		s = string(b)
 	}

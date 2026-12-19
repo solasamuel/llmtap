@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// conversation builds a request body of about size bytes that looks like
+// conversation builds a request body of at least size bytes that looks like
 // real traffic: many turns of prose, some tool calls, a few secrets.
 func conversation(size int) []byte {
 	type msg struct {
@@ -19,7 +19,7 @@ func conversation(size int) []byte {
 		"Customers asked about refunds, delivery windows and the risk-adjusted forecast for 2027. "
 	var msgs []msg
 	n := 0
-	for i := 0; n < size; i++ {
+	for i := 0; n < size+size/4; i++ { // tool-call turns are shorter than the estimate
 		text := strings.Repeat(prose, 4+i%7)
 		switch i % 10 {
 		case 3:
