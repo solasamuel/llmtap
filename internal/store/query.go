@@ -32,12 +32,6 @@ type Filter struct {
 	Offset int `json:"offset,omitempty"`
 }
 
-// IsZero reports whether the filter selects every case.
-func (f Filter) IsZero() bool {
-	return f.Provider == "" && f.Model == "" && f.PromptFP == "" && f.Since.IsZero() && f.Until.IsZero() &&
-		f.IDs == nil && f.Tag == "" && f.Text == "" && f.Limit == 0 && f.Offset == 0
-}
-
 // said finds a substring in the string values of one JSON column that hold
 // conversation content: "text" fields and everything inside a tool input.
 // Tool definitions are left out; their schemas are not conversation.

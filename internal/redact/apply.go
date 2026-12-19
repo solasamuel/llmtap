@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/solasamuel/llmtap/internal/jsonx"
 	"github.com/solasamuel/llmtap/internal/model"
@@ -35,6 +36,7 @@ func (r Redacted) Case() model.Case {
 	if c.Headers != nil {
 		c.Headers = http.Header(c.Headers).Clone()
 	}
+	c.Tags = slices.Clone(c.Tags)
 	if c.Params != nil {
 		params := make(map[string]json.RawMessage, len(c.Params))
 		for k, v := range c.Params {
@@ -97,6 +99,13 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 		}
 	}
 
+	// Tags are free text that a person may have typed into a fixture file.
+	out.Tags = nil
+	for _, tag := range c.Tags {
+		tag, _ = e.text(tag, found, maxDepth)
+		out.Tags = append(out.Tags, tag)
+	}
+
 	if out.RequestHash, err = requestHash(out.Provider, out.Endpoint, req); err != nil {
 		return Redacted{}, fmt.Errorf("redact: request hash: %w", err)
 	}
@@ -119,7 +128,8 @@ func (e *Engine) verify(c model.Case) error {
 		Params    map[string]json.RawMessage
 		Canonical model.Conversation
 		Output    model.Output
-	}{c.Model, c.Endpoint, c.Headers, c.Params, c.Canonical, c.Output})
+		Tags      []string
+	}{c.Model, c.Endpoint, c.Headers, c.Params, c.Canonical, c.Output, c.Tags})
 	if err != nil {
 		return fmt.Errorf("redact: the redacted case does not encode: %w", err)
 	}

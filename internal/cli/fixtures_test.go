@@ -100,7 +100,7 @@ func TestImportIsIdempotentAndReRedacts(t *testing.T) {
 	planted := "sk-" + "ant-api03-" + strings.Repeat("Pl4nted9", 6)
 	// A hand edit: the user's question in one line now carries a key, and
 	// so does a tag. The line's own request hash is now stale as well.
-	edited := strings.Replace(exported, "Cancel order 7", "Cancel order 7 using "+planted, -1)
+	edited := strings.ReplaceAll(exported, "Cancel order 7", "Cancel order 7 using "+planted)
 	edited = strings.Replace(edited, `"tags":["billing","smoke"]`, `"tags":["billing","smoke","`+planted+`"]`, 1)
 	if edited == exported || strings.Count(edited, planted) < 3 {
 		t.Fatalf("the fixture was not edited as intended:\n%s", exported)
