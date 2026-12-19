@@ -188,3 +188,43 @@ func TestApplyPatches(t *testing.T) {
 		t.Errorf("no patches: %q, %v", got, err)
 	}
 }
+
+// TC-071: the prompt fingerprint ignores whitespace, changes with a word,
+// and is "none" for an empty prompt (AC5.2.3).
+func TestPromptFingerprint(t *testing.T) {
+	base := PromptFingerprint("You are a careful assistant.\nAnswer briefly.")
+	if len(base) != 12 || strings.Trim(base, "0123456789abcdef") != "" {
+		t.Fatalf("fingerprint %q is not 12 lower-case hex characters", base)
+	}
+	for _, same := range []string{
+		"You are a careful assistant. Answer briefly.",
+		"  You are a   careful assistant.\r\n\r\n\tAnswer briefly.  ",
+		"You are a careful assistant. Answer briefly.",
+	} {
+		if got := PromptFingerprint(same); got != base {
+			t.Errorf("%q: fingerprint %s, want %s (whitespace only differs)", same, got, base)
+		}
+	}
+	for _, other := range []string{
+		"You are a careless assistant. Answer briefly.",
+		"you are a careful assistant. Answer briefly.",
+		"You are a careful assistant.Answer briefly.",
+	} {
+		if got := PromptFingerprint(other); got == base {
+			t.Errorf("%q: same fingerprint as a different prompt", other)
+		}
+	}
+	for _, empty := range []string{"", " ", "\n\t \r\n"} {
+		if got := PromptFingerprint(empty); got != NoPrompt {
+			t.Errorf("fingerprint of %q = %q, want %q", empty, got, NoPrompt)
+		}
+	}
+	if NoPrompt != "none" {
+		t.Errorf("NoPrompt = %q", NoPrompt)
+	}
+	// Pinned, so a change to the algorithm cannot slip through: it would
+	// orphan every fingerprint already in a store.
+	if got, want := PromptFingerprint("hello world"), "b94d27b9934d"; got != want {
+		t.Errorf("fingerprint of \"hello world\" = %s, want %s", got, want)
+	}
+}

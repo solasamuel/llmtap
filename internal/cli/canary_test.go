@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/fakellm"
 	"github.com/solasamuel/llmtap/internal/proxy"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 // Canaries, each in a form the rules are meant to catch. They are
@@ -34,12 +37,11 @@ var canaries = map[string]string{
 	"dropped header": "CANARYheader51c0de",
 }
 
-// TC-059, the part that can run before the store exists: traffic carrying
-// canaries in every place a request and response can carry them goes
-// through record's own proxy and capture path, and none of them is in
-// anything handed to the sink, which is the only way to storage, or in the
-// logs (AC4.3.2). The byte scan of the database files follows with E5.
-func TestNoCanaryReachesTheSinkOrTheLogs(t *testing.T) {
+// TC-059: traffic carrying canaries in every place a request and response
+// can carry them goes through record's own proxy and capture path into the
+// golden store, and none of them is in any case handed to the store, in any
+// byte of the database files, or in the logs (AC4.3.2).
+func TestNoCanaryReachesTheStoreOrTheLogs(t *testing.T) {
 	up := fakellm.New(t)
 	c := canaries
 	leakyText := "Reply to " + c["email"] + " about " + c["order (regex)"] + " paid with " + c["card"] + " using " + c["api key"] + "."
@@ -60,17 +62,26 @@ func TestNoCanaryReachesTheSinkOrTheLogs(t *testing.T) {
 	}
 	a := &app{stderr: &logs, cfg: cfg, log: slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 
+	// The sink is record's own: the golden store. What goes into it is also
+	// kept as JSON, to check the content case by case.
+	dbPath := filepath.Join(t.TempDir(), "cases.db")
+	golden, err := store.OpenGolden(context.Background(), dbPath, store.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = golden.Close() }()
+	save := a.storeSink(golden)
 	var mu sync.Mutex
 	var stored [][]byte
-	sink := func(_ context.Context, r redact.Redacted) error {
+	sink := func(ctx context.Context, r redact.Redacted) error {
 		b, err := json.Marshal(r.Case())
 		if err != nil {
 			return err
 		}
 		mu.Lock()
-		defer mu.Unlock()
 		stored = append(stored, b)
-		return nil
+		mu.Unlock()
+		return save(ctx, r)
 	}
 	upstream, err := url.Parse(up.URL)
 	if err != nil {
@@ -176,6 +187,117 @@ func TestNoCanaryReachesTheSinkOrTheLogs(t *testing.T) {
 		if strings.Contains(logs.String(), canary) {
 			t.Errorf("the logs hold the %s canary:\n%s", name, logs.String())
 		}
+	}
+
+	// TC-059 as written: no canary in any byte of the database, its
+	// write-ahead log or its shared-memory file. Scanned twice: while the
+	// store is open, when the cases are still in the log, and after it is
+	// closed, when they are in the main file.
+	scan := func(when string, files ...string) {
+		t.Helper()
+		for _, f := range files {
+			b, err := os.ReadFile(f)
+			if err != nil {
+				t.Errorf("%s: %v", when, err)
+				continue
+			}
+			for name, canary := range canaries {
+				if bytes.Contains(b, []byte(canary)) {
+					t.Errorf("%s: %s holds the %s canary", when, filepath.Base(f), name)
+				}
+			}
+			// The scan must be of the bytes that hold the cases.
+			if !strings.HasSuffix(f, "-shm") && !bytes.Contains(b, []byte("[REDACTED:email:")) {
+				t.Errorf("%s: %s holds no redacted case, so scanning it proves nothing", when, filepath.Base(f))
+			}
+		}
+	}
+	scan("open", dbPath+"-wal", dbPath+"-shm")
+	if err := golden.Close(); err != nil {
+		t.Fatal(err)
+	}
+	scan("closed", dbPath)
+	for _, gone := range []string{dbPath + "-wal", dbPath + "-shm"} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Errorf("%s is still there after the store was closed (%v)", filepath.Base(gone), err)
+		}
+	}
+	// Free pages can keep old bytes; a store this test filled has none.
+	ro, err := store.OpenGolden(context.Background(), dbPath, store.ReadOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ro.Close() }()
+	for id := int64(1); id <= 4; id++ {
+		if _, err := ro.Case(context.Background(), id); err != nil {
+			t.Errorf("case %d is not in the store: %v", id, err)
+		}
+	}
+}
+
+func TestStoreSinkReportsDuplicates(t *testing.T) {
+	a := &app{stderr: io.Discard, cfg: config.Default(), log: slog.New(slog.DiscardHandler)}
+	a.cfg.StateDir = t.TempDir()
+	a.cfg.Capture.Tags = []string{"smoke"}
+	golden, err := store.OpenGolden(context.Background(), filepath.Join(t.TempDir(), "cases.db"), store.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = golden.Close() }()
+	up := fakellm.New(t)
+	upstream, _ := url.Parse(up.URL)
+	counters := &capture.Counters{}
+	pipeline, opts, err := a.newCapture(upstream, counters, a.storeSink(golden))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(proxy.New(opts))
+	defer srv.Close()
+	for range 3 {
+		resp, err := http.Post(srv.URL+"/v1/messages", "application/json", strings.NewReader(`{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = resp.Body.Close()
+	}
+	if err := pipeline.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap := counters.Snapshot(); snap.Captured != 1 || snap.Deduplicated != 2 || snap.TotalErrors() != 0 {
+		t.Fatalf("counters:\n%s", snap)
+	}
+	c, err := golden.Case(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.HitCount != 3 || len(c.Tags) != 1 || c.Tags[0] != "smoke" {
+		t.Errorf("hit_count %d, tags %v", c.HitCount, c.Tags)
+	}
+
+	// A store that fails is a counted error at the store stage, not a crash.
+	if err := golden.Close(); err != nil {
+		t.Fatal(err)
+	}
+	counters = &capture.Counters{}
+	pipeline, opts, err = a.newCapture(upstream, counters, a.storeSink(golden))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv2 := httptest.NewServer(proxy.New(opts))
+	defer srv2.Close()
+	resp, err := http.Post(srv2.URL+"/v1/messages", "application/json", strings.NewReader(`{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("the client got %d when the store failed; capture must never affect the request", resp.StatusCode)
+	}
+	if err := pipeline.Close(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if snap := counters.Snapshot(); snap.Errors[capture.StageStore] != 1 || snap.Captured != 0 {
+		t.Errorf("counters after a store failure:\n%s", snap)
 	}
 }
 
