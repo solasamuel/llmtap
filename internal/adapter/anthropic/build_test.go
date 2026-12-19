@@ -139,7 +139,7 @@ func TestOverrideTable(t *testing.T) {
 // TC-041, second half: a field the adapter does not model is in the rebuilt
 // request, unchanged (AC3.2.3).
 func TestUnknownFieldSurvivesARebuild(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"hi"}],"future":{"n":1.50,"deep":[{"k":null}],"html":"<b>&"}}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"hi"}],"future":{"n":1.50,"deep":[{"k":null}],"html":"<b>&"}}`)
 	for name, o := range map[string]model.Override{"identity": {}, "with overrides": {Prompt: ptr("p"), Model: ptr("m2"), Params: map[string]any{"temperature": 0}}} {
 		var top map[string]json.RawMessage
 		if err := json.Unmarshal(build(t, c, o), &top); err != nil {
@@ -152,7 +152,7 @@ func TestUnknownFieldSurvivesARebuild(t *testing.T) {
 }
 
 func TestBuildRequestRejects(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[]}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[]}`)
 	other := c
 	other.Provider = "someone-else"
 	broken := c
@@ -202,7 +202,7 @@ var promptKeys = []string{"system"}
 // interpolated per request survives; a patch that matches nothing is
 // reported (AC3.4.3).
 func TestPromptPatch(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"system":"You are helping Ada Lovelace (plan: Pro). Always answer formally.","messages":[{"role":"user","content":"Always answer formally."}]}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"system":"You are helping Ada Lovelace (plan: Pro). Always answer formally.","messages":[{"role":"user","content":"Always answer formally."}]}`)
 	got := rebuilt(t, c, build(t, c, patchOf("Always answer formally.", "Keep it casual.")))
 	if want := "You are helping Ada Lovelace (plan: Pro). Keep it casual."; got.Canonical.SystemText() != want {
 		t.Errorf("system = %q, want %q", got.Canonical.SystemText(), want)
@@ -223,7 +223,7 @@ func TestPromptPatchKeepsSystemBlocks(t *testing.T) {
 	c := normalise(t, `{"model":"m","max_tokens":1,"system":[
 		{"type":"text","text":"You are helping Ada."},
 		{"type":"text","text":"Policy: refunds within 30 days.","cache_control":{"type":"ephemeral","ttl":"1h"},"citations":[]}
-	],"messages":[]}`, okResp)
+	],"messages":[]}`)
 	req := build(t, c, patchOf("30 days", "14 days"))
 	var top struct {
 		System []map[string]json.RawMessage `json:"system"`
@@ -240,7 +240,7 @@ func TestPromptPatchKeepsSystemBlocks(t *testing.T) {
 }
 
 func TestPromptPatchWithoutASystemPrompt(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"formal"}]}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"formal"}]}`)
 	if _, err := (Adapter{}).BuildRequest(c, patchOf("formal", "casual")); !errors.Is(err, model.ErrPatchNoMatch) {
 		t.Errorf("err = %v, want ErrPatchNoMatch", err)
 	}
@@ -250,7 +250,7 @@ func TestPromptPatchWithoutASystemPrompt(t *testing.T) {
 // had; an empty prompt removes it. System messages inside the conversation
 // are not the system prompt and stay.
 func TestPromptOverrideForms(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"system":[{"type":"text","text":"a"},{"type":"text","text":"b"}],"messages":[{"role":"user","content":"hi"},{"role":"system","content":"mid"}]}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"system":[{"type":"text","text":"a"},{"type":"text","text":"b"}],"messages":[{"role":"user","content":"hi"},{"role":"system","content":"mid"}]}`)
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(build(t, c, model.Override{Prompt: ptr("new <prompt>")}), &top); err != nil || string(top["system"]) != `"new <prompt>"` {
 		t.Errorf("system = %s", top["system"])

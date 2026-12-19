@@ -31,9 +31,10 @@ func TestWireFixturesNormalise(t *testing.T) {
 	}
 }
 
-func normalise(t *testing.T, req, resp string) model.Case {
+// normalise pairs a request with a plain successful response.
+func normalise(t *testing.T, req string) model.Case {
 	t.Helper()
-	c, err := Adapter{}.Normalise([]byte(req), []byte(resp))
+	c, err := Adapter{}.Normalise([]byte(req), []byte(okResp))
 	if err != nil {
 		t.Fatalf("Normalise: %v", err)
 	}
@@ -60,7 +61,7 @@ func TestNormaliseRequest(t *testing.T) {
 			{"role":"tool","tool_call_id":"c1","content":"done"},
 			{"role":"system","content":"Later instruction."},
 			{"role":"user","content":"thanks"}
-		]}`, okResp)
+		]}`)
 
 	if c.Model != "gpt-x" || !c.Stream {
 		t.Errorf("model %q, stream %v", c.Model, c.Stream)
@@ -99,7 +100,7 @@ func TestToolMessagesMergeIntoOneTurn(t *testing.T) {
 		{"role":"tool","tool_call_id":"b","content":"2"},
 		{"role":"user","content":"go on"},
 		{"role":"tool","tool_call_id":"c","content":""}
-	]}`, okResp)
+	]}`)
 	want := []model.Message{
 		{Role: "user", Content: []model.Block{
 			{Type: model.BlockToolResult, ToolUseID: "a", Content: []model.Block{text("1")}},
@@ -225,12 +226,12 @@ func TestMultipleChoicesAreUnsupported(t *testing.T) {
 
 func TestUnknownRequestFieldIsPreserved(t *testing.T) {
 	req := `{"model":"m","messages":[],"future":{"n":1.50}}`
-	c := normalise(t, req, okResp)
+	c := normalise(t, req)
 	if string(c.Request) != req || string(c.Params["future"]) != `{"n":1.50}` {
 		t.Errorf("raw request %s, param %s", c.Request, c.Params["future"])
 	}
 	// Identifiers of the caller and transport options are not generation parameters.
-	c = normalise(t, `{"model":"m","messages":[],"user":"u","metadata":{},"stream_options":{},"n":1,"store":true}`, okResp)
+	c = normalise(t, `{"model":"m","messages":[],"user":"u","metadata":{},"stream_options":{},"n":1,"store":true}`)
 	for _, k := range []string{"user", "metadata", "stream_options", "n", "store"} {
 		if _, ok := c.Params[k]; ok {
 			t.Errorf("%s was reported as a param", k)
@@ -269,11 +270,12 @@ func TestNormaliseRejectsMalformedPairs(t *testing.T) {
 		"finish reason is a number":   {okReq, `{"choices":[{"message":{"content":"x"},"finish_reason":7}]}`},
 	} {
 		_, err := Adapter{}.Normalise([]byte(pair[0]), []byte(pair[1]))
-		if err == nil {
+		switch {
+		case err == nil:
 			t.Errorf("%s: accepted", name)
-		} else if errors.Is(err, adapter.ErrUnsupported) {
+		case errors.Is(err, adapter.ErrUnsupported):
 			t.Errorf("%s: reported as unsupported, want an error: %v", name, err)
-		} else if !strings.HasPrefix(err.Error(), "openai: ") {
+		case !strings.HasPrefix(err.Error(), "openai: "):
 			t.Errorf("%s: error does not name the adapter: %v", name, err)
 		}
 	}

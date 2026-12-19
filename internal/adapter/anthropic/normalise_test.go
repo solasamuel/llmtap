@@ -32,9 +32,10 @@ func TestWireFixturesNormalise(t *testing.T) {
 	}
 }
 
-func normalise(t *testing.T, req, resp string) model.Case {
+// normalise pairs a request with a plain successful response.
+func normalise(t *testing.T, req string) model.Case {
 	t.Helper()
-	c, err := Adapter{}.Normalise([]byte(req), []byte(resp))
+	c, err := Adapter{}.Normalise([]byte(req), []byte(okResp))
 	if err != nil {
 		t.Fatalf("Normalise: %v", err)
 	}
@@ -58,7 +59,7 @@ func TestNormaliseRequest(t *testing.T) {
 			{"role":"user","content":"hi"},
 			{"role":"assistant","content":[{"type":"text","text":"hello"},{"type":"tool_use","id":"t1","name":"f","input":{"a":1}}]},
 			{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"done"}]}
-		]}`, okResp)
+		]}`)
 
 	if c.Model != "claude-x" || !c.Stream {
 		t.Errorf("model %q, stream %v", c.Model, c.Stream)
@@ -101,7 +102,7 @@ func TestNormaliseSystemForms(t *testing.T) {
 		"empty":  {`"system":"",`, nil},
 		"blocks": {`"system":[{"type":"text","text":"a"},{"type":"text","text":"b"}],`, []model.Block{text("a"), text("b")}},
 	} {
-		c := normalise(t, `{"model":"m",`+tt.system+`"max_tokens":1,"messages":[]}`, okResp)
+		c := normalise(t, `{"model":"m",`+tt.system+`"max_tokens":1,"messages":[]}`)
 		if !reflect.DeepEqual(c.Canonical.System, tt.want) {
 			t.Errorf("%s: system = %+v, want %+v", name, c.Canonical.System, tt.want)
 		}
@@ -110,7 +111,7 @@ func TestNormaliseSystemForms(t *testing.T) {
 
 // A custom tool may say so explicitly; it is still a caller-defined tool.
 func TestNormaliseCustomToolType(t *testing.T) {
-	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[],"tools":[{"type":"custom","name":"f","input_schema":{}}]}`, okResp)
+	c := normalise(t, `{"model":"m","max_tokens":1,"messages":[],"tools":[{"type":"custom","name":"f","input_schema":{}}]}`)
 	if got := c.Canonical.Tools; len(got) != 1 || got[0].Type != "" || got[0].Name != "f" || got[0].Raw != nil {
 		t.Errorf("tools = %+v", got)
 	}
@@ -119,7 +120,7 @@ func TestNormaliseCustomToolType(t *testing.T) {
 // Cache control has no equivalent on other providers and is not part of
 // the canonical view, so the case records that the request used it.
 func TestNormaliseRecordsCacheControl(t *testing.T) {
-	plain := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"cache_control"}]}`, okResp)
+	plain := normalise(t, `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":"cache_control"}]}`)
 	if len(plain.Canonical.ProviderFeatures) != 0 {
 		t.Errorf("features = %v; the words in a message are not a feature", plain.Canonical.ProviderFeatures)
 	}
@@ -129,7 +130,7 @@ func TestNormaliseRecordsCacheControl(t *testing.T) {
 		"message":   `{"model":"m","max_tokens":1,"messages":[{"role":"user","content":[{"type":"text","text":"s","cache_control":{"type":"ephemeral"}}]}]}`,
 		"tool":      `{"model":"m","max_tokens":1,"messages":[],"tools":[{"name":"f","input_schema":{},"cache_control":{"type":"ephemeral"}}]}`,
 	} {
-		c := normalise(t, req, okResp)
+		c := normalise(t, req)
 		if !reflect.DeepEqual(c.Canonical.ProviderFeatures, []string{"cache_control"}) {
 			t.Errorf("%s: features = %v", name, c.Canonical.ProviderFeatures)
 		}
@@ -200,7 +201,7 @@ func TestUsageIncludesCacheTokens(t *testing.T) {
 // second half, that BuildRequest carries it, is tested with BuildRequest.
 func TestUnknownRequestFieldIsPreserved(t *testing.T) {
 	req := `{"model":"m","max_tokens":1,"messages":[],"future":{"n":1.50,"deep":[{"k":null}]}}`
-	c := normalise(t, req, okResp)
+	c := normalise(t, req)
 	if string(c.Request) != req {
 		t.Errorf("raw request changed: %s", c.Request)
 	}
@@ -208,7 +209,7 @@ func TestUnknownRequestFieldIsPreserved(t *testing.T) {
 		t.Errorf("unknown field as a param = %s", c.Params["future"])
 	}
 	// Identifiers of the caller are not generation parameters.
-	c = normalise(t, `{"model":"m","max_tokens":1,"messages":[],"metadata":{"user_id":"u"}}`, okResp)
+	c = normalise(t, `{"model":"m","max_tokens":1,"messages":[],"metadata":{"user_id":"u"}}`)
 	if _, ok := c.Params["metadata"]; ok {
 		t.Error("metadata was reported as a param")
 	}
@@ -238,11 +239,12 @@ func TestNormaliseRejectsMalformedPairs(t *testing.T) {
 		"stop reason is not a string": {okReq, `{"content":[],"stop_reason":7}`},
 	} {
 		_, err := Adapter{}.Normalise([]byte(pair[0]), []byte(pair[1]))
-		if err == nil {
+		switch {
+		case err == nil:
 			t.Errorf("%s: accepted", name)
-		} else if errors.Is(err, adapter.ErrUnsupported) {
+		case errors.Is(err, adapter.ErrUnsupported):
 			t.Errorf("%s: reported as unsupported, want an error: %v", name, err)
-		} else if !strings.HasPrefix(err.Error(), "anthropic: ") {
+		case !strings.HasPrefix(err.Error(), "anthropic: "):
 			t.Errorf("%s: error does not name the adapter: %v", name, err)
 		}
 	}

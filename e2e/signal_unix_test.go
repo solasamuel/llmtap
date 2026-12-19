@@ -277,7 +277,7 @@ func TestRecordNormalisesAndCountsWhatItCannot(t *testing.T) {
 	summary := r.stderr.String()
 	for _, want := range []string{"captured      2", "skipped       2", "endpoint 1", "unsupported 1", "errors        1", "normalise 1"} {
 		if !strings.Contains(summary, want) {
-			t.Errorf("summary lacks %q:\n%s", want, summary[strings.Index(summary, "capture summary"):])
+			t.Errorf("summary lacks %q:\n%s", want, summary)
 		}
 	}
 }
