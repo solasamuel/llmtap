@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 14,
+      "done": 19,
       "in_progress": 3,
-      "todo": 35
+      "todo": 30
     },
-    "hours_done": 61.0
+    "hours_done": 78.0
   },
   "epics": [
     {
@@ -1131,7 +1131,7 @@
           "description": "Make it impossible, not merely unlikely, to store an unredacted case.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "in_progress",
+          "status": "done",
           "depends_on": [
             "F4.1",
             "F4.2"
@@ -1175,7 +1175,7 @@
               "title": "Canary harness that scans raw store files",
               "estimate_hours": 1.5,
               "type": "test",
-              "status": "in_progress"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1184,7 +1184,7 @@
             "TC-061",
             "TC-062"
           ],
-          "status_note": "Everything that does not need the store is done: the Redacted type, Apply, the pipeline order, fail-closed handling and the hash after redaction. Open until E5: store.SaveCase taking redact.Redacted (AC4.3.1 is enforced today at the capture sink, which has the same signature), and the canary scan of the database, WAL and SHM files (AC4.3.2 is checked today on every case handed to the sink and on the logs)."
+          "status_note": "Closed in E5: store.SaveCases and store.ImportCases take redact.Redacted only, and a program handing them a raw case does not compile; the canary test now scans the bytes of the database, its write-ahead log and its shared-memory file, while open and after close."
         },
         {
           "id": "F4.4",
@@ -1228,10 +1228,10 @@
             "TC-063",
             "TC-064"
           ],
-          "status_note": "Not started: it re-checks a stored case, so it needs the golden store (F5.2)."
+          "status_note": "Not started. It is no longer blocked: the golden store (F5.2) exists."
         }
       ],
-      "status_note": "record now redacts every case before discarding it. The salt lives in a state directory (default .llmtap, config key state_dir, flag --state-dir) with a .gitignore that ignores everything in it. F4.3 stays in progress and F4.4 is not started; both wait on the golden store (E5)."
+      "status_note": "Redaction is complete up to the store audit: F4.1 to F4.3 are done. F4.4 (llmtap scan) is not started and is no longer blocked."
     },
     {
       "id": "E5",
@@ -1245,7 +1245,7 @@
           "description": "Pure-Go SQLite with versioned, automatic migrations.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 3.5,
           "acceptance_criteria": [
@@ -1268,21 +1268,21 @@
               "title": "store.Open with pragmas and writer/reader pools",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.1.2",
               "title": "Embedded migrations and runner",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.1.3",
               "title": "Schema v1 DDL for cases and meta",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1290,7 +1290,8 @@
             "TC-066",
             "TC-067",
             "TC-068"
-          ]
+          ],
+          "status_note": "A store is in write-ahead-log mode while open for writing and is switched back to a single file when closed, so a store at rest has no -wal or -shm beside it and reading it creates neither. synchronous is NORMAL: a power cut can lose the last commits but cannot corrupt the store. Each kind of store carries a SQLite application id; a file that is not that kind of store, or comes from a newer llmtap, is refused (exit 2) without being changed. go.mod now says go 1.26, which the SQLite driver requires."
         },
         {
           "id": "F5.2",
@@ -1298,7 +1299,7 @@
           "description": "Save cases with the metadata replay needs to target them.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.1",
             "F4.3"
@@ -1328,28 +1329,28 @@
               "title": "SaveCase with upsert on request_hash",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.2",
               "title": "Canonical JSON encoding and request hash",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.3",
               "title": "Prompt fingerprint",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.4",
               "title": "Write batching in transactions",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1357,7 +1358,8 @@
             "TC-070",
             "TC-071",
             "TC-072"
-          ]
+          ],
+          "status_note": "Deduplication off does not salt the hash, as the architecture first said: copies keep the true request hash and get a copy number (0, 1, 2, ...), unique together. T5.2.2 was already done in E4 (the hash is computed by redact.Apply). Cost is stored as given and is always unknown until the price table exists (E9). Measured on the development machine: about 24,000 cases/s in batches of 100, about 7,700/s one at a time, which is how record saves. Adds record --no-dedup, record --tag and the config key capture.tags; tags are how the tag filter of F5.3 gets its data."
         },
         {
           "id": "F5.3",
@@ -1365,7 +1367,7 @@
           "description": "Find and inspect cases; list the prompts the store actually contains.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.2"
           ],
@@ -1390,21 +1392,21 @@
               "title": "Filter type compiled to parameterised SQL",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.3.2",
               "title": "cases command with table and JSON output",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.3.3",
               "title": "prompts command",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1412,7 +1414,8 @@
             "TC-074",
             "TC-075",
             "TC-076"
-          ]
+          ],
+          "status_note": "The text filter searches what was said (system prompt, messages, tool inputs and results, output), ignoring ASCII case; it does not match JSON structure, field names or tool names. cases, cases show and prompts open the store read-only and refuse a missing one (exit 2). cases lists 50 by default. --since and --until take an RFC 3339 time, a date, or how long ago (36h, 7d)."
         },
         {
           "id": "F5.4",
@@ -1420,7 +1423,7 @@
           "description": "A text form of the store for code review and merge-friendly diffs.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.3"
           ],
@@ -1445,27 +1448,28 @@
               "title": "export command",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.4.2",
               "title": "import command with re-redaction",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.4.3",
               "title": "Document the fixtures workflow",
               "estimate_hours": 0.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-077",
             "TC-078"
-          ]
+          ],
+          "status_note": "Lines leave out the store's row id. Import keeps hit count, copy number, tags and capture time, never raises a hit count, and is all or nothing. Tags now go through redaction too, since a fixture file can be edited by hand. Headers are filtered by the importing configuration's allowlist. Workflow in docs/fixtures.md."
         },
         {
           "id": "F5.5",
@@ -1473,7 +1477,7 @@
           "description": "Replay results and verdicts live apart from golden cases.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F5.1"
           ],
@@ -1498,30 +1502,32 @@
               "title": "Run store DDL and API",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.5.2",
               "title": "Read-only open mode for the golden store",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.5.3",
               "title": "Incremental result writes",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-079",
             "TC-080",
             "TC-081"
-          ]
+          ],
+          "status_note": "All three tasks are done and tested at the level of the store: a run store with runs, results and verdicts; a read-only mode that leaves the golden store byte for byte unchanged; each result committed before SaveResult returns, shown by killing a writing process. The feature stays in progress because TC-079 and TC-080 are written against a replay, which does not exist until E6. Not yet wired to a command: the default path <state_dir>/runs.db is for E6 to apply."
         }
-      ]
+      ],
+      "status_note": "record now stores what it captures. Four features are done; F5.5 is built and tested at store level and closes when replay (E6) can run its two end-to-end tests."
     },
     {
       "id": "E6",

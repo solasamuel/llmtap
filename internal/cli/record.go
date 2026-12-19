@@ -20,6 +20,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/proxy"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 func (a *app) recordCmd() *cobra.Command {
@@ -40,6 +41,8 @@ func (a *app) recordCmd() *cobra.Command {
 	bind(cmd.Flags(), "upstream", "upstream", "provider base URL to forward to")
 	bind(cmd.Flags(), "store", "store", "golden store to write cases to")
 	bind(cmd.Flags(), "listen", "listen", "address to listen on (default 127.0.0.1:7070)")
+	bind(cmd.Flags(), "tag", "capture.tags", "label the cases this session stores (comma-separated)")
+	bindNot(cmd.Flags(), "no-dedup", "capture.dedup", "store every exchange, even when the same request is already stored")
 	return cmd
 }
 
@@ -50,16 +53,28 @@ func (a *app) record(ctx context.Context) error {
 	if err != nil { // config.Validate has already accepted it
 		return exit.Usagef("upstream: %v", err)
 	}
-	counters := &capture.Counters{}
-	// Persistence arrives with the store (epic E5); until then a case is
-	// built and redacted in full, then discarded.
-	pipeline, opts, err := a.newCapture(upstream, counters, discard)
+	// Open the store first: a path that is not a golden store is the
+	// user's mistake, and they should hear of it before anything listens.
+	golden, err := store.OpenGolden(ctx, a.cfg.Store, store.ReadWrite)
 	if err != nil {
+		return err
+	}
+	closeStore := func() error {
+		if err := golden.Close(); err != nil {
+			return exit.Runtimef("closing %s: %v", a.cfg.Store, err)
+		}
+		return nil
+	}
+	counters := &capture.Counters{}
+	pipeline, opts, err := a.newCapture(upstream, counters, a.storeSink(golden))
+	if err != nil {
+		_ = closeStore()
 		return err
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {
 		_ = pipeline.Close(ctx)
+		_ = closeStore()
 		return exit.Runtimef("listen on %s: %v", a.cfg.Listen, err)
 	}
 	// The summary is the result of the command, so it prints at every log level.
@@ -77,10 +92,11 @@ func (a *app) record(ctx context.Context) error {
 	if !isLoopback(a.cfg.Listen) {
 		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
 	}
-	a.log.Warn("the golden store is not implemented yet: exchanges are captured, redacted and counted, then discarded")
 
 	select {
 	case err := <-serveErr:
+		_ = pipeline.Close(ctx)
+		_ = closeStore()
 		return exit.Runtimef("serve: %v", err)
 	case <-ctx.Done():
 	}
@@ -90,14 +106,34 @@ func (a *app) record(ctx context.Context) error {
 	unused.close()
 	// In-flight requests finish first, then the capture queue drains; both
 	// share the drain timeout.
+	// The store closes last, after the queue has drained into it.
 	if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		_ = pipeline.Close(shutdownCtx)
+		_ = closeStore()
 		return exit.Runtimef("shutdown: %v", err)
 	}
 	if err := pipeline.Close(shutdownCtx); err != nil {
+		_ = closeStore()
 		return exit.Runtimef("shutdown: %v", err)
 	}
-	return nil
+	return closeStore()
+}
+
+// storeSink is the capture path's way into the golden store. A request
+// that is already stored is reported as a duplicate, which the pipeline
+// counts apart from new cases.
+func (a *app) storeSink(golden *store.Golden) capture.Sink {
+	opts := store.SaveOptions{NoDedup: !a.cfg.Capture.Dedup, Tags: a.cfg.Capture.Tags}
+	return func(ctx context.Context, r redact.Redacted) error {
+		saved, err := golden.SaveCase(ctx, r, opts)
+		switch {
+		case err != nil:
+			return err
+		case saved.Duplicate:
+			return capture.ErrDuplicate
+		}
+		return nil
+	}
 }
 
 // captureWorkers is how many goroutines process captured exchanges. SQLite
@@ -116,30 +152,9 @@ func discard(context.Context, redact.Redacted) error { return nil }
 // takes only redacted cases, so there is no path from here to storage that
 // skips redaction.
 func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink capture.Sink) (*capture.Pipeline, proxy.Options, error) {
-	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
-	salt, err := redact.LoadSalt(a.cfg.StateDir)
+	engine, adapters, err := a.newEngine()
 	if err != nil {
-		return nil, proxy.Options{}, exit.Runtimef("%v", err)
-	}
-	patterns := make([]redact.Pattern, len(a.cfg.Redact.Patterns))
-	for i, p := range a.cfg.Redact.Patterns {
-		patterns[i] = redact.Pattern{Name: p.Name, Regex: p.Regex}
-	}
-	engine, err := redact.New(redact.Options{
-		Salt:         salt,
-		AllowHeaders: a.cfg.Redact.AllowHeaders,
-		Keys:         a.cfg.Redact.Keys,
-		Patterns:     patterns,
-		Normalise: func(provider string, req, resp []byte) (model.Case, error) {
-			ad, ok := adapters.ByName(provider)
-			if !ok {
-				return model.Case{}, fmt.Errorf("no adapter named %q", provider)
-			}
-			return ad.Normalise(req, resp)
-		},
-	})
-	if err != nil { // config.Validate has already accepted the rules
-		return nil, proxy.Options{}, exit.Usagef("redact: %v", err)
+		return nil, proxy.Options{}, err
 	}
 	if sink == nil {
 		sink = discard
@@ -208,4 +223,36 @@ func isLoopback(listen string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// newEngine builds the redaction engine from the configuration, with the
+// salt from the state directory. Every command that puts cases into a
+// store goes through it.
+func (a *app) newEngine() (*redact.Engine, adapter.Registry, error) {
+	adapters := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}
+	salt, err := redact.LoadSalt(a.cfg.StateDir)
+	if err != nil {
+		return nil, nil, exit.Runtimef("%v", err)
+	}
+	patterns := make([]redact.Pattern, len(a.cfg.Redact.Patterns))
+	for i, p := range a.cfg.Redact.Patterns {
+		patterns[i] = redact.Pattern{Name: p.Name, Regex: p.Regex}
+	}
+	engine, err := redact.New(redact.Options{
+		Salt:         salt,
+		AllowHeaders: a.cfg.Redact.AllowHeaders,
+		Keys:         a.cfg.Redact.Keys,
+		Patterns:     patterns,
+		Normalise: func(provider string, req, resp []byte) (model.Case, error) {
+			ad, ok := adapters.ByName(provider)
+			if !ok {
+				return model.Case{}, fmt.Errorf("no adapter named %q", provider)
+			}
+			return ad.Normalise(req, resp)
+		},
+	})
+	if err != nil { // config.Validate has already accepted the rules
+		return nil, nil, exit.Usagef("redact: %v", err)
+	}
+	return engine, adapters, nil
 }

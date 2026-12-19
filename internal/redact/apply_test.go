@@ -292,3 +292,25 @@ func TestRawCaseCannotBecomeRedacted(t *testing.T) {
 		}
 	}
 }
+
+// Tags travel with a case through import, where a person may have edited
+// them. They are redacted like any other text.
+func TestApplyRedactsTags(t *testing.T) {
+	c := captured(t, "anthropic", `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`, anthropicResp)
+	c.Tags = []string{"smoke", apiKey, "owner:ada@example.com"}
+	r, err := engine(t).Apply(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := r.Case().Tags
+	if len(got) != 3 || got[0] != "smoke" || got[1] != "[REDACTED:api_key]" || !strings.HasPrefix(got[2], "owner:[REDACTED:email:") {
+		t.Errorf("tags = %q", got)
+	}
+	if r.Findings()["api_key"] == 0 {
+		t.Errorf("the key in a tag is not in the findings: %v", r.Findings())
+	}
+	// The caller's slice is not written to.
+	if c.Tags[1] != apiKey {
+		t.Error("Apply changed the tags of the case it was given")
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -46,6 +47,17 @@ const noConfig = "llmtap_no_config"
 func bind(fs *pflag.FlagSet, flag, key, usage string) {
 	fs.String(flag, "", usage)
 	_ = fs.SetAnnotation(flag, configKey, []string{key})
+}
+
+// negate marks a boolean flag that sets its config key to the opposite of
+// the flag's value, as --no-dedup does for capture.dedup.
+const negate = "llmtap_negate"
+
+// bindNot is bind for a boolean flag that turns a config key off.
+func bindNot(fs *pflag.FlagSet, flag, key, usage string) {
+	fs.Bool(flag, false, usage)
+	_ = fs.SetAnnotation(flag, configKey, []string{key})
+	_ = fs.SetAnnotation(flag, negate, []string{"true"})
 }
 
 // Run executes llmtap with args and returns the process exit code. Reports go
@@ -92,11 +104,11 @@ func (a *app) rootCmd() *cobra.Command {
 	root.AddCommand(
 		a.recordCmd(),
 		a.replayCmd(),
-		stub("cases", "List and inspect captured cases", "M2"),
-		stub("prompts", "List the system prompts found in a store", "M2"),
+		a.casesCmd(),
+		a.promptsCmd(),
 		stub("stats", "Show cost and latency statistics", "M4"),
-		stub("export", "Export a store as deterministic JSONL fixtures", "M4"),
-		stub("import", "Import JSONL fixtures into a store", "M4"),
+		a.exportCmd(),
+		a.importCmd(),
 		stub("scan", "Re-check a store against the current redaction rules", "M4"),
 		stub("runs", "List past replay runs", "M5"),
 		stub("report", "Re-render the report of a past run", "M5"),
@@ -144,7 +156,12 @@ func (a *app) loadConfig(cmd *cobra.Command, _ []string) error {
 	flags := map[string]string{}
 	cmd.Flags().Visit(func(f *pflag.Flag) { // Visit sees only flags the user set
 		if keys := f.Annotations[configKey]; len(keys) == 1 {
-			flags[keys[0]] = f.Value.String()
+			v := f.Value.String()
+			if _, not := f.Annotations[negate]; not {
+				set, _ := strconv.ParseBool(v)
+				v = strconv.FormatBool(!set)
+			}
+			flags[keys[0]] = v
 		}
 	})
 	file, _ := cmd.Flags().GetString("config")

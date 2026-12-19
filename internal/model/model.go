@@ -4,6 +4,8 @@
 package model
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -43,6 +45,26 @@ type Case struct {
 	Usage       Usage           `json:"usage"`
 	CostUSD     *float64        `json:"cost_usd,omitempty"` // nil: the model's price is unknown
 	HitCount    int             `json:"hit_count,omitempty"`
+	// Copy tells apart cases with the same request that were stored with
+	// deduplication off: 0 for the first, 1 for the next, and so on.
+	Copy int      `json:"copy,omitempty"`
+	Tags []string `json:"tags,omitempty"`
+}
+
+// NoPrompt is the prompt fingerprint of a request with no system prompt.
+const NoPrompt = "none"
+
+// PromptFingerprint names a system prompt: the first 12 hex characters of
+// the SHA-256 of its text with every run of whitespace collapsed to one
+// space, so reflowing a prompt does not change its name. Stores hold these
+// values, so the algorithm must not change.
+func PromptFingerprint(system string) string {
+	words := strings.Fields(system)
+	if len(words) == 0 {
+		return NoPrompt
+	}
+	sum := sha256.Sum256([]byte(strings.Join(words, " ")))
+	return hex.EncodeToString(sum[:])[:12]
 }
 
 // Conversation is the provider-neutral view of a request.
@@ -164,16 +186,16 @@ func joinText(blocks []Block) string {
 // Override is the change under test: what a replay alters in a captured
 // request. Everything it does not name is replayed as captured.
 type Override struct {
-	Prompt      *string        // replaces the system prompt
-	PromptPatch []Patch        // find and replace inside the system prompt
-	Model       *string        // replaces the model
-	Params      map[string]any // merged per key; a nil value deletes the key
+	Prompt      *string        `json:"prompt,omitempty"`       // replaces the system prompt
+	PromptPatch []Patch        `json:"prompt_patch,omitempty"` // find and replace inside the system prompt
+	Model       *string        `json:"model,omitempty"`        // replaces the model
+	Params      map[string]any `json:"params,omitempty"`       // merged per key; a nil value deletes the key
 }
 
 // Patch replaces every occurrence of Find in the system prompt.
 type Patch struct {
-	Find    string
-	Replace string
+	Find    string `json:"find"`
+	Replace string `json:"replace"`
 }
 
 // IsZero reports whether the override changes nothing.

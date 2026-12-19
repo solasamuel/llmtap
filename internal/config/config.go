@@ -22,6 +22,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 // DefaultFile is read from the working directory when no file is named.
@@ -53,9 +54,11 @@ type Log struct {
 }
 
 type Capture struct {
-	MaxBytes     int64         `yaml:"max_bytes"`
-	Queue        int           `yaml:"queue"`
-	Dedup        bool          `yaml:"dedup"`
+	MaxBytes int64 `yaml:"max_bytes"`
+	Queue    int   `yaml:"queue"`
+	Dedup    bool  `yaml:"dedup"`
+	// Tags label every case a record session stores.
+	Tags         []string      `yaml:"tags"`
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
 }
 
@@ -105,7 +108,7 @@ func Default() *Config {
 		Listen:   "127.0.0.1:7070",
 		StateDir: ".llmtap",
 		Log:      Log{Level: "info", Format: "text"},
-		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, DrainTimeout: 10 * time.Second},
+		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
 	}
@@ -138,6 +141,16 @@ var setters = map[string]func(*Config, string) error{
 	},
 	"capture.queue": func(c *Config, v string) (err error) { c.Capture.Queue, err = strconv.Atoi(v); return },
 	"capture.dedup": func(c *Config, v string) (err error) { c.Capture.Dedup, err = strconv.ParseBool(v); return },
+	// A comma-separated list; an empty value means no tags.
+	"capture.tags": func(c *Config, v string) error {
+		c.Capture.Tags = []string{}
+		for _, tag := range strings.Split(v, ",") {
+			if tag = strings.TrimSpace(tag); tag != "" {
+				c.Capture.Tags = append(c.Capture.Tags, tag)
+			}
+		}
+		return nil
+	},
 	"capture.drain_timeout": func(c *Config, v string) (err error) {
 		c.Capture.DrainTimeout, err = time.ParseDuration(v)
 		return
@@ -308,6 +321,12 @@ func (c *Config) Validate() error {
 	}
 	if strings.TrimSpace(c.StateDir) == "" {
 		return exit.Usagef("state_dir: must not be empty")
+	}
+	if c.Capture.Tags == nil {
+		c.Capture.Tags = []string{}
+	}
+	if _, err := store.CleanTags(c.Capture.Tags); err != nil {
+		return exit.Usagef("capture.tags: %s", strings.TrimPrefix(err.Error(), "store: "))
 	}
 	if err := redact.ValidateAllowHeaders(c.Redact.AllowHeaders); err != nil {
 		return exit.Usagef("redact.allow_headers: %v", err)
