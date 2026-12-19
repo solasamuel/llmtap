@@ -142,7 +142,7 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	if respond != nil {
 		if reply := respond(rec); reply != nil {
-			write(w, *reply)
+			write(w, r, *reply)
 			return
 		}
 	}
@@ -160,12 +160,20 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if !scripted || len(script) == 0 {
 		reply = defaultReply(r.Method, r.URL.Path, rec.Body)
 	}
-	write(w, reply)
+	write(w, r, reply)
 }
 
-func write(w http.ResponseWriter, reply Response) {
+func write(w http.ResponseWriter, r *http.Request, reply Response) {
 	if reply.Delay > 0 {
-		time.Sleep(reply.Delay)
+		// A client that gives up is not kept waiting for: the handler
+		// ends, so closing the server is never held up by a long delay.
+		t := time.NewTimer(reply.Delay)
+		defer t.Stop()
+		select {
+		case <-t.C:
+		case <-r.Context().Done():
+			return
+		}
 	}
 	for k, v := range reply.Header {
 		w.Header()[k] = v
