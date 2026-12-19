@@ -223,3 +223,24 @@ var ErrPatchNoMatch = errors.New("prompt patch matched nothing")
 func PatchNoMatch(find string) error {
 	return fmt.Errorf("%w: %q does not occur in the system prompt", ErrPatchNoMatch, find)
 }
+
+// ApplyPatches applies each patch in turn to every text of a system
+// prompt, each patch working on the result of the one before. It returns
+// new texts and leaves the input alone. A patch that occurs in none of the
+// texts is an ErrPatchNoMatch.
+func ApplyPatches(texts []string, patches []Patch) ([]string, error) {
+	out := append([]string(nil), texts...)
+	for _, p := range patches {
+		found := false
+		for i, s := range out {
+			if strings.Contains(s, p.Find) {
+				found = true
+				out[i] = strings.ReplaceAll(s, p.Find, p.Replace)
+			}
+		}
+		if !found {
+			return nil, PatchNoMatch(p.Find)
+		}
+	}
+	return out, nil
+}

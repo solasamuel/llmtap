@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -136,5 +137,20 @@ func TestViewOfAndRoundTrips(t *testing.T) {
 	r = &recorder{}
 	if !fatal(func() { RoundTrips(r, model.Case{Request: []byte(`{oops`)}) }) {
 		t.Error("RoundTrips accepted a case that does not marshal")
+	}
+}
+
+func TestChangedKeys(t *testing.T) {
+	before := []byte(`{"a": 1, "b": {"x": [1, 2]}, "c": 0.10, "gone": true}`)
+	after := []byte(`{"b":{"x":[1,2]},"a":1,"c":0.1,"new":null}`)
+	if got := ChangedKeys(t, before, after); !reflect.DeepEqual(got, []string{"c", "gone", "new"}) {
+		t.Errorf("changed = %v", got)
+	}
+	if got := ChangedKeys(t, before, before); got != nil {
+		t.Errorf("identical documents differ in %v", got)
+	}
+	r := &recorder{}
+	if !fatal(func() { ChangedKeys(r, []byte(`[]`), before) }) {
+		t.Error("ChangedKeys accepted a document that is not an object")
 	}
 }

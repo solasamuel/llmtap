@@ -13,6 +13,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 
 	"github.com/solasamuel/llmtap/internal/model"
@@ -139,4 +140,41 @@ func RoundTrips(t TB, c model.Case) {
 	if !bytes.Equal(first, second) {
 		t.Errorf("case does not round-trip\n first: %s\nsecond: %s", first, second)
 	}
+}
+
+// ChangedKeys lists, in order, the top-level keys whose values differ
+// between two JSON objects, including keys only one of them has. Values
+// are compared as JSON, so whitespace and key order do not count but the
+// text of a number does.
+func ChangedKeys(t TB, before, after []byte) []string {
+	t.Helper()
+	a, b := decode(t, before), decode(t, after)
+	seen := map[string]bool{}
+	var out []string
+	for _, m := range []map[string]any{a, b} {
+		for k := range m {
+			if seen[k] {
+				continue
+			}
+			seen[k] = true
+			av, aok := a[k]
+			bv, bok := b[k]
+			if aok != bok || !reflect.DeepEqual(av, bv) {
+				out = append(out, k)
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+func decode(t TB, raw []byte) map[string]any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		t.Fatalf("not a JSON object: %v\n%s", err, raw)
+	}
+	return m
 }

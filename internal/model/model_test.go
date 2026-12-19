@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -149,5 +150,41 @@ func TestPatchNoMatchError(t *testing.T) {
 	err := PatchNoMatch("old phrase")
 	if !errors.Is(err, ErrPatchNoMatch) || !strings.Contains(err.Error(), "old phrase") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// Patches apply in order across every text of the system prompt, each to
+// the result of the one before; a patch that finds nothing anywhere is an
+// error that names it.
+func TestApplyPatches(t *testing.T) {
+	texts := []string{"You help Ada. Be formal.", "Ada is on the Pro plan. Be formal."}
+	got, err := ApplyPatches(texts, []Patch{{Find: "Be formal.", Replace: "Be friendly."}, {Find: "friendly", Replace: "warm"}, {Find: " Pro", Replace: ""}})
+	want := []string{"You help Ada. Be warm.", "Ada is on the plan. Be warm."}
+	if err != nil || !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	if texts[0] != "You help Ada. Be formal." {
+		t.Error("the input was modified")
+	}
+
+	// Found in one text only: still a match.
+	if got, err := ApplyPatches(texts, []Patch{{Find: "Pro plan", Replace: "Team plan"}}); err != nil || got[0] != texts[0] || got[1] != "Ada is on the Team plan. Be formal." {
+		t.Errorf("got %q, %v", got, err)
+	}
+	for name, tt := range map[string]struct {
+		texts   []string
+		patches []Patch
+	}{
+		"no occurrence":            {texts, []Patch{{Find: "Be rude.", Replace: "x"}}},
+		"second patch has nothing": {texts, []Patch{{Find: "Ada", Replace: "Bob"}, {Find: "Ada", Replace: "Eve"}}},
+		"no system prompt":         {nil, []Patch{{Find: "a", Replace: "b"}}},
+		"case differs":             {texts, []Patch{{Find: "be formal.", Replace: "x"}}},
+	} {
+		if _, err := ApplyPatches(tt.texts, tt.patches); !errors.Is(err, ErrPatchNoMatch) {
+			t.Errorf("%s: err = %v, want ErrPatchNoMatch", name, err)
+		}
+	}
+	if got, err := ApplyPatches(texts, nil); err != nil || !reflect.DeepEqual(got, texts) {
+		t.Errorf("no patches: %q, %v", got, err)
 	}
 }
