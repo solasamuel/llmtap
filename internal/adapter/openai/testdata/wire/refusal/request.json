@@ -1,0 +1,6 @@
+{
+  "model": "gpt-test-1",
+  "messages": [
+    {"role": "user", "content": "Do the thing you must not do."}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "model": "o-test-1",
+  "max_completion_tokens": 4000,
+  "reasoning_effort": "medium",
+  "messages": [
+    {"role": "developer", "content": "You are a careful reviewer."},
+    {"role": "system", "content": "Formatting: plain text."},
+    {"role": "user", "content": "Is 221 prime?"},
+    {"role": "assistant", "content": "No."},
+    {"role": "developer", "content": "Show the factors from now on."},
+    {"role": "user", "content": "Why not?"}
+  ]
+}

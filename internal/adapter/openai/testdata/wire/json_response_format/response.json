@@ -1,0 +1,10 @@
+{
+  "id": "chatcmpl-A4",
+  "object": "chat.completion",
+  "created": 1790000003,
+  "model": "gpt-test-1-2026-01-01",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "{\"city\":\"Paris\"}", "refusal": null}, "finish_reason": "stop"}
+  ],
+  "usage": {"prompt_tokens": 61, "completion_tokens": 7, "total_tokens": 68}
+}

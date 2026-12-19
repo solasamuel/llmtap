@@ -1,0 +1,13 @@
+{
+  "model": "gpt-test-1",
+  "max_tokens": 300,
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "text", "text": "Describe these."},
+      {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "detail": "low"}},
+      {"type": "file", "file": {"file_id": "file-abc"}},
+      {"type": "input_audio", "input_audio": {"data": "UklGRg==", "format": "wav"}},
+      {"type": "part_from_the_future", "payload": 1}
+    ]}
+  ]
+}
