@@ -1,0 +1,13 @@
+{
+  "id": "msg_01G",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-legacy-1",
+  "content": [
+    {"type": "server_tool_use", "id": "srvtoolu_01", "name": "web_search", "input": {"query": "compter"}},
+    {"type": "text", "text": "Un, deux, trois. END"}
+  ],
+  "stop_reason": "stop_sequence",
+  "stop_sequence": "END",
+  "usage": {"input_tokens": 30, "output_tokens": 9}
+}

@@ -1,0 +1,21 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 1024,
+  "tools": [
+    {"name": "get_weather", "description": "Get the current weather for a location.", "input_schema": {"type": "object", "properties": {"location": {"type": "string"}}}},
+    {"name": "get_time", "input_schema": {"type": "object"}}
+  ],
+  "messages": [
+    {"role": "user", "content": "Weather and time in Paris?"},
+    {"role": "assistant", "content": [
+      {"type": "text", "text": "Checking both."},
+      {"type": "tool_use", "id": "toolu_01", "name": "get_weather", "input": {"location": "Paris"}},
+      {"type": "tool_use", "id": "toolu_02", "name": "get_time", "input": {}}
+    ]},
+    {"role": "user", "content": [
+      {"type": "tool_result", "tool_use_id": "toolu_01", "content": "18C, cloudy"},
+      {"type": "tool_result", "tool_use_id": "toolu_02", "is_error": true, "content": [{"type": "text", "text": "clock service timed out"}]},
+      {"type": "text", "text": "Use what you have."}
+    ]}
+  ]
+}

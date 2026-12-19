@@ -1,0 +1,8 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 1024,
+  "system": "You are a terse assistant.",
+  "messages": [
+    {"role": "user", "content": "What is the capital of France?"}
+  ]
+}

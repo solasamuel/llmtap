@@ -1,0 +1,14 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 512,
+  "stream": true,
+  "system": [
+    {"type": "text", "text": "You are a support agent for Acme."},
+    {"type": "text", "text": "Policy: refunds within 30 days.", "cache_control": {"type": "ephemeral"}}
+  ],
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Can I get a refund?"}]},
+    {"role": "assistant", "content": "When did you buy it?"},
+    {"role": "user", "content": "Last week."}
+  ]
+}
