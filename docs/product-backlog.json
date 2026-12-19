@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 12,
-      "in_progress": 2,
-      "todo": 38
+      "done": 14,
+      "in_progress": 3,
+      "todo": 35
     },
-    "hours_done": 53.0
+    "hours_done": 61.0
   },
   "epics": [
     {
@@ -1010,7 +1010,7 @@
           "description": "Store only headers known to be safe and useful. The spec drops Authorization only; Anthropic keys travel in x-api-key, so a denylist is not enough.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 1.5,
           "acceptance_criteria": [
@@ -1029,20 +1029,21 @@
               "title": "Header allowlist filter with hard denylist",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.1.2",
               "title": "Config surface for extra allowed headers",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-051",
             "TC-052"
-          ]
+          ],
+          "status_note": "Beyond the listed credential headers, any header whose name contains authorization, api-key, token, secret, cookie, credential, password or signature is refused."
         },
         {
           "id": "F4.2",
@@ -1050,7 +1051,7 @@
           "description": "A JSON-aware scrubber applied to every string leaf of request and response.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.2"
           ],
@@ -1083,35 +1084,35 @@
               "title": "JSON walker applying rules to string leaves",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.2",
               "title": "Built-in detectors with tests for near misses",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.3",
               "title": "Key-name and regex rules from config",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.4",
               "title": "Deterministic placeholders with out-of-store salt",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.5",
               "title": "Benchmark",
               "estimate_hours": 0.5,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1121,7 +1122,8 @@
             "TC-056",
             "TC-057",
             "TC-058"
-          ]
+          ],
+          "status_note": "Credentials (API keys, bearer tokens, JWTs, AWS keys, private keys) get a placeholder with no suffix, e.g. [REDACTED:api_key]; values that identify someone (emails, cards, key-rule and regex matches) get the salted suffix. That is what lets two requests differing only in a key hash the same (TC-062). The suffix is 8 hex characters, not 6. Key rules replace strings, numbers and booleans; an object under a matching key is walked, not wiped, so a tool schema with a property of that name survives. A card number must start with 2 to 6 and pass Luhn. Measured at about 11 ms for a 1.16 MB body on the development machine; the 20 ms budget has not been measured on CI hardware."
         },
         {
           "id": "F4.3",
@@ -1129,7 +1131,7 @@
           "description": "Make it impossible, not merely unlikely, to store an unredacted case.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F4.1",
             "F4.2"
@@ -1159,21 +1161,21 @@
               "title": "Redacted wrapper type with unexported constructor",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.3.2",
               "title": "Pipeline ordering: reassemble, normalise, redact, hash, save",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.3.3",
               "title": "Canary harness that scans raw store files",
               "estimate_hours": 1.5,
               "type": "test",
-              "status": "todo"
+              "status": "in_progress"
             }
           ],
           "test_case_ids": [
@@ -1181,7 +1183,8 @@
             "TC-060",
             "TC-061",
             "TC-062"
-          ]
+          ],
+          "status_note": "Everything that does not need the store is done: the Redacted type, Apply, the pipeline order, fail-closed handling and the hash after redaction. Open until E5: store.SaveCase taking redact.Redacted (AC4.3.1 is enforced today at the capture sink, which has the same signature), and the canary scan of the database, WAL and SHM files (AC4.3.2 is checked today on every case handed to the sink and on the logs)."
         },
         {
           "id": "F4.4",
@@ -1224,9 +1227,11 @@
           "test_case_ids": [
             "TC-063",
             "TC-064"
-          ]
+          ],
+          "status_note": "Not started: it re-checks a stored case, so it needs the golden store (F5.2)."
         }
-      ]
+      ],
+      "status_note": "record now redacts every case before discarding it. The salt lives in a state directory (default .llmtap, config key state_dir, flag --state-dir) with a .gitignore that ignores everything in it. F4.3 stays in progress and F4.4 is not started; both wait on the golden store (E5)."
     },
     {
       "id": "E5",
