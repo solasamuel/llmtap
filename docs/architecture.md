@@ -114,7 +114,8 @@ internal/
   redact/               rules, detectors, Redacted type
   store/                golden store and run store (SQLite), migrations, filters
   provider/             outbound HTTP client for replay and judge (auth, retry)
-  replay/               selection, executor, budget
+  replay/               selection, executor, budget, resume
+  statedir/             the state directory: created private, with its own .gitignore
   judge/                prompt, client, verdict parser, pre-checks
   gate/                 pure gate policy: results → exit decision
   report/               text, JSON, JUnit, Markdown renderers
@@ -507,12 +508,15 @@ One consequence for replay: redacted requests are replayed with placeholders in 
 
 ### 9.1 Flow
 
-1. Open the golden store read-only; select cases (`--prompt-id`, `--filter`, `--ids`, `--limit`, `--sample N --seed S`).
-2. Build the `Override`; run the ambiguity guard.
-3. `--dry-run`: print case count and estimated cost, and stop.
-4. Create a run record. For each case, in a bounded worker pool: `BuildRequest` → send → `ParseResponse` → write the result.
-5. If `--judge`: pre-checks, then judge, then write the verdict (§10). Judging is pipelined per case, not a second pass.
-6. Render the report and evaluate the gate.
+1. Build the `Override` from the flags. No override is a usage error unless `--baseline` is given.
+2. Open the golden store read-only, select cases (`--prompt-id`, `--filter key=value`, `--ids`, `--limit`, `--sample N --seed S`) and close it again. Nothing is sent while it is open, and nothing after this point touches it.
+3. Run the ambiguity guard (§9.2), then the cost-cap check (§9.5).
+4. `--dry-run`: print the case count, the estimated tokens and cost and the list of changes, and stop. No key is needed.
+5. Check that an API key is present for every provider the selected cases need. A missing key exits 2 before any request.
+6. Create the state directory and the run record, with the override and the ids of the selected cases. For each case, in a bounded worker pool: `Registry.Build` → send → `ParseResponse` → write the result.
+7. Print a summary: counts, cost, what was changed, failures by kind. Exit 3 if the run is incomplete or any case failed.
+
+Steps for the judge (§10) and the report and gate (§11) attach after step 6 when those stages exist. Until then the summary says in words that nothing was judged, so a clean replay is not mistaken for a clean bill.
 
 ### 9.2 Prompt targeting
 
@@ -524,11 +528,16 @@ Fingerprints group badly when the system prompt embeds per-request text (a user'
 
 ### 9.3 Executor
 
-- Concurrency `--concurrency` (default 4) and optional `--rps`.
-- Retries on 429, 5xx and network errors with exponential backoff and jitter, honouring `Retry-After`. Other 4xx responses fail the case immediately.
-- A per-request timeout. A failed case is recorded as `replay_error` and the run continues.
-- Results are written as they complete, so an interrupted run keeps its progress and `--resume` (`F6.5`) can finish it.
-- API keys come only from `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`. The key the application used during recording was never stored.
+`internal/replay.Execute` runs a dispatcher and `--concurrency` workers (default 4); `--rps` spaces out the starts. `internal/provider.Client` sends each request.
+
+- **What is sent.** The body from the adapter, the provider's credential in its own header, and the `anthropic-version` and `anthropic-beta` the case was captured with. No other stored header is sent. Redirects are not followed: a request carrying a key goes to the host it was addressed to.
+- **Retries.** 429, 5xx, 408, 409 and network errors are tried again, up to 4 times, after the wait the provider asks for or else 0.5 s doubling to a 30 s ceiling, with jitter. A `Retry-After` longer than 60 s fails the case at once instead of holding a worker. Other 4xx responses are final. A timeout is final too: a generation that hung once usually hangs again, and every attempt may be billed.
+- **Failures are per case.** A failed case is stored as `replay_error` with a kind (`timeout`, `network`, `rate_limited`, `server_error`, `auth`, `rejected`, `bad_response`, `patch_no_match`, `untranslatable`, `build`) and the provider's reason, with the key removed and the text cut to 300 characters. The run goes on.
+- **Results are committed one at a time**, as each arrives, so an interrupt or a kill loses only what was in flight.
+- **Interrupt.** On SIGINT or SIGTERM no new case starts and requests in flight are abandoned. An abandoned request is not a failure and is not stored: the case has no result and is replayed on resume. The run is marked incomplete.
+- **Keys** come only from `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`. The key the application used during recording was never stored. `--replay-upstream` (`replay.upstream`) sends every request to one gateway or test server instead of the providers' own APIs.
+
+The totals of a run are counted from the stored results, not kept in memory, so they are right for a run that was executed in several goes.
 
 ### 9.4 Determinism, and what replay cannot reproduce
 
@@ -541,9 +550,17 @@ Two limits are stated in the report rather than hidden:
 
 ### 9.5 Cost control
 
-`internal/pricing` holds an embedded per-model price table (input, output, cache read, cache write) that config can override. Prices change; the table is checked against the providers' pricing pages at each release and an unknown model yields an unknown cost, never zero.
+`internal/pricing` holds a per-model price table that the `pricing:` section of the configuration adds to and overrides. The embedded table has Anthropic's input and output rates as read on 2026-11-03, and cache-read rates where they were published with them. It has no cache-write rates and no other provider's prices. Whatever has no price has an unknown cost: an unknown model, or a response that used a kind of token with no rate. Unknown is reported as unknown and is never added in as zero. A model id matches exactly, or with a trailing release date (`-20251001`) removed; nothing looser is tried, because pricing a new model at an old one's rate would be a wrong number with no warning.
 
-`--max-cost` is checked before each dispatch against actual spend so far, replay and judge together. When the cap is reached no new cases start, the run is marked incomplete and the exit code is 3. With concurrency N the overshoot is at most N in-flight cases.
+`--dry-run` estimates from the captured usage: each case is assumed to read the tokens it read when captured, none of them from a cache, and to write as many as it wrote. It is an order of magnitude, not a quote. It does not yet include judging.
+
+`--max-cost` is checked as each reply is counted. When the replies so far have cost the cap, no further case starts, the run is marked incomplete and the exit code is 3. With concurrency N the overshoot is at most N−1 cases that were already in flight. A reply of unknown cost cannot count towards the cap, so with a cap set replay refuses to run cases on unpriced models unless `--allow-unknown-cost` is given.
+
+### 9.6 Resume and run history
+
+A run record holds the override and the ids of the cases selected when it started. `replay --resume RUN_ID` takes no override or selection flags: it loads those cases from the golden store, skips the ones with a stored answer, and replays the rest, including the ones that failed. It refuses if a case of the run is no longer in the store. A cost cap applies to what the resuming invocation spends.
+
+`llmtap runs` lists the run store, newest first, read-only. A run that still says `running` was killed before it could finish. `llmtap report RUN_ID` arrives with the report renderer (§11).
 
 ---
 
@@ -656,14 +673,21 @@ redact:
       regex: 'ORD-\d{8}'
 replay:
   concurrency: 4
-  timeout: 120s
-  max_cost_usd: 5
+  timeout: 120s        # per attempt
+  max_cost_usd: 5      # 0: no cap
+  rps: 0               # requests started per second; 0: no limit
+  upstream: ""         # a gateway or test server for replayed requests; empty: the providers
 judge:
   model: ""            # empty = default cheaper model, different from generation model
 mcp:
   max_cases: 50
   max_cost_usd: 1
-pricing: {}            # per-model overrides
+pricing:               # USD per million tokens; adds to and overrides the embedded table
+  my-model:
+    input: 2.5
+    output: 10
+    cache_read: 1.25   # optional; without it, a reply that read from a cache has an unknown cost
+    cache_write: 3.0   # optional, likewise
 ```
 
 ---
@@ -745,6 +769,13 @@ Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% f
 | D18 | Import redacts every line again and rebuilds the canonical view | Trust the file | A fixture is text that people edit; the store must not depend on their care |
 | D19 | Exported lines carry no row id and are sorted by request hash | Export in id order | The same cases give the same bytes whatever order they were recorded in, so diffs and merges are per case |
 | D20 | The text filter reads JSON string values that hold conversation content | Substring match on the stored JSON | Searching for "user" or "text" must not match every case |
+| D21 | A timeout is not retried | Retry timeouts like other failures | The provider may have done the work and billed it; a request that hung once usually hangs again |
+| D22 | A request abandoned on interrupt has no result | Store it as a failed case | It did not fail. With no result, resume replays it, and the failure counts stay about the provider |
+| D23 | Resume works from the case ids stored with the run | Re-run the filter | The store may have grown since; a resumed run must cover the cases it started with |
+| D24 | Run totals are counted from the stored results | Keep counters in the executor | The same code is right for a first execution and for a resumed one |
+| D25 | Prices match a model id exactly, or with a release date removed | Prefix or family matching | A wrong price is worse than an unknown one, and looks the same in a report |
+| D26 | A cost cap refuses unpriced models unless `--allow-unknown-cost` | Count unknown replies as zero | A cap that silently does not count some replies is not a cap |
+| D27 | Replay errors exit 3 | Exit 0 with a warning | A run with holes cannot say there is no regression; CI must not read it as a pass |
 
 ---
 

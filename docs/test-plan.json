@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 75,
-      "not_run": 107
+      "passed": 95,
+      "not_run": 87
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -1485,8 +1485,8 @@
       "automated": true,
       "procedure": "Checksum cases.db, run a replay, checksum again.",
       "expected": "Checksums equal.",
-      "status": "not_run",
-      "status_note": "Not run as written: there is no replay yet. store TestRunStoreWritesLeaveTheGoldenStoreUntouched reads every case from a read-only golden store while writing results and verdicts to a run store beside it, and the golden file is byte for byte the same afterwards, with no file left beside it. Run as written in E6."
+      "status": "passed",
+      "status_note": "e2e TestSigintSavesPartialResults and TestCompletedResultsSurviveAKill compare the SHA-256 of cases.db before and after a replay of 30 cases, interrupted and killed; cli TestReplayStoresARunAndSummarisesIt does the same for a run that completes."
     },
     {
       "id": "TC-080",
@@ -1502,8 +1502,8 @@
       "automated": true,
       "procedure": "SIGKILL a replay after 10 of 30 cases complete.",
       "expected": "Run store holds at least those 10 results.",
-      "status": "not_run",
-      "status_note": "Not run as written: there is no replay yet. store TestCompletedResultsSurviveAKill kills (SIGKILL) a child process that is writing results and finds every result whose write had returned. Run as written in E6."
+      "status": "passed",
+      "status_note": "e2e TestCompletedResultsSurviveAKill: SIGKILL while the 11th request of 30 is in flight, concurrency 1; exactly the 10 completed results are in the run store, and the run still reads as running."
     },
     {
       "id": "TC-081",
@@ -1535,7 +1535,7 @@
       "automated": true,
       "procedure": "Parse --param temperature=0, --param stop='[\"x\"]', --param top_k=null and combinations with prompt and model.",
       "expected": "Types are number, array and delete; Override fields set as expected.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-083",
@@ -1551,7 +1551,7 @@
       "automated": true,
       "procedure": "Run replay --prompt v2.md against a store with two fingerprints.",
       "expected": "Exit 2; both fingerprints listed; zero requests sent.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-084",
@@ -1567,7 +1567,7 @@
       "automated": true,
       "procedure": "Run replay with only --store.",
       "expected": "Exit 2 with a hint to pass an override or --baseline.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-085",
@@ -1583,7 +1583,7 @@
       "automated": true,
       "procedure": "Sample 10 of 100 twice with the same seed and once with another.",
       "expected": "Same ids; different ids.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-086",
@@ -1599,7 +1599,7 @@
       "automated": true,
       "procedure": "Replay 40 cases with --concurrency 4 against a fake that tracks in-flight requests.",
       "expected": "Maximum in-flight is 4.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-087",
@@ -1615,7 +1615,8 @@
       "automated": true,
       "procedure": "Fake returns 429 with Retry-After 1 then 200; separately returns 400.",
       "expected": "First case succeeds after waiting at least 1 s with 2 requests; second fails after exactly 1 request.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "The wait is recorded by an injected sleep, not slept: the test asserts one wait of at least 1 s and two requests, then one request for the 400."
     },
     {
       "id": "TC-088",
@@ -1631,7 +1632,7 @@
       "automated": true,
       "procedure": "Fake hangs on one case with --timeout 1s.",
       "expected": "That case is replay_error[timeout]; others complete.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-089",
@@ -1647,7 +1648,8 @@
       "automated": true,
       "procedure": "Interrupt a 30-case replay after 10 complete.",
       "expected": "Exit 3; report marked incomplete; 10 results in the run store.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "There is no report yet, so 'report marked incomplete' is checked on the run record and on the printed summary."
     },
     {
       "id": "TC-090",
@@ -1663,7 +1665,7 @@
       "automated": true,
       "procedure": "Fake returns 500 forever for one case.",
       "expected": "Run completes; one replay_error; all other cases have results.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-091",
@@ -1679,7 +1681,7 @@
       "automated": true,
       "procedure": "Unset the key and run replay.",
       "expected": "Exit 2; fake provider received zero requests.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-092",
@@ -1695,7 +1697,7 @@
       "automated": true,
       "procedure": "Build replay requests for stream and non-stream cases.",
       "expected": "stream is false or absent in every request.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-093",
@@ -1711,7 +1713,7 @@
       "automated": true,
       "procedure": "Apply --temperature-zero alone and with --param temperature=0.7.",
       "expected": "0 in the first; 0.7 in the second.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-094",
@@ -1727,7 +1729,8 @@
       "automated": true,
       "procedure": "Summarise a run with model and temperature changed.",
       "expected": "Summary lists exactly those two changes.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Checked on replay.ParamChanges and on the summary replay prints; the report (E8) will carry the same list."
     },
     {
       "id": "TC-095",
@@ -1743,7 +1746,8 @@
       "automated": true,
       "procedure": "Run replay --dry-run against a fake provider.",
       "expected": "Estimate printed; exit 0; fake received zero requests.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "The estimate covers the replay only; judging is stated as not estimated until E7."
     },
     {
       "id": "TC-096",
@@ -1759,7 +1763,8 @@
       "automated": true,
       "procedure": "Fake reports usage worth $0.01 per case; run 100 cases with --max-cost 0.10.",
       "expected": "Roughly 10 cases issued (plus in-flight); run incomplete; exit kind runtime.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Executor: 40 cases at one cent each, cap ten cents, two workers: 10 to 12 requests. Command: the run stops after the reply that crosses the cap and exits 3."
     },
     {
       "id": "TC-097",
@@ -1775,7 +1780,7 @@
       "automated": true,
       "procedure": "Compute cost for usage with input, output, cache-read and cache-write tokens.",
       "expected": "Matches the hand-computed figure from the table.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-098",
@@ -1791,7 +1796,7 @@
       "automated": true,
       "procedure": "Compute cost for an unlisted model; run with --max-cost and no --allow-unknown-cost.",
       "expected": "Cost is unknown; replay refuses with usage error.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-099",
@@ -1807,7 +1812,8 @@
       "automated": true,
       "procedure": "Interrupt a 30-case run at 10, then resume.",
       "expected": "Fake receives exactly the 20 outstanding requests; final report covers 30.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "e2e: after the SIGINT at 10 of 30, --resume sends exactly 20 requests and the run covers 30. There is no report yet; the summary and the run record are checked."
     },
     {
       "id": "TC-100",
@@ -1823,7 +1829,8 @@
       "automated": true,
       "procedure": "Run `llmtap report RUN_ID` twice.",
       "expected": "Output identical to the original report; zero requests.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run: llmtap report is not built until E8."
     },
     {
       "id": "TC-101",
