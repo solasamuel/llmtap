@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/config"
@@ -253,13 +254,31 @@ func TestStoreSinkReportsDuplicates(t *testing.T) {
 	}
 	srv := httptest.NewServer(proxy.New(opts))
 	defer srv.Close()
-	for range 3 {
-		resp, err := http.Post(srv.URL+"/v1/messages", "application/json", strings.NewReader(`{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
+	// The proxy hands an exchange over once the client has had the whole
+	// response, so read it all, and wait for the hand-over before closing.
+	send := func(url string) int {
+		t.Helper()
+		resp, err := http.Post(url+"/v1/messages", "application/json", strings.NewReader(`{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		_ = resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return resp.StatusCode
 	}
+	settled := func(c *capture.Counters, n int64) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(2 * time.Millisecond) {
+			if s := c.Snapshot(); s.Captured+s.Deduplicated+s.Dropped+s.TotalErrors()+s.TotalSkipped() >= n {
+				return
+			}
+		}
+		t.Fatalf("the capture path did not handle %d exchanges:\n%s", n, c.Snapshot())
+	}
+	for range 3 {
+		send(srv.URL)
+	}
+	settled(counters, 3)
 	if err := pipeline.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -285,14 +304,10 @@ func TestStoreSinkReportsDuplicates(t *testing.T) {
 	}
 	srv2 := httptest.NewServer(proxy.New(opts))
 	defer srv2.Close()
-	resp, err := http.Post(srv2.URL+"/v1/messages", "application/json", strings.NewReader(`{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`))
-	if err != nil {
-		t.Fatal(err)
+	if status := send(srv2.URL); status != http.StatusOK {
+		t.Errorf("the client got %d when the store failed; capture must never affect the request", status)
 	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		t.Errorf("the client got %d when the store failed; capture must never affect the request", resp.StatusCode)
-	}
+	settled(counters, 1)
 	if err := pipeline.Close(context.Background()); err != nil {
 		t.Fatal(err)
 	}
