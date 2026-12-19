@@ -14,6 +14,8 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/solasamuel/llmtap/internal/model"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files of wire fixtures")
@@ -100,4 +102,41 @@ func Indent(t TB, v any) []byte {
 		t.Fatalf("encode golden: %v", err)
 	}
 	return buf.Bytes()
+}
+
+// View is what a canonical golden file pins: the parts of a case that an
+// adapter derives. The raw request and response are the fixture's own files.
+type View struct {
+	Model     string                     `json:"model"`
+	Params    map[string]json.RawMessage `json:"params"`
+	Stream    bool                       `json:"stream"`
+	Canonical model.Conversation         `json:"canonical"`
+	Output    model.Output               `json:"output"`
+	Usage     model.Usage                `json:"usage"`
+}
+
+// ViewOf returns the golden view of a case.
+func ViewOf(c model.Case) View {
+	return View{c.Model, c.Params, c.Stream, c.Canonical, c.Output, c.Usage}
+}
+
+// RoundTrips checks that a case marshals, unmarshals and marshals again to
+// the same bytes.
+func RoundTrips(t TB, c model.Case) {
+	t.Helper()
+	first, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("marshal case: %v", err)
+	}
+	var back model.Case
+	if err := json.Unmarshal(first, &back); err != nil {
+		t.Fatalf("unmarshal case: %v", err)
+	}
+	second, err := json.Marshal(back)
+	if err != nil {
+		t.Fatalf("marshal case again: %v", err)
+	}
+	if !bytes.Equal(first, second) {
+		t.Errorf("case does not round-trip\n first: %s\nsecond: %s", first, second)
+	}
 }
