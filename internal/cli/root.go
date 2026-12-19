@@ -110,7 +110,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.exportCmd(),
 		a.importCmd(),
 		stub("scan", "Re-check a store against the current redaction rules", "M4"),
-		stub("runs", "List past replay runs", "M5"),
+		a.runsCmd(),
 		stub("report", "Re-render the report of a past run", "M5"),
 		stub("mcp", "Serve the MCP tools over stdio", "M4"),
 		a.versionCmd(),
@@ -195,22 +195,6 @@ func (a *app) versionCmd() *cobra.Command {
 			return nil
 		}),
 	}
-}
-
-func (a *app) replayCmd() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "replay",
-		Short: "Replay captured cases against a changed prompt, model or parameters",
-		Args:  cobra.NoArgs,
-		RunE: runE(func(*cobra.Command, []string) error {
-			if a.cfg.Store == "" {
-				return errRequired("store")
-			}
-			return exit.Runtimef("replay is not implemented yet (planned for M2)")
-		}),
-	}
-	bind(cmd.Flags(), "store", "store", "golden store to replay from")
-	return cmd
 }
 
 // errRequired reports a setting that the command needs and no layer supplied.
