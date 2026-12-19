@@ -43,8 +43,9 @@ type Saved struct {
 // maxTag is the longest tag accepted, in bytes.
 const maxTag = 64
 
-// cleanTags validates tags and returns them sorted, without repeats.
-func cleanTags(tags []string) ([]string, error) {
+// CleanTags validates tags and returns them sorted, without repeats. A tag
+// is up to 64 bytes with no spaces, commas or control characters.
+func CleanTags(tags []string) ([]string, error) {
 	out := make([]string, 0, len(tags))
 	for _, tag := range tags {
 		switch {
@@ -145,7 +146,7 @@ func (g *Golden) SaveCases(ctx context.Context, cases []redact.Redacted, o SaveO
 	if g.db.w == nil {
 		return nil, errReadOnly
 	}
-	tags, err := cleanTags(o.Tags)
+	tags, err := CleanTags(o.Tags)
 	if err != nil {
 		return nil, err
 	}

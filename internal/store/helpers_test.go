@@ -133,14 +133,14 @@ func newGolden(t testing.TB) *Golden {
 	return g
 }
 
-func count(t testing.TB, g *Golden, where string, args ...any) int {
+func count(t testing.TB, g *Golden, where string) int {
 	t.Helper()
 	q := "SELECT count(*) FROM cases"
 	if where != "" {
 		q += " WHERE " + where
 	}
 	var n int
-	if err := g.db.r.QueryRowContext(ctx, q, args...).Scan(&n); err != nil {
+	if err := g.db.r.QueryRowContext(ctx, q).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

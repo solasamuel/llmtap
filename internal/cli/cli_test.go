@@ -1,12 +1,12 @@
 package cli
 
 import (
-	"path/filepath"
 	"bytes"
 	"context"
 	"encoding/json"
 	"net"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"

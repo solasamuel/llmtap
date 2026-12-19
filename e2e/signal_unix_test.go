@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -174,11 +175,13 @@ func TestSigtermDrainsTheCaptureQueue(t *testing.T) {
 	addr := r.addr(t)
 	client := &http.Client{Timeout: 5 * time.Second}
 	var wg sync.WaitGroup
-	for range 50 {
+	for i := range 50 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			resp, err := client.Post("http://"+addr+"/v1/messages", "application/json", strings.NewReader(`{"model":"m","messages":[]}`))
+			// Every request differs, so none is a duplicate of another.
+			body := fmt.Sprintf(`{"model":"m","messages":[{"role":"user","content":"request %d"}]}`, i)
+			resp, err := client.Post("http://"+addr+"/v1/messages", "application/json", strings.NewReader(body))
 			if err != nil {
 				t.Error(err)
 				return
@@ -380,7 +383,7 @@ func TestRecordStoresCasesInTheGoldenStore(t *testing.T) {
 	})
 
 	t.Run("no dedup", func(t *testing.T) {
-		r := startRecord(t, "--no-dedup")
+		r := startRecord(t, "--no-dedup", "--log-format", "json")
 		addr := r.addr(t)
 		for range 3 {
 			post(t, addr, "/v1/messages", hello)
@@ -401,7 +404,7 @@ func TestRecordStoresCasesInTheGoldenStore(t *testing.T) {
 
 	// A second session adds to the same store.
 	t.Run("reopen", func(t *testing.T) {
-		r := startRecord(t)
+		r := startRecord(t, "--log-format", "json")
 		post(t, r.addr(t), "/v1/messages", hello)
 		if code, _ := r.stop(t, syscall.SIGINT); code != 0 {
 			t.Fatal(r.stderr.String())
