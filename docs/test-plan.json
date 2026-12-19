@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 48,
-      "not_run": 134
+      "passed": 58,
+      "not_run": 124
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -1025,7 +1025,7 @@
       "automated": true,
       "procedure": "Filter a header set containing Authorization, x-api-key, Cookie, anthropic-version and a custom header.",
       "expected": "Only anthropic-version remains.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-052",
@@ -1041,7 +1041,8 @@
       "automated": true,
       "procedure": "Configure the allowlist to include x-api-key and Authorization.",
       "expected": "Config validation rejects it with exit-2 error kind.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Checked in config (exit-2 error kind) and again in the redact package."
     },
     {
       "id": "TC-053",
@@ -1057,7 +1058,7 @@
       "automated": true,
       "procedure": "Run positives and near-miss negatives for every detector (e.g. 16 digits failing Luhn, `sk-` inside a word).",
       "expected": "All positives replaced; no negatives touched.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-054",
@@ -1073,7 +1074,7 @@
       "automated": true,
       "procedure": "Apply a key rule for `ssn` nested in arrays and a custom regex to request and response.",
       "expected": "Every matching value replaced at any depth in both documents.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-055",
@@ -1089,7 +1090,7 @@
       "automated": true,
       "procedure": "Redact the same email twice with one salt, then with another.",
       "expected": "Same token within a salt; different token across salts; salt file is not inside the store.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-056",
@@ -1105,7 +1106,8 @@
       "automated": true,
       "procedure": "Fuzz with arbitrary valid JSON.",
       "expected": "Output is valid JSON with identical keys, types and array lengths.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Fuzzed for 30 to 45 seconds per run (about 1.9M inputs in the longest); the fuzz target also checks that a second pass changes nothing."
     },
     {
       "id": "TC-057",
@@ -1121,7 +1123,7 @@
       "automated": true,
       "procedure": "Plant keys in tool_use input, tool_result content and OpenAI tool_call argument strings.",
       "expected": "All replaced, including inside JSON-encoded argument strings.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-058",
@@ -1137,7 +1139,8 @@
       "automated": true,
       "procedure": "Benchmark a 1 MB conversation body with default rules.",
       "expected": "Under 20 ms per operation.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Runs as TestRedactionBudget without the race detector: about 11 ms on the development machine. Skipped under -race and -short, so the CI race job does not check it."
     },
     {
       "id": "TC-059",
@@ -1153,7 +1156,8 @@
       "automated": true,
       "procedure": "Record streaming and non-streaming traffic carrying canaries in every location; byte-scan cases.db, -wal and -shm.",
       "expected": "Zero canary occurrences.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run as written: there is no database yet. cli TestNoCanaryReachesTheSinkOrTheLogs sends streaming and non-streaming Anthropic and OpenAI traffic with canaries in headers, query string, request body, tool payloads, response body and SSE deltas through record's proxy and capture path, and finds none in any case handed to the sink or in the logs. The byte scan of cases.db, -wal and -shm follows with E5."
     },
     {
       "id": "TC-060",
@@ -1169,7 +1173,8 @@
       "automated": true,
       "procedure": "Compile-fail test: a file calling store.SaveCase with model.Case.",
       "expected": "Compilation fails.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run as written: there is no store.SaveCase yet. redact TestRawCaseCannotBecomeRedacted compiles two programs, one building a Redacted from a raw case and one passing a raw case to a function that takes Redacted, and checks that both fail to compile."
     },
     {
       "id": "TC-061",
@@ -1185,7 +1190,8 @@
       "automated": true,
       "procedure": "Inject a rule that errors.",
       "expected": "No case stored; errors[redact] is 1.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Injected as a failing engine at the capture stage, and as rules and inputs that make Apply itself fail."
     },
     {
       "id": "TC-062",
@@ -1201,7 +1207,7 @@
       "automated": true,
       "procedure": "Hash two requests differing only in an API key embedded in the body.",
       "expected": "Hashes are equal.",
-      "status": "not_run"
+      "status": "passed"
     },
     {
       "id": "TC-063",
