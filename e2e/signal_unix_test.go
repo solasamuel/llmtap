@@ -236,3 +236,48 @@ func TestSummaryCountsCapturedAndSkippedByReason(t *testing.T) {
 		t.Error("stderr leaks the API key")
 	}
 }
+
+// post sends one request through the proxy and returns the status and body.
+func post(t *testing.T, addr, path, body string) (int, string) {
+	t.Helper()
+	resp, err := http.Post("http://"+addr+path, "application/json", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	b, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, string(b)
+}
+
+// TC-038: what an adapter cannot represent is a counted skip, a malformed
+// request is a counted error, and in every case the client gets the
+// upstream's response (AC3.1.3).
+func TestRecordNormalisesAndCountsWhatItCannot(t *testing.T) {
+	r := startRecord(t, "--log-format", "json")
+	r.upstream.On("POST", "/v1/embeddings", fakellm.Response{Body: []byte(`{"object":"list","data":[]}`)})
+	addr := r.addr(t)
+
+	for name, req := range map[string][2]string{
+		"anthropic":            {"/v1/messages", `{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hi"}]}`},
+		"openai stream":        {"/v1/chat/completions", `{"model":"gpt-test-1","stream":true,"messages":[{"role":"user","content":"hi"}]}`},
+		"no adapter":           {"/v1/embeddings", `{"model":"embed-1","input":"hi"}`},
+		"several choices":      {"/v1/chat/completions", `{"model":"gpt-test-1","n":3,"messages":[{"role":"user","content":"hi"}]}`},
+		"request has no model": {"/v1/messages", `{"messages":[{"role":"user","content":"hi"}]}`},
+	} {
+		if status, body := post(t, addr, req[0], req[1]); status != http.StatusOK || body == "" {
+			t.Errorf("%s: client got %d %q, want the upstream's 200 response", name, status, body)
+		}
+	}
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	summary := r.stderr.String()
+	for _, want := range []string{"captured      2", "skipped       2", "endpoint 1", "unsupported 1", "errors        1", "normalise 1"} {
+		if !strings.Contains(summary, want) {
+			t.Errorf("summary lacks %q:\n%s", want, summary[strings.Index(summary, "capture summary"):])
+		}
+	}
+}
