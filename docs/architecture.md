@@ -124,7 +124,7 @@ internal/
 skills/llmtap/SKILL.md
 ```
 
-Dependency rule: `cli` and `mcpserver` depend on everything; `model` depends on nothing; `store` depends on `model` and `redact` only; `adapter/*` never imports `store`. `replay`, `judge` and `report` use only canonical types and never branch on provider.
+Dependency rule: `cli` and `mcpserver` depend on everything; `model` depends on nothing; `store` depends on `model`, `redact`, `jsonx` and `exit` only; `adapter/*` never imports `store`. `replay`, `judge` and `report` use only canonical types and never branch on provider.
 
 Third-party dependencies are kept to four: `spf13/cobra`, `modernc.org/sqlite`, `gopkg.in/yaml.v3` and the official MCP Go SDK. HTTP, JSON, logging (`log/slog`) and rate limiting come from the standard library and `golang.org/x/time`.
 
@@ -156,6 +156,8 @@ type Case struct {
     Usage       Usage           // input, output, cache read, cache write tokens; the four never overlap
     CostUSD     *float64        // nil = unknown model price
     HitCount    int
+    Copy        int             // tells apart cases with one request stored with deduplication off
+    Tags        []string
 }
 
 type Override struct {
@@ -179,63 +181,110 @@ The spec's `Case` kept one `Request` field. Two are kept here: the raw redacted 
 
 ```sql
 CREATE TABLE cases (
-  id            INTEGER PRIMARY KEY,
-  captured_at   TEXT    NOT NULL,
-  provider      TEXT    NOT NULL,
-  endpoint      TEXT    NOT NULL,
-  model         TEXT    NOT NULL,
-  params        TEXT    NOT NULL,       -- JSON
-  request       TEXT    NOT NULL,       -- JSON, redacted
-  canonical     TEXT    NOT NULL,       -- JSON, redacted
-  response      TEXT    NOT NULL,       -- JSON, redacted
-  stream        INTEGER NOT NULL,
-  prompt_fp     TEXT    NOT NULL,
-  request_hash  TEXT    NOT NULL UNIQUE,
-  latency_ms    INTEGER NOT NULL,
-  ttfb_ms       INTEGER,
-  input_tokens  INTEGER, output_tokens INTEGER,
-  cache_read_tokens INTEGER, cache_write_tokens INTEGER,
-  cost_usd      REAL,                   -- NULL = unknown
-  hit_count     INTEGER NOT NULL DEFAULT 1,
-  tags          TEXT
+  id                 INTEGER PRIMARY KEY,
+  request_hash       TEXT    NOT NULL,           -- sha256 of provider, endpoint and the redacted request
+  copy               INTEGER NOT NULL DEFAULT 0, -- 0 unless stored with deduplication off
+  captured_at        TEXT    NOT NULL,           -- RFC 3339, UTC, fixed width
+  provider           TEXT    NOT NULL,
+  endpoint           TEXT    NOT NULL,
+  model              TEXT    NOT NULL,
+  prompt_fp          TEXT    NOT NULL,           -- or 'none'
+  stream             INTEGER NOT NULL,
+  headers            TEXT    NOT NULL,           -- JSON
+  params             TEXT    NOT NULL,           -- JSON
+  request            TEXT    NOT NULL,           -- JSON, as the provider received it
+  canonical          TEXT    NOT NULL,           -- JSON
+  response           TEXT    NOT NULL,           -- JSON
+  output             TEXT    NOT NULL,           -- JSON
+  latency_ms         INTEGER NOT NULL,
+  ttfb_ms            INTEGER NOT NULL,
+  input_tokens       INTEGER NOT NULL, output_tokens      INTEGER NOT NULL,
+  cache_read_tokens  INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL,
+  cost_usd           REAL,                       -- NULL = unknown
+  hit_count          INTEGER NOT NULL DEFAULT 1,
+  tags               TEXT    NOT NULL DEFAULT '[]', -- JSON array
+  UNIQUE (request_hash, copy)
 );
-CREATE INDEX cases_prompt_fp ON cases(prompt_fp);
-CREATE INDEX cases_model     ON cases(model);
-CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE INDEX cases_prompt_fp   ON cases(prompt_fp);
+CREATE INDEX cases_model       ON cases(model);
+CREATE INDEX cases_captured_at ON cases(captured_at);
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 ```
 
-- Opened with `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON`. One writer connection; a small reader pool.
-- Schema version is `PRAGMA user_version`. Migrations are embedded and run forward in a transaction. A store newer than the binary is refused.
-- `request_hash` is computed **after** redaction, so it cannot act as an oracle for a secret.
-- Duplicate requests increment `hit_count` and keep the first response. `--no-dedup` drops the uniqueness behaviour by salting the hash with the row's capture time.
+**Opening.** `store.OpenGolden(ctx, path, mode)`. The driver is `modernc.org/sqlite`, pure Go.
+
+- *Read-write* creates the store if it is missing and upgrades an older schema. It has one writer connection (`busy_timeout=5000`, `journal_mode=WAL`, `synchronous=NORMAL`, `foreign_keys=ON`, transactions begin `IMMEDIATE`) and a pool of four connections that can only read (`query_only`).
+- *Read-only* is what every command that only reads uses: `cases`, `prompts`, `export`, and later `replay`. It refuses a missing store, runs no migration, and changes nothing, including files beside the store.
+- Before anything else the file is inspected through a read-only connection. A file that is not a SQLite database, that belongs to something else (each kind of llmtap store has its own SQLite `application_id`), or that has a newer schema than the binary knows, is refused with exit 2 and is not modified.
+
+**One file at rest.** A store is in write-ahead-log mode only while it is open for writing. On close the log is folded into the main file and the journal mode is set back to `DELETE`, so what is left is `cases.db` alone. That is what makes read-only access leave no trace: a database left in WAL mode needs a `-shm` file even to be read. The cost is that a `record` session that captures nothing still changes a few header bytes of the file.
+
+`synchronous=NORMAL` means a power cut can lose the last few commits. It cannot corrupt the store, and a killed process loses nothing that was committed.
+
+**Migrations** are SQL files embedded in the binary, one per schema version, kept in `PRAGMA user_version`. Each runs in a transaction together with its version bump, so it happens completely or not at all.
+
+**Saving.** `SaveCases(ctx, []redact.Redacted, SaveOptions)` writes a batch in one transaction, all or nothing; `SaveCase` is a batch of one. It is one of two ways in, and both take `redact.Redacted` (§8.3). The prompt fingerprint is derived at this point from the redacted system prompt, so it always agrees with what is stored.
+
+**Deduplication.** `request_hash` is computed after redaction, so it cannot act as an oracle for a secret. A request already in the store is not stored again: `hit_count` goes up and the first response and its capture time are kept. `record` reports such an exchange as deduplicated, not captured.
+
+With `--no-dedup` every exchange is stored. The copies keep the true request hash and get a `copy` number: 0, 1, 2, and so on. (An earlier draft salted the hash with the capture time. That would have made the hash useless for finding copies of one request, and for importing idempotently.)
+
+**Prompt fingerprint.** The first 12 hex characters of the SHA-256 of the system prompt with each run of whitespace collapsed to a space; `none` for a request without one. The same text has the same fingerprint on every provider.
+
+**Filters.** `store.Filter` selects by provider, model, prompt fingerprint, time range, ids, tag and text, with limit and offset. It compiles to a `WHERE` clause in which every value is a bound parameter; lists of ids travel as one JSON parameter. The text filter looks in what was said (system prompt, messages, tool inputs and results, output), ignores ASCII letter case, and does not match JSON structure, field names or tool names.
+
+**Tags** label the cases of a `record` session (`--tag a,b`, or `capture.tags`). A tag is at most 64 bytes with no spaces or commas. Tags pass through redaction like any other text.
+
+**Throughput.** About 24,000 cases a second in batches of 100, and about 7,700 a second one at a time, for 2 KB cases on the development machine. `record` saves one at a time: the capture path never comes near that rate, and a case is then on disk as soon as it is counted.
+
+#### Commands over the store
+
+| Command | Output |
+|---|---|
+| `llmtap cases [filters]` | A table, 50 cases unless `--limit` says otherwise. `--json` prints `{"total", "offset", "cases": [...]}` where each case has `id`, `captured_at`, `provider`, `endpoint`, `model`, `prompt_fp`, `request_hash`, `copy`, `stream`, `hit_count`, `tags`, `latency_ms`, `ttfb_ms`, `usage`, `cost_usd` (null when unknown), `input_preview` and `output_preview` (200 characters each). `total` counts every match, not just the page. |
+| `llmtap cases show ID` | The case's metadata, then its request and response as indented JSON. `--json` prints the whole case. |
+| `llmtap prompts` | One row per fingerprint: case count, models, first 80 characters. `--json` prints `{"prompts": [...]}`. |
+| `llmtap export [-o FILE]` | One line of JSON per case, sorted by request hash and copy, without row ids. The same cases always give the same bytes. |
+| `llmtap import FILE` | Reads an export into a store, redacting every line again. Idempotent; all or nothing. |
+
+The fixture workflow is described in [fixtures.md](fixtures.md).
 
 ### 5.3 Run store (`.llmtap/runs.db`)
 
 ```sql
 CREATE TABLE runs (
-  id TEXT PRIMARY KEY, started_at TEXT, finished_at TEXT,
-  status TEXT,              -- running | complete | incomplete
-  override TEXT, filter TEXT, judge_model TEXT, judge_prompt_hash TEXT,
-  llmtap_version TEXT, totals TEXT
+  id TEXT PRIMARY KEY,           -- start time to the second, then six random hex characters
+  started_at TEXT NOT NULL, finished_at TEXT,
+  status TEXT NOT NULL,          -- running | complete | incomplete
+  override TEXT NOT NULL, filter TEXT NOT NULL,   -- JSON
+  judge_model TEXT NOT NULL, judge_prompt_hash TEXT NOT NULL,
+  llmtap_version TEXT NOT NULL, totals TEXT NOT NULL
 );
 CREATE TABLE results (
-  run_id TEXT, case_id INTEGER,
-  status TEXT,              -- ok | replay_error
-  response TEXT, error TEXT, latency_ms INTEGER,
-  input_tokens INTEGER, output_tokens INTEGER, cost_usd REAL,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, case_id INTEGER NOT NULL,
+  status TEXT NOT NULL,          -- ok | replay_error
+  response TEXT, error TEXT NOT NULL, latency_ms INTEGER NOT NULL,
+  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL,
+  cache_read_tokens INTEGER NOT NULL, cache_write_tokens INTEGER NOT NULL, cost_usd REAL,
   PRIMARY KEY (run_id, case_id)
 );
 CREATE TABLE verdicts (
-  run_id TEXT, case_id INTEGER,
-  status TEXT,              -- ok | judge_error
-  outcome TEXT, score REAL, reason TEXT,
-  source TEXT,              -- judge | identical | structural
-  inconsistent INTEGER, judge_cost_usd REAL, raw TEXT,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE, case_id INTEGER NOT NULL,
+  status TEXT NOT NULL,          -- ok | judge_error
+  outcome TEXT NOT NULL, score REAL NOT NULL, reason TEXT NOT NULL,
+  source TEXT NOT NULL,          -- judge | identical | structural
+  inconsistent INTEGER NOT NULL, judge_cost_usd REAL, raw TEXT NOT NULL,
   PRIMARY KEY (run_id, case_id)
 );
 ```
 
-During replay the golden store is opened read-only. `.llmtap/` is created with its own `.gitignore` and also holds the placeholder salt.
+`store.OpenRuns` opens it the same way as the golden store, with its own migrations and application id; neither kind of store opens as the other.
+
+- `CreateRun` records the override, the filter, the judge model, the judge prompt hash and the llmtap version, with status `running`.
+- `SaveResult` and `SaveVerdict` commit before they return, so a crash or a kill loses at most the replays still in flight. Saving a case's result again within a run replaces it.
+- `FinishRun` sets `complete` or `incomplete` and the totals. A run still marked `running` long after it started was interrupted.
+
+During replay the golden store is opened read-only. `.llmtap/` is created with its own `.gitignore` and also holds the placeholder salt. Replay output is not redacted: the run store is local working state and is never committed.
 
 ---
 
@@ -428,7 +477,8 @@ package capture
 type Sink func(ctx context.Context, r redact.Redacted) error   // the only way to storage
 
 package store
-func (s *Golden) SaveCase(ctx context.Context, r redact.Redacted) error   // E5
+func (g *Golden) SaveCases(ctx context.Context, cases []redact.Redacted, o SaveOptions) ([]Saved, error)
+func (g *Golden) ImportCases(ctx context.Context, cases []redact.Redacted) (ImportStats, error)
 ```
 
 Nothing outside `internal/redact` can build a `Redacted` from a raw case, so nothing can store a case that skipped redaction. A test compiles a program that tries, and checks that the compiler refuses.
@@ -443,7 +493,7 @@ Nothing outside `internal/redact` can build a `Redacted` from a raw case, so not
 
 It fails closed. On any error the result is the zero `Redacted`, the case is dropped, and `errors[redact]` is counted. A rule that damages a request so that it no longer normalises drops the case the same way. The capture stage lets go of the raw bodies before the sink runs.
 
-A black-box test plants canaries in every place traffic can carry them (headers, query string, request body, tool payloads, response body, SSE deltas, for both providers) and checks that none is in any case handed to the sink or in the logs. When the store exists the same test scans the raw bytes of `cases.db` and its WAL and SHM files.
+A black-box test plants canaries in every place traffic can carry them (headers, query string, request body, tool payloads, response body, SSE deltas, for both providers) and checks that none is in any case handed to the store, in any byte of `cases.db`, its WAL or its SHM file, or in the logs. The files are scanned twice: while the store is open, when the cases are still in the log, and after it is closed.
 
 ### 8.4 What redaction does not promise
 
@@ -596,7 +646,8 @@ state_dir: .llmtap     # redaction salt and run store; never committed
 capture:
   max_bytes: 8388608
   queue: 1024
-  dedup: true
+  dedup: true          # --no-dedup turns it off for a session
+  tags: []             # labels for the cases of a session; --tag a,b
 redact:
   allow_headers: []
   keys: [password, ssn]
@@ -689,6 +740,11 @@ Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% f
 | D13 | modernc.org/sqlite | mattn/go-sqlite3 | No cgo: `go install` and cross-compilation work everywhere |
 | D14 | Detect provider by path | Detect by host | Supports gateways and compatible servers |
 | D15 | Only complete 2xx generation responses are cases | Save everything | A failed call is not a golden answer |
+| D16 | A store is one file at rest: WAL while open for writing, `DELETE` journal after close | Stay in WAL mode | Reading a WAL-mode database creates files beside it, so a replay would leave traces next to a committed store |
+| D17 | Copies stored with deduplication off share the request hash and differ in a copy number | Salt the hash with the capture time | The hash keeps meaning "this request"; import can be idempotent |
+| D18 | Import redacts every line again and rebuilds the canonical view | Trust the file | A fixture is text that people edit; the store must not depend on their care |
+| D19 | Exported lines carry no row id and are sorted by request hash | Export in id order | The same cases give the same bytes whatever order they were recorded in, so diffs and merges are per case |
+| D20 | The text filter reads JSON string values that hold conversation content | Substring match on the stored JSON | Searching for "user" or "text" must not match every case |
 
 ---
 
