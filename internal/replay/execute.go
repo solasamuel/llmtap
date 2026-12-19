@@ -116,6 +116,14 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 	for range o.Concurrency {
 		workers.Go(func() {
 			for c := range jobs {
+				// The case was handed over before the reply that reached
+				// the cap was counted: it is not started after all.
+				mu.Lock()
+				stop := overCap
+				mu.Unlock()
+				if stop {
+					continue
+				}
 				res, ok := o.replay(run, c)
 				if !ok {
 					continue // abandoned: the case stays without a result
