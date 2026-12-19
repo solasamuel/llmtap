@@ -1,0 +1,43 @@
+{
+  "model": "llama-test:8b",
+  "params": {
+    "keep_alive": "5m",
+    "options": {
+      "num_ctx": 8192
+    }
+  },
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Say hi."
+          }
+        ]
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "thinking",
+        "text": "The user wants a greeting."
+      },
+      {
+        "type": "text",
+        "text": "Hi."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "stop"
+  },
+  "usage": {
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}

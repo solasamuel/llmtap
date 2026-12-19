@@ -1,0 +1,43 @@
+{
+  "model": "gpt-test-1",
+  "params": {
+    "max_tokens": 256,
+    "temperature": 0.2
+  },
+  "stream": false,
+  "canonical": {
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a terse assistant."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "What is the capital of France?"
+          }
+        ]
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Paris."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "stop"
+  },
+  "usage": {
+    "input_tokens": 24,
+    "output_tokens": 2,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}
