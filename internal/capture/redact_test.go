@@ -70,7 +70,7 @@ func TestRedactionFailureFailsClosed(t *testing.T) {
 
 	// Through the pipeline, the counter moves.
 	c := &Counters{}
-	p := NewPipeline(4, 1, Redact(&applier{err: errors.New("rule exploded")}, sink), c, discardLog())
+	p := NewPipeline(4, 1, Redact(&applier{err: errors.New("rule exploded")}, sink), c, quiet)
 	p.TryEnqueue(exchange())
 	if err := p.Close(context.Background()); err != nil {
 		t.Fatal(err)

@@ -222,7 +222,7 @@ func TestApplyFailsClosed(t *testing.T) {
 	}
 
 	// Redaction that damages a request so that it no longer normalises drops the case.
-	wipe := engine(t, func(o *redact.Options) { o.Keys = []string{"max_tokens", "model"} })
+	wipe := engine(t, func(o *redact.Options) { o.Keys = []string{"input_tokens"} }) // the token count becomes a string
 	if r, err := wipe.Apply(ok); err == nil || !isZero(r) {
 		t.Errorf("request damaged by a rule: err = %v", err)
 	}
@@ -249,7 +249,7 @@ func TestApplyRejectsAnOutputThatStillMatchesARule(t *testing.T) {
 
 func TestZeroRedactedIsEmpty(t *testing.T) {
 	var r redact.Redacted
-	if c := r.Case(); c.Request != nil || c.Response != nil || c.Model != "" || r.Findings() == nil && false {
+	if c := r.Case(); c.Request != nil || c.Response != nil || c.Model != "" || r.Findings().Total() != 0 {
 		t.Errorf("zero Redacted carries a case: %+v", c)
 	}
 }
