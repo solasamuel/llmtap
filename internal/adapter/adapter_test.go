@@ -87,6 +87,10 @@ func (fake) BuildRequest(model.Case, model.Override) ([]byte, error) {
 func (fake) ParseResponse([]byte) (model.Output, model.Usage, error) {
 	return model.Output{}, model.Usage{}, nil
 }
+func (fake) Portable(map[string]json.RawMessage) (adapter.Portable, []string) {
+	return adapter.Portable{}, nil
+}
+func (fake) Translate(adapter.Portable) ([]byte, error) { return nil, nil }
 
 // When two adapters understand the same path, the upstream host decides;
 // with no host match the first registered adapter wins (AC3.1.1).
