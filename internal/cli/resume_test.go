@@ -146,7 +146,7 @@ func TestRunsCommand(t *testing.T) {
 	if code != exit.OK || !strings.Contains(stdout, "No runs") {
 		t.Errorf("no run store: exit %d\n%s\n%s", code, stdout, stderr)
 	}
-	if _, stdout, _ := list("--json"); strings.TrimSpace(stdout) != `{"runs":[]}` {
+	if _, stdout, _ := list("--json"); !strings.Contains(stdout, `"runs": []`) {
 		t.Errorf("no run store, --json: %s", stdout)
 	}
 
