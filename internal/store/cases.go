@@ -1,0 +1,260 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/solasamuel/llmtap/internal/jsonx"
+	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/redact"
+)
+
+// ErrNotFound reports that the store has no such row.
+var ErrNotFound = errors.New("not found")
+
+// errReadOnly is returned by every write to a store opened ReadOnly.
+var errReadOnly = errors.New("store: the store is open read-only")
+
+// SaveOptions says how cases are stored.
+type SaveOptions struct {
+	// NoDedup stores every exchange, even one whose request is already in
+	// the store. The copies share a request hash and differ in Case.Copy.
+	NoDedup bool
+	// Tags label the stored cases. A duplicate keeps the tags of the case
+	// already stored.
+	Tags []string
+}
+
+// Saved says what became of a case handed to SaveCases.
+type Saved struct {
+	ID int64
+	// Duplicate is set when the request was already stored: nothing was
+	// added, and the stored case's hit count went up by one.
+	Duplicate bool
+}
+
+// maxTag is the longest tag accepted, in bytes.
+const maxTag = 64
+
+// cleanTags validates tags and returns them sorted, without repeats.
+func cleanTags(tags []string) ([]string, error) {
+	out := make([]string, 0, len(tags))
+	for _, tag := range tags {
+		switch {
+		case tag == "":
+			return nil, errors.New("store: a tag must not be empty")
+		case len(tag) > maxTag:
+			return nil, fmt.Errorf("store: tag %q is longer than %d bytes", tag[:maxTag]+"…", maxTag)
+		case strings.ContainsFunc(tag, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) || r == ',' }):
+			return nil, fmt.Errorf("store: tag %q must not contain spaces or commas", tag)
+		}
+		out = append(out, tag)
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}
+
+// timeLayout is how times are stored: UTC, fixed width, so that text order
+// is time order.
+const timeLayout = "2006-01-02T15:04:05.000000000Z"
+
+func formatTime(t time.Time) string { return t.UTC().Format(timeLayout) }
+
+func parseTime(s string) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	return t.UTC(), err
+}
+
+const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
+  headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags`
+
+const insertCase = `INSERT INTO cases (` + caseColumns + `)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (request_hash, copy) DO UPDATE SET hit_count = hit_count + 1
+RETURNING id, hit_count`
+
+// row is a case in the form it is stored.
+type row struct {
+	args []any // in caseColumns order
+}
+
+// toRow encodes a case. The prompt fingerprint is derived here, from the
+// redacted system prompt, so it always agrees with what is stored.
+func toRow(c model.Case, tags []string) (row, error) {
+	if c.RequestHash == "" || c.Provider == "" || len(c.Request) == 0 || len(c.Response) == 0 {
+		return row{}, errors.New("store: not a redacted case (it has no request hash, provider, request or response)")
+	}
+	if c.Copy < 0 || c.HitCount < 0 {
+		return row{}, errors.New("store: a case's copy number and hit count cannot be negative")
+	}
+	headers, params := c.Headers, c.Params
+	if headers == nil {
+		headers = map[string][]string{}
+	}
+	if params == nil {
+		params = map[string]json.RawMessage{}
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	enc := make([]string, 0, 5)
+	for _, v := range []any{headers, params, c.Canonical, c.Output, tags} {
+		b, err := jsonx.Marshal(v)
+		if err != nil {
+			return row{}, fmt.Errorf("store: encode case: %w", err)
+		}
+		enc = append(enc, string(b))
+	}
+	var cost any
+	if c.CostUSD != nil {
+		cost = *c.CostUSD
+	}
+	hits := max(c.HitCount, 1)
+	return row{args: []any{
+		c.RequestHash, c.Copy, formatTime(c.CapturedAt), c.Provider, c.Endpoint, c.Model,
+		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
+		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
+		c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens, cost, hits, enc[4],
+	}}, nil
+}
+
+// SaveCase stores one case. See SaveCases.
+func (g *Golden) SaveCase(ctx context.Context, r redact.Redacted, o SaveOptions) (Saved, error) {
+	saved, err := g.SaveCases(ctx, []redact.Redacted{r}, o)
+	if err != nil {
+		return Saved{}, err
+	}
+	return saved[0], nil
+}
+
+// SaveCases stores a batch of cases in one transaction: all of them, or on
+// any error none. It takes redact.Redacted and nothing else, and only
+// internal/redact can make one, so nothing unredacted can be stored.
+//
+// A request already in the store is not stored again: its hit count goes
+// up and the first response is kept. SaveOptions.NoDedup turns that off.
+func (g *Golden) SaveCases(ctx context.Context, cases []redact.Redacted, o SaveOptions) ([]Saved, error) {
+	if g.db.w == nil {
+		return nil, errReadOnly
+	}
+	tags, err := cleanTags(o.Tags)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]row, len(cases))
+	for i, r := range cases {
+		c := r.Case()
+		c.Copy, c.HitCount = 0, 1 // a capture is always a first sighting
+		if rows[i], err = toRow(c, tags); err != nil {
+			return nil, fmt.Errorf("case %d of %d: %w", i+1, len(cases), err)
+		}
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	saved := make([]Saved, len(rows))
+	err = g.write(ctx, func(tx *sql.Tx) error {
+		insert, err := tx.PrepareContext(ctx, insertCase)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = insert.Close() }()
+		for i, r := range rows {
+			if o.NoDedup {
+				// The next free copy number for this request. There is one
+				// writer, so nothing can take it between here and the insert.
+				if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(copy) + 1, 0) FROM cases WHERE request_hash = ?`, r.args[0]).Scan(&r.args[1]); err != nil {
+					return err
+				}
+			}
+			var hits int
+			if err := insert.QueryRowContext(ctx, r.args...).Scan(&saved[i].ID, &hits); err != nil {
+				return err
+			}
+			saved[i].Duplicate = hits > 1
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: save cases: %w", err)
+	}
+	return saved, nil
+}
+
+// write runs fn in a write transaction.
+func (g *Golden) write(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := g.db.w.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+const selectCase = `SELECT id, ` + caseColumns + ` FROM cases`
+
+// scanner is the part of *sql.Row and *sql.Rows that scanCase needs.
+type scanner interface{ Scan(dest ...any) error }
+
+func scanCase(s scanner) (model.Case, error) {
+	var (
+		c                                       model.Case
+		at, headers, params, request, canonical string
+		response, output, tags                  string
+		cost                                    sql.NullFloat64
+	)
+	err := s.Scan(&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
+		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs,
+		&c.Usage.InputTokens, &c.Usage.OutputTokens, &c.Usage.CacheReadTokens, &c.Usage.CacheWriteTokens, &cost, &c.HitCount, &tags)
+	if err != nil {
+		return model.Case{}, err
+	}
+	if c.CapturedAt, err = parseTime(at); err != nil {
+		return model.Case{}, fmt.Errorf("case %d: captured_at: %w", c.ID, err)
+	}
+	for column, into := range map[string]struct {
+		text string
+		v    any
+	}{
+		"headers": {headers, &c.Headers}, "params": {params, &c.Params}, "canonical": {canonical, &c.Canonical},
+		"output": {output, &c.Output}, "tags": {tags, &c.Tags},
+	} {
+		if err := json.Unmarshal([]byte(into.text), into.v); err != nil {
+			return model.Case{}, fmt.Errorf("case %d: %s: %w", c.ID, column, err)
+		}
+	}
+	if len(c.Headers) == 0 {
+		c.Headers = nil
+	}
+	if len(c.Params) == 0 {
+		c.Params = nil
+	}
+	if len(c.Tags) == 0 {
+		c.Tags = nil
+	}
+	c.Request, c.Response = json.RawMessage(request), json.RawMessage(response)
+	if cost.Valid {
+		c.CostUSD = &cost.Float64
+	}
+	return c, nil
+}
+
+// Case loads one case by id. It returns ErrNotFound if there is none.
+func (g *Golden) Case(ctx context.Context, id int64) (model.Case, error) {
+	c, err := scanCase(g.db.r.QueryRowContext(ctx, selectCase+` WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return model.Case{}, fmt.Errorf("case %d: %w", id, ErrNotFound)
+	}
+	return c, err
+}
