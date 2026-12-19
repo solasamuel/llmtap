@@ -82,6 +82,7 @@ func (a *app) rootCmd() *cobra.Command {
 	pf := root.PersistentFlags()
 	pf.String("config", "", "config file (default ./llmtap.yaml if present; env LLMTAP_CONFIG)")
 	pf.Bool("print-config", false, "print the effective configuration and exit")
+	bind(pf, "state-dir", "state_dir", "directory for the redaction salt and run store (default .llmtap)")
 	bind(pf, "log-level", "log.level", "debug, info, warn or error (default info)")
 	bind(pf, "log-format", "log.format", "text or json (default text)")
 	root.PersistentPreRunE = a.loadConfig

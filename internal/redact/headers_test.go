@@ -89,7 +89,7 @@ func TestCredentialHeadersCannotBeAllowlisted(t *testing.T) {
 			t.Errorf("ValidateAllowHeaders accepted %q", name)
 		}
 	}
-	for _, name := range []string{"Content-Type", "anthropic-version", "anthropic-beta", "x-trace-id", "User-Agent", "openai-organization", "x-request-id"} {
+	for _, name := range []string{"Content-Type", "anthropic-version", "anthropic-beta", "x-trace-id", "User-Agent", "openai-project", "x-request-id"} {
 		if DeniedHeader(name) {
 			t.Errorf("DeniedHeader(%q) = true", name)
 		}

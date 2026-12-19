@@ -1,6 +1,7 @@
 package redact
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,7 +11,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"unsafe"
 
 	"github.com/solasamuel/llmtap/internal/jsonx"
 )
@@ -26,6 +26,9 @@ type Options struct {
 	Keys []string
 	// Patterns are regular expressions whose matches are replaced.
 	Patterns []Pattern
+	// Normalise derives the provider-neutral views of a case. Apply needs
+	// it; an engine used only for JSON and Text does not.
+	Normalise Normaliser
 }
 
 // Pattern is a configured regex rule.
@@ -43,10 +46,11 @@ const maxDepth = 8
 
 // Engine applies the redaction rules. It is safe for concurrent use.
 type Engine struct {
-	salt     []byte
-	headers  Headers
-	keys     map[string]string // lower-case key name → placeholder type
-	patterns []pattern
+	salt      []byte
+	headers   Headers
+	keys      map[string]string // lower-case key name → placeholder type
+	patterns  []pattern
+	normalise Normaliser
 }
 
 type pattern struct {
@@ -60,7 +64,7 @@ func New(o Options) (*Engine, error) {
 	if len(o.Salt) < minSalt {
 		return nil, fmt.Errorf("redaction salt must be at least %d bytes, got %d", minSalt, len(o.Salt))
 	}
-	e := &Engine{salt: append([]byte(nil), o.Salt...), keys: map[string]string{}}
+	e := &Engine{salt: append([]byte(nil), o.Salt...), keys: map[string]string{}, normalise: o.Normalise}
 	var err error
 	if e.headers, err = NewHeaders(o.AllowHeaders); err != nil {
 		return nil, fmt.Errorf("allow_headers: %w", err)
@@ -178,12 +182,14 @@ func (e *Engine) JSON(doc []byte) ([]byte, Findings, error) {
 // text redacts one string value. A string that is itself a JSON object or
 // array is unpacked, so key rules and detectors see what is inside it.
 func (e *Engine) text(s string, f Findings, depth int) (string, bool) {
-	if depth < maxDepth && looksLikeJSON(s) && json.Valid(bytesOf(s)) {
-		out := e.rewrite(bytesOf(s), f, depth+1)
-		if len(out) == len(s) && view(out) == s {
-			return s, false
+	if depth < maxDepth && looksLikeJSON(s) {
+		if doc := []byte(s); json.Valid(doc) {
+			out := e.rewrite(doc, f, depth+1)
+			if bytes.Equal(out, doc) {
+				return s, false
+			}
+			return string(out), true
 		}
-		return string(out), true
 	}
 	out := s
 	// A replacement can expose a match that a boundary hid the first time
@@ -361,28 +367,7 @@ func unquote(tok []byte) string {
 			break
 		}
 	}
-	return view(tok[1 : len(tok)-1])
-}
-
-// view returns b as a string without copying it. The scanner reads a
-// megabyte of strings per megabyte of body, almost all of which it then
-// leaves alone, and copying each one first was the largest cost in the
-// profile. It is safe here because the document is not modified while it
-// is being scanned and no view outlives the call: anything kept is built
-// fresh by quote, keyed or a strings.Builder.
-func view(b []byte) string {
-	if len(b) == 0 {
-		return ""
-	}
-	return unsafe.String(&b[0], len(b))
-}
-
-// bytesOf is the reverse of view, for read-only use.
-func bytesOf(s string) []byte {
-	if s == "" {
-		return nil
-	}
-	return unsafe.Slice(unsafe.StringData(s), len(s))
+	return string(tok[1 : len(tok)-1])
 }
 
 // quote encodes a string as a JSON string token, leaving HTML characters

@@ -80,3 +80,29 @@ func TestLoadSaltReportsAnUnusableDirectory(t *testing.T) {
 		t.Error("a directory under a regular file was accepted")
 	}
 }
+
+func TestLoadSaltReportsAnUnwritableDirectory(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		t.Skip("needs POSIX permissions and a non-root user")
+	}
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	if _, err := LoadSalt(dir); err == nil {
+		t.Error("a salt was created in a directory that cannot be written")
+	}
+	// A salt that exists but cannot be read is an error too, not a reason
+	// to make a new one.
+	other := t.TempDir()
+	if _, err := LoadSalt(other); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(other, "salt"), 0o000); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSalt(other); err == nil {
+		t.Error("an unreadable salt was replaced or ignored")
+	}
+}
