@@ -1,0 +1,352 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
+	"github.com/solasamuel/llmtap/internal/adapter/openai"
+	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/provider"
+	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/statedir"
+	"github.com/solasamuel/llmtap/internal/store"
+)
+
+// runsFile is the run store inside the state directory.
+const runsFile = "runs.db"
+
+func (a *app) runsPath() string { return filepath.Join(a.cfg.StateDir, runsFile) }
+
+// replayFlags are the flags of `llmtap replay` that are not configuration.
+type replayFlags struct {
+	prompt          string
+	patches, params []string
+	model           string
+	temperatureZero bool
+	baseline        bool
+
+	promptID string
+	filters  []string
+	ids      []string
+	limit    int
+	sample   int
+	seed     uint64
+}
+
+func (a *app) replayCmd() *cobra.Command {
+	var f replayFlags
+	cmd := &cobra.Command{
+		Use:   "replay",
+		Short: "Replay captured cases against a changed prompt, model or parameters",
+		Long: `Replay sends captured cases to the provider again, changed as the flags say,
+and stores the answers in the run store (runs.db in the state directory).
+The golden store is only read.
+
+Say what to change with --prompt, --prompt-patch, --model and --param, or
+pass --baseline to send the cases exactly as they were captured.`,
+		Args: cobra.NoArgs,
+		RunE: runE(func(cmd *cobra.Command, _ []string) error { return a.replay(cmd.Context(), f) }),
+	}
+	fs := cmd.Flags()
+	bind(fs, "store", "store", "golden store to replay from")
+
+	fs.StringVar(&f.prompt, "prompt", "", "replace the system prompt with the contents of `FILE`")
+	fs.StringArrayVar(&f.patches, "prompt-patch", nil, "edit the system prompt in place: `'old=>new'` (repeatable)")
+	fs.StringVar(&f.model, "model", "", "replay on this model")
+	fs.StringArrayVar(&f.params, "param", nil, "set a request parameter: `name=value`, the value as JSON; null removes it (repeatable)")
+	fs.BoolVar(&f.temperatureZero, "temperature-zero", false, "send temperature 0, unless --param sets temperature")
+	fs.BoolVar(&f.baseline, "baseline", false, "replay the cases unchanged")
+
+	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
+	fs.StringArrayVar(&f.filters, "filter", nil, "only matching cases: `key=value` with key provider, model, tag, text, since or until (repeatable)")
+	fs.StringSliceVar(&f.ids, "ids", nil, "only these case `IDS`, comma-separated")
+	fs.IntVar(&f.limit, "limit", 0, "replay at most `N` cases (0: all)")
+	fs.IntVar(&f.sample, "sample", 0, "replay a random sample of `N` cases (0: all)")
+	fs.Uint64Var(&f.seed, "seed", 1, "seed for --sample; the same seed picks the same cases")
+
+	bind(fs, "concurrency", "replay.concurrency", "requests in flight at once (default 4)")
+	bind(fs, "rps", "replay.rps", "start at most this many requests a second (default: no limit)")
+	bind(fs, "timeout", "replay.timeout", "give up on a request after this long (default 2m)")
+	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
+	return cmd
+}
+
+// adapters is every provider llmtap can replay against.
+func adapters() adapter.Registry { return adapter.Registry{anthropic.Adapter{}, openai.Adapter{}} }
+
+// override reads the override flags.
+func (f replayFlags) override() (model.Override, error) {
+	flags := replay.Flags{Patches: f.patches, Model: f.model, Params: f.params, TemperatureZero: f.temperatureZero}
+	if f.prompt != "" {
+		data, err := os.ReadFile(f.prompt)
+		if err != nil {
+			return model.Override{}, exit.Usagef("--prompt: %v", err)
+		}
+		text := string(data)
+		flags.Prompt = &text
+	}
+	o, err := replay.BuildOverride(flags)
+	if err != nil {
+		return model.Override{}, exit.WithKind(exit.KindUsage, err)
+	}
+	switch {
+	case o.IsZero() && !f.baseline:
+		return o, exit.Usagef("nothing to change: pass --prompt, --prompt-patch, --model or --param, or --baseline to replay the cases as they were captured")
+	case !o.IsZero() && f.baseline:
+		return o, exit.Usagef("--baseline replays the cases unchanged and cannot be combined with --prompt, --prompt-patch, --model, --param or --temperature-zero")
+	}
+	return o, nil
+}
+
+// selection reads the selection flags.
+func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
+	sel := replay.Selection{Sample: f.sample, Seed: f.seed}
+	switch {
+	case f.limit < 0:
+		return sel, exit.Usagef("--limit: %d is negative", f.limit)
+	case f.sample < 0:
+		return sel, exit.Usagef("--sample: %d is negative", f.sample)
+	}
+	sel.Filter.Limit, sel.Filter.PromptFP = f.limit, f.promptID
+	for _, s := range f.ids {
+		id, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64)
+		if err != nil || id < 1 {
+			return sel, exit.Usagef("--ids: %q is not a case id", s)
+		}
+		sel.Filter.IDs = append(sel.Filter.IDs, id)
+	}
+	for _, kv := range f.filters {
+		key, value, ok := strings.Cut(kv, "=")
+		key = strings.TrimSpace(key)
+		if !ok || value == "" {
+			return sel, exit.Usagef("--filter: %q is not key=value", kv)
+		}
+		var err error
+		switch key {
+		case "provider":
+			sel.Filter.Provider = value
+		case "model":
+			sel.Filter.Model = value
+		case "tag":
+			sel.Filter.Tag = value
+		case "text":
+			sel.Filter.Text = value
+		case "since":
+			sel.Filter.Since, err = parseWhen("filter since", value, now)
+		case "until":
+			sel.Filter.Until, err = parseWhen("filter until", value, now)
+		default:
+			return sel, exit.Usagef("--filter: unknown key %q; use provider, model, tag, text, since or until", key)
+		}
+		if err != nil {
+			return sel, err
+		}
+	}
+	return sel, nil
+}
+
+// client builds the provider client for the cases, and refuses, before
+// anything is sent, if a provider they need has no API key.
+func (a *app) client(cases []model.Case) (*provider.Client, error) {
+	keys := map[string]string{"anthropic": a.cfg.Keys.Anthropic, "openai": a.cfg.Keys.OpenAI}
+	need := map[string]int{}
+	for _, c := range cases {
+		need[c.Provider]++
+	}
+	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Timeout: a.cfg.Replay.Timeout}
+	names := make([]string, 0, len(need))
+	for name := range need {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		env := provider.KeyEnv(name)
+		switch {
+		case env == "":
+			return nil, exit.Usagef("%d selected cases were captured from %q, which llmtap cannot replay against", need[name], name)
+		case keys[name] == "":
+			return nil, exit.Usagef("%s is not set: it is needed to replay the %d selected %s cases", env, need[name], name)
+		}
+		c.Keys[name] = keys[name]
+		c.BaseURL[name] = provider.DefaultBaseURL(name)
+		if a.cfg.Replay.Upstream != "" {
+			u, err := url.Parse(a.cfg.Replay.Upstream)
+			if err != nil {
+				return nil, exit.Usagef("replay.upstream: %v", err)
+			}
+			c.BaseURL[name] = u
+		}
+	}
+	provider.UserAgent = "llmtap/" + Version
+	return c, nil
+}
+
+func (a *app) replay(ctx context.Context, f replayFlags) error {
+	if a.cfg.Store == "" {
+		return errRequired("store")
+	}
+	override, err := f.override()
+	if err != nil {
+		return err
+	}
+	sel, err := f.selection(time.Now())
+	if err != nil {
+		return err
+	}
+
+	// The golden store is read, and closed again, before anything else
+	// happens: a replay never holds it open and never writes to it.
+	golden, err := a.readGolden(ctx)
+	if err != nil {
+		return err
+	}
+	cases, err := replay.Select(ctx, golden, sel)
+	if cerr := golden.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	if len(cases) == 0 {
+		return exit.Usagef("no cases in %s match the selection", a.cfg.Store)
+	}
+	if err := replay.CheckPromptTarget(cases, override); err != nil {
+		return exit.WithKind(exit.KindUsage, err)
+	}
+	client, err := a.client(cases)
+	if err != nil {
+		return err
+	}
+
+	if err := statedir.Ensure(a.cfg.StateDir); err != nil {
+		return err
+	}
+	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadWrite)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = runs.Close() }()
+	ids := make([]int64, len(cases))
+	for i, c := range cases {
+		ids[i] = c.ID
+	}
+	run, err := runs.CreateRun(ctx, store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version})
+	if err != nil {
+		return err
+	}
+	return a.execute(ctx, runs, run, cases, client)
+}
+
+// execute carries out a run, prints its summary and turns how it ended
+// into the command's result.
+func (a *app) execute(ctx context.Context, runs *store.Runs, run store.Run, cases []model.Case, client *provider.Client) error {
+	a.log.Info("replay started", "run", run.ID, "cases", len(cases), "concurrency", a.cfg.Replay.Concurrency)
+	out, err := replay.Execute(ctx, replay.Options{
+		Cases: cases, Override: run.Override, Adapters: adapters(), Client: client, Runs: runs, RunID: run.ID,
+		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
+		Progress: progressLine(a.stderr),
+	})
+	if err != nil {
+		return err
+	}
+	results, err := runs.Results(context.WithoutCancel(ctx), run.ID)
+	if err != nil {
+		return err
+	}
+	if err := runs.Close(); err != nil {
+		return err
+	}
+	printRunSummary(a.stdout, run, out, results)
+
+	switch {
+	case out.Stopped == replay.StoppedInterrupted:
+		return exit.Runtimef("interrupted: run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
+	case out.Status != store.RunComplete:
+		return exit.Runtimef("run %s is incomplete, with results for %d of %d cases", run.ID, len(results), out.Totals.Cases)
+	case out.Totals.ReplayErrors > 0:
+		return exit.Runtimef("%d of %d cases could not be replayed (run %s)", out.Totals.ReplayErrors, out.Totals.Cases, run.ID)
+	}
+	return nil
+}
+
+// progressLine reports progress on one rewritten line, and only to a
+// terminal: a log file or a CI log gets nothing from it.
+func progressLine(w io.Writer) func(replay.Progress) {
+	f, ok := w.(*os.File)
+	if !ok {
+		return nil
+	}
+	if info, err := f.Stat(); err != nil || info.Mode()&os.ModeCharDevice == 0 {
+		return nil
+	}
+	return func(p replay.Progress) {
+		end := "\r"
+		if p.Done == p.Total {
+			end = "\n"
+		}
+		fmt.Fprintf(f, "replayed %d of %d (%d failed)%s", p.Done, p.Total, p.Errors, end)
+	}
+}
+
+// maxListed is how many failed cases the summary names one by one.
+const maxListed = 10
+
+// printRunSummary writes what a replay did. It is plain on purpose: the
+// report proper, with verdicts, comes from the judge and report stages.
+func printRunSummary(w io.Writer, run store.Run, out replay.Outcome, results []store.Result) {
+	status := out.Status
+	if out.Stopped != "" {
+		status += " (" + out.Stopped + ")"
+	}
+	fmt.Fprintf(w, "Run %s: %s\n", run.ID, status)
+	fmt.Fprintf(w, "  %d cases: %d replayed, %d failed", out.Totals.Cases, out.Totals.Replayed, out.Totals.ReplayErrors)
+	if left := out.Totals.Cases - len(results); left > 0 {
+		fmt.Fprintf(w, ", %d not attempted", left)
+	}
+	fmt.Fprintln(w)
+
+	if out.Totals.ReplayErrors > 0 {
+		kinds := make([]string, 0, len(out.Errors))
+		for kind := range out.Errors {
+			kinds = append(kinds, kind)
+		}
+		sort.Slice(kinds, func(i, j int) bool {
+			if out.Errors[kinds[i]] != out.Errors[kinds[j]] {
+				return out.Errors[kinds[i]] > out.Errors[kinds[j]]
+			}
+			return kinds[i] < kinds[j]
+		})
+		fmt.Fprintln(w, "\nFailed, by kind:")
+		for _, kind := range kinds {
+			fmt.Fprintf(w, "  %-16s %d\n", kind, out.Errors[kind])
+		}
+		fmt.Fprintln(w, "\nFailed cases:")
+		listed := 0
+		for _, res := range results {
+			if res.Status == store.ResultOK {
+				continue
+			}
+			if listed == maxListed {
+				fmt.Fprintf(w, "  ... and %d more\n", out.Totals.ReplayErrors-listed)
+				break
+			}
+			fmt.Fprintf(w, "  case %-6d %s\n", res.CaseID, res.Error)
+			listed++
+		}
+	}
+
+	fmt.Fprintln(w, "\nNot judged: these answers have not been compared with the captured ones, so this run says nothing yet about regressions.")
+}
