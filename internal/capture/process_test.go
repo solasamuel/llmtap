@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"testing"
 	"time"
 
@@ -172,7 +173,8 @@ func TestProcessNormalises(t *testing.T) {
 	started := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
 	ex := &Exchange{
 		Provider: "p", Path: "/v1/messages", Stream: true, StartedAt: started,
-		TTFB: 250 * time.Millisecond, Latency: 1500 * time.Millisecond,
+		Header: http.Header{"Anthropic-Version": {"2023-06-01"}},
+		TTFB:   250 * time.Millisecond, Latency: 1500 * time.Millisecond,
 		RequestBody: []byte(`{"model":"m"}`), ResponseBody: []byte("data: a\n\n"),
 	}
 	s, err := process(t, ex, map[string]Provider{"p": joiner{}})
@@ -182,6 +184,9 @@ func TestProcessNormalises(t *testing.T) {
 	c := s.got[0].Case
 	if string(c.Request) != `{"model":"m"}` || string(c.Response) != `["a"]` {
 		t.Errorf("case bodies = %s, %s", c.Request, c.Response)
+	}
+	if len(c.Headers) != 1 || c.Headers["Anthropic-Version"][0] != "2023-06-01" {
+		t.Errorf("case headers = %v", c.Headers)
 	}
 	if c.Provider != "p" || c.Endpoint != "/v1/messages" || !c.Stream || !c.CapturedAt.Equal(started) || c.TTFBMs != 250 || c.LatencyMs != 1500 {
 		t.Errorf("case metadata = %+v", c)

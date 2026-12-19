@@ -135,6 +135,10 @@ func TestInvalidConfigNamesTheField(t *testing.T) {
 		{"unknown nested yaml key", Options{File: writeFile(t, "capture:\n  qeue: 3\n")}, "qeue"},
 		{"broken regex", Options{File: writeFile(t, "redact:\n  patterns:\n    - name: order\n      regex: 'ORD-(\\d{8}'\n")}, "redact.patterns[0].regex"},
 		{"pattern without a name", Options{File: writeFile(t, "redact:\n  patterns:\n    - regex: 'x'\n")}, "redact.patterns[0].name"},
+		// TC-052: credential headers cannot be allowlisted (AC4.1.2).
+		{"credential header allowlisted", Options{File: writeFile(t, "redact:\n  allow_headers: [x-trace, x-api-key]\n")}, "redact.allow_headers"},
+		{"authorization allowlisted", Options{File: writeFile(t, "redact:\n  allow_headers: [Authorization]\n")}, "redact.allow_headers"},
+		{"bad header name", Options{File: writeFile(t, "redact:\n  allow_headers: ['x trace']\n")}, "redact.allow_headers"},
 		{"non-numeric env value", Options{Env: env(map[string]string{"LLMTAP_CAPTURE_QUEUE": "many"})}, "LLMTAP_CAPTURE_QUEUE"},
 		{"zero queue", Options{Flags: map[string]string{"capture.queue": "0"}}, "capture.queue"},
 		{"zero concurrency", Options{File: writeFile(t, "replay:\n  concurrency: 0\n")}, "replay.concurrency"},
