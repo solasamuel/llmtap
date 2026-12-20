@@ -329,3 +329,63 @@ func TestDryRunMakesNoRequests(t *testing.T) {
 		t.Errorf("a dry run created a run store (%v)", err)
 	}
 }
+
+// judgeAware answers replayed requests with a new answer and judge calls
+// with a verdict: regressed for the prompt that mentions the marker.
+func judgeAware(up *fakellm.Server, regress string) {
+	up.Respond(func(req fakellm.Request) *fakellm.Response {
+		body := string(req.Body)
+		switch {
+		case !strings.Contains(body, `"output_config"`):
+			return &fakellm.Response{Body: fakellm.AnthropicMessage("A new answer.")}
+		case regress != "" && strings.Contains(body, regress):
+			return &fakellm.Response{Body: fakellm.AnthropicMessage(`{"outcome":"regressed","score":0.1,"reason":"Leaves out the delivery date."}`)}
+		}
+		return &fakellm.Response{Body: fakellm.AnthropicMessage(`{"outcome":"equivalent","score":0.95,"reason":"Same meaning."}`)}
+	})
+}
+
+// TC-115: a judged replay with one regression exits 1, and the regressed
+// line carries the judge's reason (AC7.3.4).
+func TestJudgedReplayShowsTheReason(t *testing.T) {
+	dir := recordedStore(t, 6)
+	up := fakellm.New(t)
+	judgeAware(up, "question 4")
+	p := startReplay(t, dir, up, []string{"ANTHROPIC_API_KEY=" + e2eKey}, "--model", "claude-opus-5-5", "--judge")
+	if code := p.wait(t); code != 1 {
+		t.Fatalf("exit %d, want 1\n%s\n%s", code, p.stdout.String(), p.stderr.String())
+	}
+	out := p.stdout.String()
+	for _, want := range []string{"5 equivalent, 0 improved, 1 regressed, 0 judge errors", "Regressed:", "score 0.10", "Leaves out the delivery date."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Same meaning.") {
+		t.Errorf("the reasons of passing cases crowd the summary:\n%s", out)
+	}
+	if n := len(up.Requests()); n != 12 {
+		t.Errorf("%d requests, want 6 replays and 6 judge calls", n)
+	}
+}
+
+// TC-111: judging a model with itself warns and goes on; --strict-judge
+// refuses before anything is sent (AC7.3.1).
+func TestSameModelJudge(t *testing.T) {
+	dir := recordedStore(t, 2)
+	up := fakellm.New(t)
+	judgeAware(up, "")
+	key := []string{"ANTHROPIC_API_KEY=" + e2eKey}
+	p := startReplay(t, dir, up, key, "--model", "claude-x", "--judge", "--judge-model", "claude-x")
+	if code := p.wait(t); code != 0 {
+		t.Fatalf("exit %d\n%s", code, p.stderr.String())
+	}
+	if !strings.Contains(p.stderr.String(), "same model") || !strings.Contains(p.stdout.String(), "Warning: the judge (anthropic:claude-x) is the same model") {
+		t.Errorf("no warning:\n%s\n%s", p.stdout.String(), p.stderr.String())
+	}
+	sent := len(up.Requests())
+	p = startReplay(t, dir, up, key, "--model", "claude-x", "--judge", "--judge-model", "claude-x", "--strict-judge")
+	if code := p.wait(t); code != 2 || len(up.Requests()) != sent || !strings.Contains(p.stderr.String(), "--strict-judge") {
+		t.Errorf("strict: exit %d, %d new requests\n%s", code, len(up.Requests())-sent, p.stderr.String())
+	}
+}
