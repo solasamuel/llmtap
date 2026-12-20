@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/judge"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/provider"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -53,6 +54,14 @@ type Options struct {
 	// MaxCostUSD stops the run once the replies so far have cost this
 	// much. 0 means no cap.
 	MaxCostUSD float64
+
+	// Judge, if set, compares each answer with the captured one as it
+	// arrives and stores the verdict beside it. Its cost counts towards
+	// MaxCostUSD.
+	Judge *judge.Judge
+	// Judged names the cases that already have a verdict in this run. A
+	// case in Done but not in Judged is judged from its stored answer.
+	Judged map[int64]bool
 
 	// Progress is called after each case, from one goroutine at a time.
 	Progress func(Progress)
@@ -102,20 +111,58 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 		overCap  bool
 		progress = Progress{Total: len(o.Cases)}
 	)
-	var todo []model.Case
+	// A case that has its answer but no verdict is judged from the stored
+	// answer; it is not sent to the provider again.
+	stored := map[int64]store.Result{}
+	if o.Judge != nil && len(o.Done) > 0 {
+		earlier, err := o.Runs.Results(keep, o.RunID)
+		if err != nil {
+			return Outcome{}, err
+		}
+		for _, res := range earlier {
+			if res.Status == store.ResultOK {
+				stored[res.CaseID] = res
+			}
+		}
+	}
+	type job struct {
+		c      model.Case
+		answer *store.Result // set when the case was replayed before
+	}
+	var todo []job
 	for _, c := range o.Cases {
-		if o.Done[c.ID] {
-			progress.Done++
-		} else {
-			todo = append(todo, c)
+		if !o.Done[c.ID] {
+			todo = append(todo, job{c: c})
+			continue
+		}
+		progress.Done++
+		if res, ok := stored[c.ID]; ok && !o.Judged[c.ID] {
+			todo = append(todo, job{c: c, answer: &res})
 		}
 	}
 
-	jobs := make(chan model.Case)
+	// count records what one step cost and reports whether the run may go
+	// on. It is called with mu held.
+	count := func(cost *float64) {
+		if cost != nil {
+			spent += *cost
+		}
+		if o.MaxCostUSD > 0 && spent >= o.MaxCostUSD-costSlack {
+			overCap = true
+		}
+	}
+	fail := func(err error) {
+		if failed == nil {
+			failed = err
+		}
+		cancel()
+	}
+
+	jobs := make(chan job)
 	var workers sync.WaitGroup
 	for range o.Concurrency {
 		workers.Go(func() {
-			for c := range jobs {
+			for j := range jobs {
 				// The case was handed over before the reply that reached
 				// the cap was counted: it is not started after all.
 				mu.Lock()
@@ -124,32 +171,43 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 				if stop {
 					continue
 				}
-				res, ok := o.replay(run, c)
-				if !ok {
-					continue // abandoned: the case stays without a result
-				}
-				err := o.Runs.SaveResult(keep, res)
-				mu.Lock()
-				switch {
-				case err != nil:
-					if failed == nil {
-						failed = err
+				res := j.answer
+				if res == nil {
+					fresh, ok := o.replay(run, j.c)
+					if !ok {
+						continue // abandoned: the case stays without a result
 					}
-					cancel()
-				default:
+					err := o.Runs.SaveResult(keep, fresh)
+					mu.Lock()
+					if err != nil {
+						fail(err)
+						mu.Unlock()
+						continue
+					}
 					progress.Done++
-					if res.Status != store.ResultOK {
+					if fresh.Status != store.ResultOK {
 						progress.Errors++
 					}
-					if res.CostUSD != nil {
-						spent += *res.CostUSD
-					}
-					if o.MaxCostUSD > 0 && spent >= o.MaxCostUSD-costSlack {
-						overCap = true
-					}
+					count(fresh.CostUSD)
 					if o.Progress != nil {
 						o.Progress(progress)
 					}
+					mu.Unlock()
+					res = &fresh
+				}
+				if o.Judge == nil || res.Status != store.ResultOK {
+					continue
+				}
+				verdict, ok := o.judge(run, j.c, *res)
+				if !ok {
+					continue // abandoned: the answer is kept and judged on resume
+				}
+				err := o.Runs.SaveVerdict(keep, verdict)
+				mu.Lock()
+				if err != nil {
+					fail(err)
+				} else {
+					count(verdict.JudgeCostUSD)
 				}
 				mu.Unlock()
 			}
@@ -162,8 +220,8 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 	}
 	var next time.Time
 dispatch:
-	for _, c := range todo {
-		if interval > 0 {
+	for _, j := range todo {
+		if interval > 0 && j.answer == nil {
 			if wait := time.Until(next); wait > 0 {
 				t := time.NewTimer(wait)
 				select {
@@ -182,7 +240,7 @@ dispatch:
 			break
 		}
 		select {
-		case jobs <- c:
+		case jobs <- j:
 		case <-run.Done():
 			break dispatch
 		}
@@ -215,7 +273,35 @@ dispatch:
 			out.Totals.ReplayCostUSD += *res.CostUSD
 		}
 	}
-	if len(results) < len(o.Cases) {
+	verdicts, err := o.Runs.Verdicts(keep, o.RunID)
+	if err != nil {
+		return Outcome{}, err
+	}
+	for _, v := range verdicts {
+		switch {
+		case v.Status != store.VerdictOK:
+			out.Totals.JudgeErrors++
+		case v.Outcome == store.OutcomeEquivalent:
+			out.Totals.Equivalent++
+		case v.Outcome == store.OutcomeImproved:
+			out.Totals.Improved++
+		case v.Outcome == store.OutcomeRegressed:
+			out.Totals.Regressed++
+		}
+		switch {
+		case v.JudgeCostUSD != nil:
+			out.Totals.JudgeCostUSD += *v.JudgeCostUSD
+		case v.Status != store.VerdictOK || v.Source == store.SourceJudge:
+			out.Totals.UnknownJudgeCost++ // a judge was called and has no price
+		}
+	}
+	// Complete means nothing is owed: every case has a result and, when a
+	// judge is on, every answer has a verdict or a recorded judge error.
+	owed := len(o.Cases) - len(results)
+	if o.Judge != nil {
+		owed += out.Totals.Replayed - len(verdicts)
+	}
+	if owed > 0 {
 		out.Status = store.RunIncomplete
 		switch {
 		case ctx.Err() != nil:
@@ -322,4 +408,38 @@ func Estimate(cases []model.Case, o model.Override, price func(string, model.Usa
 		est.Unknown[name]++
 	}
 	return est
+}
+
+// judge compares a case's new answer with the captured one. ok is false
+// when the comparison was abandoned because the run was cancelled.
+func (o Options) judge(ctx context.Context, c model.Case, res store.Result) (v store.Verdict, ok bool) {
+	v = store.Verdict{RunID: o.RunID, CaseID: c.ID, Status: store.VerdictJudgeError}
+	zero := 0.0
+	ad, found := o.Adapters.ByName(c.Provider)
+	if !found {
+		v.Reason, v.JudgeCostUSD = fmt.Sprintf("no adapter for provider %q", c.Provider), &zero
+		return v, true
+	}
+	answer, _, err := ad.ParseResponse(res.Response)
+	if err != nil {
+		v.Reason, v.JudgeCostUSD = "the stored answer could not be read: "+err.Error(), &zero
+		return v, true
+	}
+	got, err := o.Judge.Compare(ctx, judge.Input{Request: c.Canonical, Original: c.Output, New: answer})
+	if err != nil {
+		return v, false
+	}
+	v.Status, v.Outcome, v.Score, v.Reason = got.Status, got.Outcome, got.Score, got.Reason
+	v.Source, v.Inconsistent, v.Votes, v.Raw = got.Source, got.Inconsistent, got.Votes, got.Raw
+	if got.Status != store.VerdictOK {
+		v.Reason = got.Error
+	}
+	// No cost is recorded where no call was made; nil then means there
+	// was nothing to price. Where calls were made, nil means unknown.
+	if got.Calls > 0 && got.CostKnown {
+		v.JudgeCostUSD = &got.CostUSD
+	} else if got.Calls == 0 && got.Status != store.VerdictOK {
+		v.JudgeCostUSD = &zero
+	}
+	return v, true
 }
