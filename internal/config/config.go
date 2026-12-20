@@ -44,6 +44,9 @@ type Config struct {
 	Judge    Judge            `yaml:"judge"`
 	MCP      MCP              `yaml:"mcp"`
 	Pricing  map[string]Price `yaml:"pricing"`
+	// Models says what a model accepts, over llmtap's own table: for a
+	// model the table does not list, or one it has wrong.
+	Models map[string]Model `yaml:"models"`
 
 	// Keys come from the environment and are never serialised.
 	Keys Keys `yaml:"-"`
@@ -109,6 +112,17 @@ type Price struct {
 	Output     float64  `yaml:"output"`
 	CacheRead  *float64 `yaml:"cache_read,omitempty"`
 	CacheWrite *float64 `yaml:"cache_write,omitempty"`
+}
+
+// Model overrides what llmtap believes a model accepts. A field left
+// out keeps the table's value.
+type Model struct {
+	Sampling         *bool `yaml:"sampling,omitempty"`           // temperature, top_p, top_k
+	ThinkingBudget   *bool `yaml:"thinking_budget,omitempty"`    // thinking with budget_tokens
+	ThinkingAdaptive *bool `yaml:"thinking_adaptive,omitempty"`  // adaptive thinking
+	ThinkingDisabled *bool `yaml:"thinking_disabled,omitempty"`  // thinking turned off
+	ForcedToolChoice *bool `yaml:"forced_tool_choice,omitempty"` // tool_choice any or tool
+	Prefill          *bool `yaml:"prefill,omitempty"`            // a last assistant turn
 }
 
 // Keys holds provider API keys.
@@ -366,6 +380,11 @@ func (c *Config) Validate() error {
 		}
 		if strings.TrimSpace(name) == "" {
 			return exit.Usagef("pricing: a model name is empty")
+		}
+	}
+	for name := range c.Models {
+		if strings.TrimSpace(name) == "" {
+			return exit.Usagef("models: a model name is empty")
 		}
 	}
 	if strings.TrimSpace(c.StateDir) == "" {
