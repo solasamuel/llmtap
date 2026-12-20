@@ -172,7 +172,7 @@ func TestSchemaRejectsABrokenReport(t *testing.T) {
 	}
 }
 
-type junitSuite struct {
+type parsedJUnit struct {
 	XMLName xml.Name `xml:"testsuites"`
 	Suites  []struct {
 		Name     string `xml:"name,attr"`
@@ -221,7 +221,7 @@ func TestJUnitCounts(t *testing.T) {
 	if err := JUnit(&b, Build(in)); err != nil {
 		t.Fatal(err)
 	}
-	var doc junitSuite
+	var doc parsedJUnit
 	if err := xml.Unmarshal(b.Bytes(), &doc); err != nil {
 		t.Fatalf("not XML: %v\n%s", err, b.String())
 	}
@@ -265,7 +265,7 @@ func TestJUnitSkipsWhatIsUnknown(t *testing.T) {
 	if err := JUnit(&b, Build(fixture())); err != nil {
 		t.Fatal(err)
 	}
-	var doc junitSuite
+	var doc parsedJUnit
 	if err := xml.Unmarshal(b.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}

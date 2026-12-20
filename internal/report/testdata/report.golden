@@ -25,4 +25,4 @@ Judge errors:
 Split votes:
   case 5      equivalent  equivalent, regressed, equivalent
 
-Gate: failed, exit 1: 3 of 6 judged cases regressed; 1 of 10 cases could not be replayed; 1 of 8 answers could not be judged; the run is incomplete: 1 of 10 cases were not attempted, 1 answers were not judged
+Gate: failed, exit 1: 3 of 6 judged cases regressed; 1 of 10 cases could not be replayed; 1 of 8 answers could not be judged; the run is incomplete: 1 of 10 cases not attempted, 1 answer not judged

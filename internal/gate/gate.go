@@ -129,10 +129,14 @@ func Evaluate(p Policy, in Input) Decision {
 	if in.Incomplete {
 		var missing []string
 		if in.NotAttempted > 0 {
-			missing = append(missing, fmt.Sprintf("%d of %d cases were not attempted", in.NotAttempted, in.Cases))
+			missing = append(missing, fmt.Sprintf("%d of %d cases not attempted", in.NotAttempted, in.Cases))
 		}
 		if in.Judged && in.NotJudged > 0 {
-			missing = append(missing, fmt.Sprintf("%d answers were not judged", in.NotJudged))
+			answers := "answers"
+			if in.NotJudged == 1 {
+				answers = "answer"
+			}
+			missing = append(missing, fmt.Sprintf("%d %s not judged", in.NotJudged, answers))
 		}
 		reason := "the run is incomplete"
 		if len(missing) > 0 {
