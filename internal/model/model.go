@@ -183,6 +183,12 @@ type Usage struct {
 	OutputTokens     int64 `json:"output_tokens"`
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	// CacheWrite1hTokens are the cache writes, among CacheWriteTokens,
+	// that are kept for an hour. They cost more than the 5-minute ones.
+	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens,omitempty"`
+	// Fast: the provider ran the request in its fast mode, at that
+	// mode's price.
+	Fast bool `json:"fast,omitempty"`
 }
 
 // SystemText is the text of the system prompt, one line per text block.

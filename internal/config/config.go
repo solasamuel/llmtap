@@ -112,6 +112,8 @@ type Price struct {
 	Output     float64  `yaml:"output"`
 	CacheRead  *float64 `yaml:"cache_read,omitempty"`
 	CacheWrite *float64 `yaml:"cache_write,omitempty"`
+	// CacheWrite1h is the rate for cache writes kept an hour.
+	CacheWrite1h *float64 `yaml:"cache_write_1h,omitempty"`
 }
 
 // Model overrides what llmtap believes a model accepts. A field left
@@ -372,6 +374,9 @@ func (c *Config) Validate() error {
 		}
 		if p.CacheWrite != nil {
 			rates["cache_write"] = *p.CacheWrite
+		}
+		if p.CacheWrite1h != nil {
+			rates["cache_write_1h"] = *p.CacheWrite1h
 		}
 		for field, v := range rates {
 			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {

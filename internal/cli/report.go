@@ -281,6 +281,9 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 			return clean
 		},
 	}
+	if w := stalePrices(); w != "" {
+		in.Warnings = append(in.Warnings, w)
+	}
 	if run.JudgeModel != "" {
 		if jm, err := judge.ParseModel(run.JudgeModel); err == nil {
 			if w := sameModelWarning(jm, cases, run.Override); w != "" {
