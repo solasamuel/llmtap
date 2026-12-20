@@ -17,13 +17,14 @@ import (
 	"github.com/solasamuel/llmtap/internal/fakellm"
 )
 
-// runIn runs the built binary in dir and waits for it.
-func runIn(t *testing.T, dir string, env []string, args ...string) result {
+// runIn runs the built binary in dir, with an empty environment, and
+// waits for it.
+func runIn(t *testing.T, dir string, args ...string) result {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir, cmd.Env = dir, env
+	cmd.Dir, cmd.Env = dir, []string{}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	_ = cmd.Run()
@@ -55,12 +56,12 @@ func TestReportOfAPastRun(t *testing.T) {
 
 	// No API key and no upstream: a report needs neither.
 	for range 2 {
-		again := runIn(t, dir, nil, "report", "--store", "cases.db")
+		again := runIn(t, dir, "report", "--store", "cases.db")
 		if again.code != 1 || again.stdout != first {
 			t.Errorf("report: exit %d, and it differs from what replay printed:\n%s\n%s", again.code, again.stdout, again.stderr)
 		}
 	}
-	if got := runIn(t, dir, nil, "report", "--store", "cases.db", "--fail-on", "none"); got.code != 0 || !strings.Contains(got.stdout, "Gate: passed") {
+	if got := runIn(t, dir, "report", "--store", "cases.db", "--fail-on", "none"); got.code != 0 || !strings.Contains(got.stdout, "Gate: passed") {
 		t.Errorf("report --fail-on none: exit %d\n%s", got.code, got.stdout)
 	}
 	if n := len(up.Requests()); n != sent {
@@ -137,7 +138,7 @@ func TestGateExitCodes(t *testing.T) {
 // TC-131: stats as JSON, and against a run.
 func TestStats(t *testing.T) {
 	dir := recordedStore(t, 3)
-	got := runIn(t, dir, nil, "stats", "--store", "cases.db", "--json")
+	got := runIn(t, dir, "stats", "--store", "cases.db", "--json")
 	var out struct {
 		Models []struct {
 			Model string `json:"model"`
@@ -156,7 +157,7 @@ func TestStats(t *testing.T) {
 		t.Fatalf("replay: exit %d\n%s", code, p.stderr.String())
 	}
 	run, _ := stored(t, dir)
-	got = runIn(t, dir, nil, "stats", "--store", "cases.db", "--run", run.ID)
+	got = runIn(t, dir, "stats", "--store", "cases.db", "--run", run.ID)
 	for _, want := range []string{run.ID, "3 of 3 cases compared", "CAPTURED", "REPLAYED", out.Models[0].Model + " → claude-opus-5-5"} {
 		if !strings.Contains(got.stdout, want) {
 			t.Errorf("stats --run lacks %q:\n%s\n%s", want, got.stdout, got.stderr)
