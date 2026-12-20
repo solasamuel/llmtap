@@ -67,11 +67,6 @@ func (j *Judge) Judge(ctx context.Context, in Input) (Result, error) {
 	return j.decide(ctx, Render(in, j.Limits))
 }
 
-// decide gets the verdict on a rendered prompt.
-func (j *Judge) decide(ctx context.Context, prompt string) (Result, error) {
-	return j.ask(ctx, prompt)
-}
-
 // ask gets one verdict on a rendered prompt.
 func (j *Judge) ask(ctx context.Context, prompt string) (res Result, err error) {
 	res = Result{Status: StatusError, CostKnown: true}

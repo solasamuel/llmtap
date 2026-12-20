@@ -111,6 +111,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.importCmd(),
 		stub("scan", "Re-check a store against the current redaction rules", "M4"),
 		a.runsCmd(),
+		a.judgeCheckCmd(),
 		stub("report", "Re-render the report of a past run", "M5"),
 		stub("mcp", "Serve the MCP tools over stdio", "M4"),
 		a.versionCmd(),
