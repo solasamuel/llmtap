@@ -279,7 +279,7 @@ func (b *mcpBackend) Cases(ctx context.Context, in mcpserver.CasesInput) (mcpser
 			Tags: c.Tags, System: c.Canonical.SystemText(), Messages: []mcpserver.Message{}, Output: judge.RenderOutput(c.Output),
 		}
 		for _, m := range c.Canonical.Messages {
-			shown.Messages = append(shown.Messages, mcpserver.Message{Role: string(m.Role), Text: judge.RenderOutput(model.Output{Blocks: m.Content})})
+			shown.Messages = append(shown.Messages, mcpserver.Message{Role: m.Role, Text: judge.RenderOutput(model.Output{Blocks: m.Content})})
 		}
 		out.Cases = append(out.Cases, shown)
 	}
