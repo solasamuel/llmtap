@@ -1,0 +1,217 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/judge"
+	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/report"
+	"github.com/solasamuel/llmtap/internal/store"
+)
+
+// reportFlags are the flags that shape a report. `llmtap replay` and
+// `llmtap report` share them, so that a run is reported the same way
+// when it finishes and when it is looked at again.
+type reportFlags struct {
+	verbose bool
+}
+
+func (f *reportFlags) register(cmd *cobra.Command) {
+	cmd.Flags().BoolVar(&f.verbose, "verbose", false, "quote the captured and the new answer under each regression")
+}
+
+func (a *app) reportCmd() *cobra.Command {
+	var f reportFlags
+	cmd := &cobra.Command{
+		Use:   "report [RUN_ID]",
+		Short: "Show the report of a past run again",
+		Long: `Report renders a run from the run store again: the latest run, or the one
+named. Nothing is sent to any provider. llmtap runs lists the runs.
+
+The golden store is read for the cases the run replayed.`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: runE(func(cmd *cobra.Command, args []string) error {
+			id := ""
+			if len(args) == 1 {
+				id = args[0]
+			}
+			return a.report(cmd.Context(), id, f)
+		}),
+	}
+	bind(cmd.Flags(), "store", "store", "golden store the run replayed from")
+	f.register(cmd)
+	return cmd
+}
+
+// report renders a stored run. It opens both stores read-only.
+func (a *app) report(ctx context.Context, id string, f reportFlags) error {
+	if a.cfg.Store == "" {
+		return errRequired("store")
+	}
+	if _, err := os.Stat(a.runsPath()); errors.Is(err, os.ErrNotExist) {
+		return exit.Usagef("no runs: there is no run store at %s", a.runsPath())
+	}
+	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadOnly)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = runs.Close() }()
+	if id == "" {
+		latest, err := runs.Runs(ctx, 1)
+		if err != nil {
+			return err
+		}
+		if len(latest) == 0 {
+			return exit.Usagef("no runs in %s", a.runsPath())
+		}
+		id = latest[0].ID
+	}
+	run, err := runs.Run(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return exit.Usagef("no run %s in %s; llmtap runs lists them", id, a.runsPath())
+	}
+	if err != nil {
+		return err
+	}
+	// Cases deleted from the golden store since the run are reported
+	// without their model: the run's own figures do not depend on them.
+	golden, err := a.readGolden(ctx)
+	if err != nil {
+		return err
+	}
+	var cases []model.Case
+	if len(run.CaseIDs) > 0 {
+		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+	}
+	if cerr := golden.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return err
+	}
+	rep, err := a.buildReport(ctx, runs, run.ID, cases)
+	if err != nil {
+		return err
+	}
+	a.printReport(rep, f)
+	return nil
+}
+
+// buildReport reads a run back from the run store and makes its report.
+// A run that has just finished is reported this way too, so the report
+// printed then and the one rendered later cannot differ.
+func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, cases []model.Case) (report.Report, error) {
+	run, err := runs.Run(ctx, id)
+	if err != nil {
+		return report.Report{}, err
+	}
+	results, err := runs.Results(ctx, id)
+	if err != nil {
+		return report.Report{}, err
+	}
+	verdicts, err := runs.Verdicts(ctx, id)
+	if err != nil {
+		return report.Report{}, err
+	}
+	engine, _, err := a.newEngine()
+	if err != nil {
+		return report.Report{}, err
+	}
+	in := report.Input{
+		Run: run, Results: results, Verdicts: verdicts, Cases: cases,
+		Changes:  changeLines(run.Override, cases),
+		Original: func(c model.Case) string { return judge.RenderOutput(c.Output) },
+		Answer: func(c model.Case, res store.Result) string {
+			ad, ok := adapters().ByName(c.Provider)
+			if !ok {
+				return ""
+			}
+			answer, _, err := ad.ParseResponse(res.Response)
+			if err != nil {
+				return ""
+			}
+			return judge.RenderOutput(answer)
+		},
+		// Replies are stored as they arrived. What a report quotes from
+		// them goes through the same rules as a captured case.
+		Scrub: func(s string) string {
+			clean, _ := engine.Text(s)
+			return clean
+		},
+	}
+	if run.JudgeModel != "" {
+		if jm, err := judge.ParseModel(run.JudgeModel); err == nil {
+			if w := sameModelWarning(jm, cases, run.Override); w != "" {
+				in.Warnings = append(in.Warnings, w)
+			}
+		}
+	}
+	return report.Build(in), nil
+}
+
+// printReport writes a report to stdout, coloured only on a terminal.
+func (a *app) printReport(rep report.Report, f reportFlags) {
+	report.Text(a.stdout, rep, report.TextOptions{Color: report.UseColor(isTerminal(a.stdout), a.env), Verbose: f.verbose})
+}
+
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+// sameModelWarning says when the judge is also the model under test, or
+// "" when it is not.
+func sameModelWarning(jm judge.Model, cases []model.Case, o model.Override) string {
+	same := 0
+	for _, c := range cases {
+		if judge.SameModel(replay.ReplayModel(c, o), jm.Name) {
+			same++
+		}
+	}
+	if same == 0 {
+		return ""
+	}
+	return fmt.Sprintf("the judge (%s) is the same model as the one under test for %d of the %s; a model tends to favour its own output, so choose another with --judge-model",
+		jm, same, plural(len(cases), "case"))
+}
+
+// changeLines says how the requests of a run differ from the captured
+// ones, a line per change: without it, a reader cannot tell what the run
+// compared. No lines: nothing was changed.
+func changeLines(o model.Override, cases []model.Case) []string {
+	var lines []string
+	if o.Prompt != nil {
+		was := "several prompts"
+		if len(cases) > 0 {
+			was = cases[0].PromptFP
+		}
+		lines = append(lines, fmt.Sprintf("system prompt replaced (%s, was %s, now %s)", plural(len(cases), "case"), was, model.PromptFingerprint(*o.Prompt)))
+	}
+	for _, p := range o.PromptPatch {
+		lines = append(lines, fmt.Sprintf("system prompt edited: %q → %q", p.Find, p.Replace))
+	}
+	changes := replay.ParamChanges(cases, o)
+	name, value := 0, 0
+	for _, c := range changes {
+		name = max(name, len(c.Name))
+		value = max(value, len([]rune(c.From+" → "+c.To)))
+	}
+	for _, c := range changes {
+		change := c.From + " → " + c.To
+		lines = append(lines, fmt.Sprintf("%-*s   %s%s   %s", name, c.Name, change, strings.Repeat(" ", value-len([]rune(change))), plural(c.Cases, "case")))
+	}
+	return lines
+}

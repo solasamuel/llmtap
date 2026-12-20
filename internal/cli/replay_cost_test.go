@@ -153,7 +153,7 @@ func TestMaxCostStopsTheRun(t *testing.T) {
 	if run.Status != store.RunIncomplete || len(results) != 2 || run.Totals.ReplayCostUSD != 36 {
 		t.Errorf("run %s, %d results, totals %+v", run.Status, len(results), run.Totals)
 	}
-	for _, want := range []string{"incomplete (budget)", "2 replayed", "2 not attempted", "cost: $36.00"} {
+	for _, want := range []string{": incomplete", "2 replayed", "2 not attempted", "cost: $36.00"} {
 		if !strings.Contains(stdout, want) {
 			t.Errorf("stdout lacks %q:\n%s", want, stdout)
 		}
