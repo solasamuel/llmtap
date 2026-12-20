@@ -203,7 +203,13 @@ func write(w http.ResponseWriter, r *http.Request, reply Response) {
 	if reply.Chunks != nil {
 		for _, c := range reply.Chunks {
 			if c.Delay > 0 {
-				time.Sleep(c.Delay)
+				t := time.NewTimer(c.Delay)
+				select {
+				case <-t.C:
+				case <-r.Context().Done(): // as above: nobody is listening
+					t.Stop()
+					return
+				}
 			}
 			_, _ = io.WriteString(w, c.Data)
 			if flusher != nil {

@@ -41,10 +41,10 @@ func TestDemoCatchesTheRegression(t *testing.T) {
 		"$ llmtap record", "$ llmtap cases", "$ llmtap replay",
 		"8 cases", // captured
 		"2 regressed",
-		"30-day",                     // the judge's reason names what was lost
-		"exit status 1",              // the gate
-		"[REDACTED:email:",           // redaction is shown
-		"llmtap report",              // where to go next
+		"30-day",           // the judge's reason names what was lost
+		"exit status 1",    // the gate
+		"[REDACTED:email:", // redaction is shown
+		"llmtap report",    // where to go next
 		"No API key was used",
 	} {
 		if !strings.Contains(text, want) {
