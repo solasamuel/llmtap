@@ -129,9 +129,16 @@ type Case struct {
 	JudgeCostUSD *float64 `json:"judge_cost_usd,omitempty"`
 	// Adapted lists what was rewritten in the request so that the model
 	// would accept it.
-	Adapted      []string `json:"adapted,omitempty"`
-	Original     string   `json:"original,omitempty"` // excerpts, for regressed cases only
-	New          string   `json:"new,omitempty"`
+	Adapted []string `json:"adapted,omitempty"`
+	// StopChange is "end_turn → max_tokens" when the new answer stopped
+	// for another reason than the captured one.
+	StopChange string `json:"stop_change,omitempty"`
+	// ServerTools: the request offers tools the provider runs, such as
+	// web search. Their results are live, so the answer can change
+	// between two runs of the same request.
+	ServerTools bool   `json:"server_tools,omitempty"`
+	Original    string `json:"original,omitempty"` // excerpts, for regressed cases only
+	New         string `json:"new,omitempty"`
 }
 
 // Input is everything a report is built from.
@@ -140,6 +147,9 @@ type Input struct {
 	Results  []store.Result
 	Verdicts []store.Verdict
 	Cases    []model.Case // the run's cases from the golden store; any that are gone are reported without a model
+
+	// StopReason gives why a replayed answer stopped, or "".
+	StopReason func(c model.Case, res store.Result) string
 
 	Changes  []string
 	Warnings []string
@@ -210,6 +220,9 @@ func Build(in Input) Report {
 		out := Case{ID: id}
 		if known {
 			out.Model, out.ReplayModel = c.Model, replay.ReplayModel(c, run.Override)
+			for _, tool := range c.Canonical.Tools {
+				out.ServerTools = out.ServerTools || tool.Type != ""
+			}
 		}
 		res, answered := results[id]
 		out.Adapted = res.Adapted
@@ -223,6 +236,15 @@ func Build(in Input) Report {
 		default:
 			r.Counts.Replayed++
 			out.LatencyMs, out.CostUSD = res.LatencyMs, res.CostUSD
+			if known && in.StopReason != nil {
+				was := c.Output.ProviderStopReason
+				if was == "" {
+					was = c.Output.StopReason
+				}
+				if is := in.StopReason(c, res); was != "" && is != "" && was != is {
+					out.StopChange = was + " → " + is
+				}
+			}
 			if res.CostUSD != nil {
 				r.Cost.ReplayUSD += *res.CostUSD
 			} else {

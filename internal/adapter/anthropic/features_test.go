@@ -148,3 +148,17 @@ func TestExternalReferencesAreMarked(t *testing.T) {
 		}
 	}
 }
+
+// AC11.4.1: the category of a refusal is read from stop_details.
+func TestRefusalCategoryIsParsed(t *testing.T) {
+	out, _, err := Adapter{}.ParseResponse([]byte(`{"type":"message","role":"assistant","content":[],"stop_reason":"refusal","stop_details":{"type":"refusal","category":"cyber","explanation":"x"}}`))
+	if err != nil || out.StopReason != model.StopRefusal || out.StopCategory != "cyber" {
+		t.Errorf("%+v, %v", out, err)
+	}
+	for _, details := range []string{`null`, `{}`, `"cyber"`, `{"category":7}`} {
+		out, _, err := Adapter{}.ParseResponse([]byte(`{"type":"message","role":"assistant","content":[],"stop_reason":"refusal","stop_details":` + details + `}`))
+		if err != nil || out.StopCategory != "" {
+			t.Errorf("stop_details %s: %+v, %v", details, out, err)
+		}
+	}
+}

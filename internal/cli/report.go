@@ -263,6 +263,17 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 			}
 			return judge.RenderOutput(answer)
 		},
+		StopReason: func(c model.Case, res store.Result) string {
+			ad, ok := adapters().ByName(c.Provider)
+			if !ok {
+				return ""
+			}
+			answer, _, err := ad.ParseResponse(res.Response)
+			if err != nil {
+				return ""
+			}
+			return judge.StopName(answer)
+		},
 		// Replies are stored as they arrived. What a report quotes from
 		// them goes through the same rules as a captured case.
 		Scrub: func(s string) string {

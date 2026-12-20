@@ -170,6 +170,9 @@ type Output struct {
 	Blocks             []Block `json:"blocks"`
 	StopReason         string  `json:"stop_reason,omitempty"`
 	ProviderStopReason string  `json:"provider_stop_reason,omitempty"`
+	// StopCategory is why the provider's safeguards declined, when the
+	// stop reason is a refusal and the provider says: "cyber", for one.
+	StopCategory string `json:"stop_category,omitempty"`
 }
 
 // Usage counts tokens. InputTokens excludes cached tokens on every

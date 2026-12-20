@@ -139,6 +139,10 @@ func (r Report) pick(statuses ...string) []Case {
 	return list
 }
 
+// ServerToolsHeading titles the regressed cases whose request offers
+// tools the provider runs.
+const ServerToolsHeading = "Regressed, with tools the provider runs (their results are live: a search or a code run can come back different with no change of yours)"
+
 // adaptedGroup is the adapted cases replayed on one model.
 type adaptedGroup struct {
 	model string
@@ -332,7 +336,15 @@ func Text(w io.Writer, r Report, o TextOptions) {
 	}
 	// Every regression comes with the reason it was given: a verdict
 	// nobody can check is not worth much.
-	list("Regressed", red, r.pick(Regressed), func(c Case) {
+	var plain, live []Case
+	for _, c := range r.pick(Regressed) {
+		if c.ServerTools {
+			live = append(live, c)
+		} else {
+			plain = append(plain, c)
+		}
+	}
+	regressed := func(c Case) {
 		line := fmt.Sprintf("  case %-6d score %.2f  %s", c.ID, *c.Score, c.Reason)
 		if c.Inconsistent {
 			line += " (inconsistent: the outcome and the score disagree)"
@@ -346,6 +358,17 @@ func Text(w io.Writer, r Report, o TextOptions) {
 				fmt.Fprintln(w, paint(dim, "      new:      "+c.New))
 			}
 		}
+	}
+	list("Regressed", red, plain, regressed)
+	list(ServerToolsHeading, red, live, regressed)
+	var stops []Case
+	for _, c := range r.Cases {
+		if c.StopChange != "" {
+			stops = append(stops, c)
+		}
+	}
+	list("Stopped for another reason than when captured", yellow, stops, func(c Case) {
+		fmt.Fprintf(w, "  case %-6d stop reason %s\n", c.ID, c.StopChange)
 	})
 	list("Judge errors", yellow, r.pick(JudgeError), func(c Case) { fmt.Fprintf(w, "  case %-6d %s\n", c.ID, c.Reason) })
 
