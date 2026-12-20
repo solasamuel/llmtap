@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/gate"
 	"github.com/solasamuel/llmtap/internal/judge"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/replay"
@@ -23,10 +24,52 @@ import (
 // when it finishes and when it is looked at again.
 type reportFlags struct {
 	verbose bool
+
+	failOn         string
+	minScore       float64
+	maxRegressions int
+	maxErrors      int
+
+	minScoreSet bool
+	gateFlag    string // the first flag given that gates on regressions; "" if none was
 }
 
 func (f *reportFlags) register(cmd *cobra.Command) {
-	cmd.Flags().BoolVar(&f.verbose, "verbose", false, "quote the captured and the new answer under each regression")
+	fs := cmd.Flags()
+	fs.BoolVar(&f.verbose, "verbose", false, "quote the captured and the new answer under each regression")
+	fs.StringVar(&f.failOn, "fail-on", gate.FailOnRegressed, "what exits 1: `regressed` or none")
+	fs.Float64Var(&f.minScore, "min-score", 0, "exit 1 when any verdict scores below `X` (0 to 1)")
+	fs.IntVar(&f.maxRegressions, "max-regressions", 0, "tolerate up to `N` regressed cases")
+	fs.IntVar(&f.maxErrors, "max-errors", 0, "tolerate up to `N` cases that could not be replayed or judged")
+}
+
+// read notes which gate flags were given, and refuses a policy that
+// cannot be meant. It is called before anything is sent.
+func (f *reportFlags) read(cmd *cobra.Command) error {
+	f.minScoreSet = cmd.Flags().Changed("min-score")
+	for _, name := range []string{"fail-on", "min-score", "max-regressions"} {
+		if cmd.Flags().Changed(name) {
+			f.gateFlag = name
+			break
+		}
+	}
+	if err := f.policy().Validate(); err != nil {
+		return exit.WithKind(exit.KindUsage, err)
+	}
+	return nil
+}
+
+func (f reportFlags) policy() gate.Policy {
+	p := gate.Policy{FailOn: f.failOn, MaxRegressions: f.maxRegressions, MaxErrors: f.maxErrors}
+	if f.minScoreSet {
+		p.MinScore = &f.minScore
+	}
+	return p
+}
+
+// errBaselineGate refuses a regression gate on a baseline run.
+func errBaselineGate(flag string) error {
+	return exit.Usagef("--%s cannot be used on a baseline run: nothing was changed, so what the judge calls a regression there is its noise, which the run measures and does not gate on", flag)
 }
 
 func (a *app) reportCmd() *cobra.Command {
@@ -37,9 +80,16 @@ func (a *app) reportCmd() *cobra.Command {
 		Long: `Report renders a run from the run store again: the latest run, or the one
 named. Nothing is sent to any provider. llmtap runs lists the runs.
 
+The gate is applied again, with the flags given here, and decides the exit
+code as it does for replay: 1 for regressions, 3 for errors or a run that
+did not finish.
+
 The golden store is read for the cases the run replayed.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: runE(func(cmd *cobra.Command, args []string) error {
+			if err := f.read(cmd); err != nil {
+				return err
+			}
 			id := ""
 			if len(args) == 1 {
 				id = args[0]
@@ -98,18 +148,40 @@ func (a *app) report(ctx context.Context, id string, f reportFlags) error {
 	if err != nil {
 		return err
 	}
-	rep, err := a.buildReport(ctx, runs, run.ID, cases)
+	switch {
+	case f.gateFlag != "" && run.JudgeModel == "":
+		return exit.Usagef("run %s was not judged, so --%s has nothing to apply to", run.ID, f.gateFlag)
+	case f.gateFlag != "" && run.Override.IsZero():
+		return errBaselineGate(f.gateFlag)
+	}
+	rep, err := a.buildReport(ctx, runs, run.ID, cases, f.policy())
 	if err != nil {
 		return err
 	}
 	a.printReport(rep, f)
-	return nil
+	return gateError(rep, "")
+}
+
+// gateError is the gate's decision as the command's result: nil when the
+// run passes. lead says how a run that has just stopped came to stop.
+func gateError(rep report.Report, lead string) error {
+	if rep.Gate.Passed {
+		return nil
+	}
+	msg := lead + fmt.Sprintf("run %s: %s", rep.Run.ID, strings.Join(rep.Gate.Reasons, "; "))
+	if rep.Run.Status != store.RunComplete {
+		msg += "; continue it with: llmtap replay --resume " + rep.Run.ID
+	}
+	if rep.Gate.Exit == exit.Regression {
+		return exit.Regressionf("%s", msg)
+	}
+	return exit.Runtimef("%s", msg)
 }
 
 // buildReport reads a run back from the run store and makes its report.
 // A run that has just finished is reported this way too, so the report
 // printed then and the one rendered later cannot differ.
-func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, cases []model.Case) (report.Report, error) {
+func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, cases []model.Case, policy gate.Policy) (report.Report, error) {
 	run, err := runs.Run(ctx, id)
 	if err != nil {
 		return report.Report{}, err
@@ -127,7 +199,7 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 		return report.Report{}, err
 	}
 	in := report.Input{
-		Run: run, Results: results, Verdicts: verdicts, Cases: cases,
+		Run: run, Results: results, Verdicts: verdicts, Cases: cases, Policy: policy,
 		Changes:  changeLines(run.Override, cases),
 		Original: func(c model.Case) string { return judge.RenderOutput(c.Output) },
 		Answer: func(c model.Case, res store.Result) string {

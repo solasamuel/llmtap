@@ -82,6 +82,9 @@ pass --baseline to send the cases exactly as they were captured.`,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
 			f.judgeModelSet = cmd.Flags().Changed("judge-model")
+			if err := f.report.read(cmd); err != nil {
+				return err
+			}
 			if f.strictJudge && !f.judge {
 				return exit.Usagef("--strict-judge needs --judge")
 			}
@@ -119,7 +122,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.BoolVar(&f.dryRun, "dry-run", false, "say what would be replayed and what it would cost, and send nothing")
 	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
-	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1")
+	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1 (see --fail-on)")
 	bind(fs, "judge-model", "judge.model", "the judge: `provider:model`, or a model id (default: a current Claude model that is not under test)")
 	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
 	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
@@ -252,6 +255,12 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	override, err := f.override()
 	if err != nil {
 		return err
+	}
+	switch flag := f.report.gateFlag; {
+	case flag != "" && !f.judge:
+		return exit.Usagef("--%s needs --judge: without a judge there are no verdicts to gate on", flag)
+	case flag != "" && f.baseline:
+		return errBaselineGate(flag)
 	}
 	sel, err := f.selection(time.Now())
 	if err != nil {
@@ -483,6 +492,12 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 			return err
 		}
 	}
+	switch flag := f.report.gateFlag; {
+	case flag != "" && jm == nil:
+		return exit.Usagef("--%s needs --judge: without a judge there are no verdicts to gate on", flag)
+	case flag != "" && run.Override.IsZero():
+		return errBaselineGate(flag)
+	}
 	judged := map[int64]bool{}
 	if jm != nil {
 		verdicts, err := runs.Verdicts(ctx, run.ID)
@@ -608,7 +623,7 @@ func (a *app) execute(ctx context.Context, se session) error {
 	if err != nil {
 		return err
 	}
-	rep, err := a.buildReport(context.WithoutCancel(ctx), runs, run.ID, se.cases)
+	rep, err := a.buildReport(context.WithoutCancel(ctx), runs, run.ID, se.cases, se.report.policy())
 	if err != nil {
 		return err
 	}
@@ -617,38 +632,16 @@ func (a *app) execute(ctx context.Context, se session) error {
 	}
 	a.printReport(rep, se.report)
 
-	// What the run could not do, said with whatever else is reported.
-	t := out.Totals
-	var gaps []string
-	if out.Status != store.RunComplete {
-		gaps = append(gaps, fmt.Sprintf("the run is incomplete, with results for %d of %d cases; continue it with: llmtap replay --resume %s", t.Replayed+t.ReplayErrors, t.Cases, run.ID))
+	// How the run came to stop is known only now; the store keeps only
+	// that it is incomplete.
+	lead := ""
+	switch out.Stopped {
+	case replay.StoppedInterrupted:
+		lead = "interrupted: "
+	case replay.StoppedBudget:
+		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
-	if t.ReplayErrors > 0 {
-		gaps = append(gaps, fmt.Sprintf("%d of %d cases could not be replayed", t.ReplayErrors, t.Cases))
-	}
-	if t.JudgeErrors > 0 {
-		gaps = append(gaps, fmt.Sprintf("%d of %d answers could not be judged", t.JudgeErrors, t.Replayed))
-	}
-	also := ""
-	if len(gaps) > 0 {
-		also = "; " + strings.Join(gaps, "; ")
-	}
-	switch {
-	// A regression that was found is a regression, whatever else went
-	// wrong: exit 1 wins over exit 3. Not so in a baseline run, where
-	// nothing was changed: what it finds is the judge's noise, which it
-	// exists to measure.
-	case t.Regressed > 0 && !run.Override.IsZero():
-		return exit.Regressionf("%d of %d judged cases regressed (run %s)%s", t.Regressed, t.Equivalent+t.Improved+t.Regressed, run.ID, also)
-	case out.Stopped == replay.StoppedInterrupted:
-		return exit.Runtimef("interrupted: run %s: %s", run.ID, strings.Join(gaps, "; "))
-	case out.Stopped == replay.StoppedBudget:
-		return exit.Runtimef("run %s stopped at the cost cap of %s, having spent %s in all: %s",
-			run.ID, formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(t.ReplayCostUSD+t.JudgeCostUSD), strings.Join(gaps, "; "))
-	case len(gaps) > 0:
-		return exit.Runtimef("run %s: %s", run.ID, strings.Join(gaps, "; "))
-	}
-	return nil
+	return gateError(rep, lead)
 }
 
 // progressLine reports progress on one rewritten line, and only to a

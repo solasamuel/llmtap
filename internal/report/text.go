@@ -233,8 +233,16 @@ func Text(w io.Writer, r Report, o TextOptions) {
 		list("Failed cases", yellow, failed, func(c Case) { fmt.Fprintf(w, "  case %-6d %s\n", c.ID, c.Error) })
 	}
 
+	gateLine := func() {
+		colour := green
+		if !r.Gate.Passed {
+			colour = red
+		}
+		fmt.Fprintf(w, "\n%s\n", paint(colour, "Gate: "+r.Gate.Summary))
+	}
 	if !r.Run.Judged {
 		fmt.Fprintln(w, "\nNot judged: these answers have not been compared with the captured ones, so this run says nothing yet about regressions. Pass --judge to compare them.")
+		gateLine()
 		return
 	}
 	if r.NoiseFloor != nil {
@@ -274,4 +282,5 @@ func Text(w io.Writer, r Report, o TextOptions) {
 	list("Split votes", "", split, func(c Case) {
 		fmt.Fprintf(w, "  case %-6d %-10s  %s\n", c.ID, c.Status, strings.Join(c.Votes, ", "))
 	})
+	gateLine()
 }

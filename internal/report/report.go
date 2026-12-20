@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/solasamuel/llmtap/internal/gate"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/replay"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -89,9 +90,11 @@ type Cost struct {
 
 // Gate is the decision a run comes to.
 type Gate struct {
-	Exit    int      `json:"exit"`
-	Passed  bool     `json:"passed"`
-	Reasons []string `json:"reasons"`
+	Exit    int         `json:"exit"`
+	Passed  bool        `json:"passed"`
+	Summary string      `json:"summary"`
+	Reasons []string    `json:"reasons"` // everything that is wrong, the cause of the exit code first
+	Policy  gate.Policy `json:"policy"`
 }
 
 // Case is one case of the run.
@@ -123,6 +126,7 @@ type Input struct {
 
 	Changes  []string
 	Warnings []string
+	Policy   gate.Policy // the zero value means gate.Default()
 
 	// Original and Answer give the text of the captured and the new
 	// answer. Either may be nil, and then no excerpt is quoted.
@@ -152,7 +156,7 @@ func Build(in Input) Report {
 			JudgeModel: run.JudgeModel, JudgePromptHash: run.JudgePromptHash,
 		},
 		Changes: append([]string{}, in.Changes...), Warnings: append([]string{}, in.Warnings...),
-		Gate: Gate{Passed: true, Reasons: []string{}}, Cases: []Case{},
+		Cases: []Case{},
 	}
 	if !run.FinishedAt.IsZero() {
 		end := run.FinishedAt
@@ -180,6 +184,7 @@ func Build(in Input) Report {
 	}
 
 	r.Counts.Cases = len(ids)
+	var lowest *float64
 	for _, id := range ids {
 		c, known := cases[id]
 		out := Case{ID: id}
@@ -226,6 +231,9 @@ func Build(in Input) Report {
 				break
 			}
 			score := v.Score
+			if lowest == nil || score < *lowest {
+				lowest = &score
+			}
 			out.Status, out.Score, out.Inconsistent = v.Outcome, &score, v.Inconsistent
 			switch v.Outcome {
 			case store.OutcomeEquivalent:
@@ -248,6 +256,18 @@ func Build(in Input) Report {
 		floor := float64(r.Counts.Regressed) / float64(n)
 		r.NoiseFloor = &floor
 	}
+
+	policy := in.Policy
+	if policy.FailOn == "" {
+		policy = gate.Default()
+	}
+	n := r.Counts
+	d := gate.Evaluate(policy, gate.Input{
+		Judged: r.Run.Judged, Baseline: r.Run.Baseline, Incomplete: run.Status != store.RunComplete,
+		Cases: n.Cases, Replayed: n.Replayed, ReplayErrors: n.ReplayErrors, NotAttempted: n.NotAttempted,
+		Verdicts: n.Judged(), Regressed: n.Regressed, LowestScore: lowest, JudgeErrors: n.JudgeErrors, NotJudged: n.NotJudged,
+	})
+	r.Gate = Gate{Exit: d.Exit, Passed: d.Passed(), Summary: d.Summary(), Reasons: append([]string{}, d.Reasons...), Policy: policy}
 	return r
 }
 
