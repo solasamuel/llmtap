@@ -18,6 +18,7 @@ func TestParseVerdict(t *testing.T) {
 		"capitals and spaces":     {` {"outcome":" Regressed ","score":0,"reason":"  Wrong language.  "} `, Verdict{Outcome: "regressed", Score: 0, Reason: "Wrong language."}},
 		"braces in the reason":    {`{"outcome":"equivalent","score":1,"reason":"Both return {\"ok\": true}."}`, Verdict{Outcome: "equivalent", Score: 1, Reason: `Both return {"ok": true}.`}},
 		"an object before it":     {`The outputs were {"a":1} and {"a":2}. Verdict: {"outcome":"regressed","score":0.3,"reason":"The value changed."}`, Verdict{Outcome: "regressed", Score: 0.3, Reason: "The value changed."}},
+		"wrapped in an array":     {`[{"outcome":"equivalent","score":0.9,"reason":"x"}]`, Verdict{Outcome: "equivalent", Score: 0.9, Reason: "x"}},
 		"prose with a lone brace": {`Compare } with {. {"outcome":"equivalent","score":0.8,"reason":"Fine."}`, Verdict{Outcome: "equivalent", Score: 0.8, Reason: "Fine."}},
 	} {
 		got, err := Parse(tt.in)
@@ -36,7 +37,6 @@ func TestParseVerdict(t *testing.T) {
 		"score as text":      `{"outcome":"equivalent","score":"0.9","reason":"x"}`,
 		"score null":         `{"outcome":"equivalent","score":null,"reason":"x"}`,
 		"outcome as number":  `{"outcome":1,"score":0.9,"reason":"x"}`,
-		"an array":           `[{"outcome":"equivalent","score":0.9,"reason":"x"}]`,
 		"no JSON":            `NEW is equivalent to ORIGINAL.`,
 		"empty":              ``,
 		"cut off":            `{"outcome":"equivalent","score":0.9,"reason":"x`,
