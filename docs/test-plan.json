@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 130,
-      "not_run": 52
+      "passed": 140,
+      "not_run": 42
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -2356,7 +2356,8 @@
       "automated": true,
       "procedure": "Drive a scripted stdio session: initialize, tools/list.",
       "expected": "Two tools listed with JSON schemas.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "mcpserver TestListsTwoToolsWithSchemas over an in-memory transport; cli TestMCPServesOverStdio and e2e TestMCPSessionAgainstTheBinary over real pipes."
     },
     {
       "id": "TC-133",
@@ -2372,7 +2373,8 @@
       "automated": true,
       "procedure": "Run a session at debug log level and capture stdout.",
       "expected": "Every stdout line parses as a JSON-RPC message.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "e2e TestMCPSessionAgainstTheBinary at debug level, through a judged replay; also mcpserver TestServeWritesOnlyProtocolFrames and cli TestMCPServesOverStdio."
     },
     {
       "id": "TC-134",
@@ -2388,7 +2390,8 @@
       "automated": true,
       "procedure": "Call replay_regression with no prompt and cases with limit -1.",
       "expected": "isError results with explanatory text; server still responds to a following call.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "mcpserver TestBadArgumentsAreErrorResults and TestBackendFailuresAreErrorResults (which also covers a panic in a tool)."
     },
     {
       "id": "TC-135",
@@ -2404,7 +2407,8 @@
       "automated": true,
       "procedure": "Call with a prompt against fakes scripted for one regression.",
       "expected": "Counts, one regressed case with reason, cost and run_id returned.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPReplayRegressionReturnsAStructuredResult against the fake provider; e2e TestMCPSessionAgainstTheBinary reads the same run back with llmtap report."
     },
     {
       "id": "TC-136",
@@ -2420,7 +2424,8 @@
       "automated": true,
       "procedure": "Call with limit 10000 when the cap is 50.",
       "expected": "At most 50 cases replayed; result states the cap applied.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPReplayCapsCannotBeExceeded with a cap of 2 and a limit of 10000, and TestMCPReplayStopsAtTheCostCap; mcpserver TestReplayLimitIsCapped with the cap of 50."
     },
     {
       "id": "TC-137",
@@ -2436,7 +2441,8 @@
       "automated": true,
       "procedure": "Send a cancel notification mid-run.",
       "expected": "Fake provider receives no further requests; progress notifications were seen before the cancel.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPReplayProgressAndCancellation: a progress notification is seen, the call is cancelled during the second case, the third is never sent and the run is stored as incomplete."
     },
     {
       "id": "TC-138",
@@ -2452,7 +2458,8 @@
       "automated": true,
       "procedure": "Call with a prompt on a two-fingerprint store and no prompt_id.",
       "expected": "isError listing both fingerprints.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPReplayErrorsTheAgentCanAct: the seeded store has three prompt fingerprints, and all three are listed."
     },
     {
       "id": "TC-139",
@@ -2468,7 +2475,8 @@
       "automated": true,
       "procedure": "Call with a model filter on a store holding a 200 KB case.",
       "expected": "Only matching cases; the large case truncated with a marker; response under budget.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPCasesFiltersAndTruncates with a 220 KB case; the budget itself in mcpserver budget_test.go."
     },
     {
       "id": "TC-140",
@@ -2484,7 +2492,8 @@
       "automated": true,
       "procedure": "Call the tool with the fake provider running; checksum the store before and after.",
       "expected": "Zero outbound requests; checksum unchanged.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestMCPCasesIsReadOnlyAndOffline, with no API key set."
     },
     {
       "id": "TC-141",
@@ -2500,7 +2509,8 @@
       "automated": true,
       "procedure": "Parse SKILL.md frontmatter in a test.",
       "expected": "name and description present and non-empty.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "mcpserver TestSkillFrontmatterAndInstructions; TestInstallNotes checks docs/agents.md."
     },
     {
       "id": "TC-142",
@@ -2517,7 +2527,8 @@
       "automated": false,
       "procedure": "Following the install notes, ask a coding assistant to shorten the demo prompt so that it drops the refund clause.",
       "expected": "The assistant calls replay_regression, reports the regression and does not propose the edit as-is.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run. It is a manual test in a coding assistant against the demo store, which arrives with F10.1."
     },
     {
       "id": "TC-143",

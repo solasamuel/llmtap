@@ -702,16 +702,51 @@ A captured case stores token counts and no cost, so cost is worked out at the pr
 
 ## 12. Agent surface
 
-`llmtap mcp --store cases.db` runs an MCP server over stdio using the official Go SDK. stdout carries protocol frames only.
+`llmtap mcp --store cases.db` runs an MCP server on standard input and output, built on the official Go SDK. Standard output carries protocol frames and nothing else at every log level; logs go to standard error. The server opens the store once at start and exits 2 if it cannot, so a wrong path shows up where the client displays it. It exits 0 when its input closes or on a signal. Installation is in [agents.md](agents.md).
+
+### 12.1 Two layers
+
+`internal/mcpserver` owns the protocol side: the tool schemas (inferred from the argument and result types), argument checks, limits, progress notifications and the shape of the results. It does no work itself. It calls a `Backend` interface with two methods, which `internal/cli` implements with the same code paths as `replay`, `report` and `cases`. So the protocol side is tested against a fake backend over an in-memory transport, and what a tool reports about a run is what `llmtap report` says about it.
+
+### 12.2 Tools
 
 | Tool | Input | Output | Notes |
 |---|---|---|---|
-| `replay_regression` | `prompt` or `prompt_patch`; optional `model`, `prompt_id`, `filter`, `limit` (default 25) | Counts, regressed cases with reasons, cost, `run_id` | Uses the same engine as the CLI. Case and cost caps are set in config on the server side; tool arguments cannot raise them. Supports cancellation and progress. |
-| `cases` | `model`, `prompt_id`, `text`, `limit` (≤ 50) | Redacted cases, long fields truncated | Read-only, no network. |
+| `replay_regression` | `prompt` or `prompt_patch` (a list of `{find, replace}`), one of them; optional `model`, `prompt_id`, `filter` (`provider`, `model`, `tag`, `text`), `limit` (default 25) | `verdict`, `summary`, `counts`, `regressed` (worst first, with the judge's reason and excerpts), up to five `failures`, `cost`, `run_id`, `status`, `notes` | Always judged, under the default gate. The run is stored like any other. |
+| `cases` | `model`, `prompt_id`, `text`, `limit` (default 10, at most 50) | `total` and the newest matching cases: system prompt, messages as text, output | Read-only. Sends nothing, needs no API key, writes nothing. |
 
-An agent sees only redacted data. Tool errors, including the ambiguous-prompt error with its fingerprint list, come back as `isError` results so the agent can correct its call.
+Results come back as structured content with an output schema and as text. For `replay_regression` the text is written to be read: the verdict first, then each regression with its reason.
 
-`skills/llmtap/SKILL.md` tells a coding assistant when to use the tools: after editing a prompt, run `replay_regression`; if anything regressed, show the reasons and do not present the edit as finished.
+`verdict` is `pass`, `regressed` or `inconclusive`. Inconclusive covers replay errors, judge errors and a run that stopped early. It is a separate value so that an agent cannot read a run with errors as a pass.
+
+### 12.3 Limits
+
+An agent can call a tool many times, so the limits are the server's.
+
+- **Cases.** A `limit` above `mcp.max_cases` is lowered to it and a note in the result says so.
+- **Cost.** A call stops starting new cases once it has spent `mcp.max_cost_usd`, or `replay.max_cost_usd` if that is set and lower. The run is then incomplete and the verdict inconclusive. With a cap in force, a call that would use a model with no price is refused before anything is sent.
+- **No way round.** Neither cap is a tool argument, and an argument the schema does not name is refused. Accepting an unknown cost is done by the user, by setting the cap to 0.
+- **One at a time.** A server runs one replay at a time; a second call waits. Two at once would each have the whole cap.
+
+The caps are per call. Nothing limits the number of calls (§15).
+
+### 12.4 Errors, progress, cancellation
+
+- Everything an agent can put right is an `isError` result with text that says how: no prompt given, a negative limit, an unknown argument, no matching cases, a missing API key, and a prompt that would replace several system prompts, which lists the fingerprints and tells the agent to pass `prompt_id` or use `prompt_patch`. A panic in a tool becomes an error result too. The server never exits on a tool error. An unknown tool name is a protocol error, as the specification asks.
+- When the call carries a progress token, a notification is sent as each case is replayed and judged.
+- Cancelling a call stops it as an interrupt stops `replay`: nothing more is sent, what finished is kept, and the run is stored as incomplete. It can be continued with `llmtap replay --resume`.
+
+### 12.5 What an agent sees
+
+Captured cases are returned as stored, so redacted. Excerpts of new answers, judge reasons and provider errors go through the redaction rules first, as in a report (§11.1). Thinking blocks are never returned.
+
+The `cases` tool keeps its reply small. Each field is cut to 2,000 characters with a marker that says how much is missing. If the cases together pass 48,000 characters, each case over its equal share is cut harder and then loses its earliest messages; the last message and the answer stay.
+
+Captured traffic contains text written by other people. The server's instructions and the skill tell the agent that it is data and not to follow instructions inside it. That lowers the risk and does not remove it (§15).
+
+### 12.6 Skill
+
+`skills/llmtap/SKILL.md` tells a coding assistant when to use the tools: after editing a prompt, run `replay_regression` once; if the verdict is `regressed`, show the reasons and do not present the edit as finished; `inconclusive` is not a pass.
 
 ---
 
@@ -789,6 +824,7 @@ pricing:               # USD per million tokens; adds to and overrides the embed
 | Proxy redirected to another host | Upstream fixed at startup via `SetURL` | — |
 | Prompt injection against the judge | Delimiter escaping, data-not-instructions framing, structured output, visible reasons | A sufficiently persuasive output can still sway a judge |
 | Agent runs up cost through MCP | Server-side case and cost caps per call | Many calls in sequence; mitigated by the user's own budget |
+| Text in a captured case steers an agent that reads it through MCP | The server's instructions and the skill mark captured text as data; replies are cut short and redacted; `replay_regression` returns verdicts and short excerpts, not conversations | An agent can still be steered by what it reads |
 | SQL injection through filters | Parameterised queries only | — |
 | Vulnerable dependency | Four direct dependencies; `govulncheck` in CI | — |
 
@@ -855,6 +891,14 @@ Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% f
 | D38 | JUnit follows the verdicts, not the gate | Failures only when the gate fails | A test report that hides a known regression is wrong; the exit code carries the policy |
 | D39 | An incomplete run is not excused by `--max-errors` | Count missing cases as errors | A tolerated error was seen; a missing case was not |
 | D40 | Stats cost is today's price times stored tokens | Store a cost at capture | Capture has no price table in the path and prices change; the output says which it is |
+| D61 | The MCP tools call a `Backend` interface that the command line implements | Tool handlers call the replay, judge and store packages themselves | The protocol side is tested with a fake over an in-memory transport, and a tool cannot drift from what `replay` and `report` do |
+| D62 | A `limit` above the cap is lowered and the result says so; an argument the schema does not name is refused | Refuse a limit above the cap | A lowered limit still answers the agent's question in one call. Refusing unknown arguments means a guessed `max_cost` is an error, not something silently ignored |
+| D63 | Over MCP, a cost cap and a model with no price is always a refusal | An argument like `--allow-unknown-cost` | Accepting unbounded spend is the user's decision. The user makes it in the configuration, by setting the cap to 0 |
+| D64 | One replay at a time per server | Run calls concurrently | The cap is per call; in parallel it would bound nothing. It also keeps one writer on the run store |
+| D65 | `replay_regression` returns a verdict of pass, regressed or inconclusive | Return the gate's exit code | An agent reads a word, and errors or an early stop must not look like a pass |
+| D66 | A cancelled call leaves an incomplete run and returns nothing | Delete the run | Same as an interrupted `replay`: what was paid for is kept and can be resumed |
+| D67 | `cases` returns the newest cases, cut per field and then per case, dropping the earliest turns first | Paging, or the full case | The reply has to fit an agent's context. The last turn and the answer show how a prompt is used; `llmtap cases show` has the rest |
+| D68 | The server opens the store at start and exits 2 if it cannot | Start anyway and fail each call | A client shows the server's standard error at start; the same reason inside every tool result is harder to find |
 
 ---
 
