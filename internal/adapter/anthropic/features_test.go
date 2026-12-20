@@ -162,3 +162,18 @@ func TestRefusalCategoryIsParsed(t *testing.T) {
 		}
 	}
 }
+
+// AC11.6.2: usage says which cache writes were one-hour ones and whether
+// the request ran in fast mode, since both are priced differently.
+func TestUsageCarriesWhatPricingNeeds(t *testing.T) {
+	_, u, err := Adapter{}.ParseResponse([]byte(`{"type":"message","role":"assistant","content":[],"stop_reason":"end_turn",
+		"usage":{"input_tokens":10,"output_tokens":5,"cache_creation_input_tokens":300,"cache_read_input_tokens":40,
+		"cache_creation":{"ephemeral_5m_input_tokens":100,"ephemeral_1h_input_tokens":200},"speed":"fast"}}`))
+	if err != nil || u.CacheWriteTokens != 300 || u.CacheWrite1hTokens != 200 || !u.Fast {
+		t.Errorf("%+v, %v", u, err)
+	}
+	_, u, _ = Adapter{}.ParseResponse([]byte(`{"type":"message","role":"assistant","content":[],"stop_reason":"end_turn","usage":{"input_tokens":10,"output_tokens":5,"speed":"standard"}}`))
+	if u.Fast || u.CacheWrite1hTokens != 0 {
+		t.Errorf("%+v", u)
+	}
+}
