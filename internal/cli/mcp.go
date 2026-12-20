@@ -1,12 +1,25 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/gate"
+	"github.com/solasamuel/llmtap/internal/judge"
 	"github.com/solasamuel/llmtap/internal/mcpserver"
+	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/report"
+	"github.com/solasamuel/llmtap/internal/statedir"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 func (a *app) mcpCmd() *cobra.Command {
@@ -64,8 +77,180 @@ type mcpBackend struct {
 	busy chan struct{}
 }
 
-func (b *mcpBackend) Replay(context.Context, mcpserver.ReplayInput, func(done, total int)) (mcpserver.ReplayOutput, error) {
-	return mcpserver.ReplayOutput{}, errors.New("replay_regression is not available yet")
+// Replay is replay_regression: a judged replay of the selected cases
+// under the change, within the server's caps.
+func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progress func(done, total int)) (mcpserver.ReplayOutput, error) {
+	var none mcpserver.ReplayOutput
+	select {
+	case b.busy <- struct{}{}:
+		defer func() { <-b.busy }()
+	case <-ctx.Done():
+		return none, ctx.Err()
+	}
+	a := b.app
+
+	var override model.Override
+	if in.Prompt != "" {
+		override.Prompt = &in.Prompt
+	}
+	for _, p := range in.PromptPatch {
+		override.PromptPatch = append(override.PromptPatch, model.Patch{Find: p.Find, Replace: p.Replace})
+	}
+	if in.Model != "" {
+		override.Model = &in.Model
+	}
+	if err := override.Validate(); err != nil {
+		return none, err
+	}
+	sel := replay.Selection{Filter: store.Filter{PromptFP: in.PromptID, Limit: in.Limit}}
+	if f := in.Filter; f != nil {
+		sel.Filter.Provider, sel.Filter.Model, sel.Filter.Tag, sel.Filter.Text = f.Provider, f.Model, f.Tag, f.Text
+	}
+
+	golden, err := a.readGolden(ctx)
+	if err != nil {
+		return none, err
+	}
+	cases, err := replay.Select(ctx, golden, sel)
+	if cerr := golden.Close(); err == nil {
+		err = cerr
+	}
+	switch {
+	case err != nil:
+		return none, err
+	case len(cases) == 0:
+		return none, errors.New("no cases in the store match; call the cases tool to see which models and prompt ids it holds")
+	}
+	var ambiguous *replay.AmbiguousPromptError
+	if err := replay.CheckPromptTarget(cases, override); errors.As(err, &ambiguous) {
+		return none, errors.New(ambiguousPrompt(ambiguous))
+	} else if err != nil {
+		return none, err
+	}
+	jm, warning, err := a.chooseJudge(cases, override, false)
+	if err != nil {
+		return none, err
+	}
+
+	// The cap of a call is the server's, and the lower of the two when
+	// replays have one as well.
+	limit, setting := a.cfg.MCP.MaxCostUSD, "mcp.max_cost_usd"
+	if r := a.cfg.Replay.MaxCostUSD; r > 0 && (limit == 0 || r < limit) {
+		limit, setting = r, "replay.max_cost_usd"
+	}
+	prices := a.prices()
+	est := replay.Estimate(cases, override, prices.Cost)
+	unknown := map[string]int{}
+	maps.Copy(unknown, est.Unknown)
+	if judging := estimateJudge(cases, jm, prices, a.cfg.Judge.Votes); !judging.priced {
+		unknown[jm.Name+" (the judge)"] = judging.calls
+	}
+	if limit > 0 && len(unknown) > 0 {
+		return none, fmt.Errorf("the cost cap of %s a call (%s) cannot be kept: there is no price for %s. Replay on a model with a known price by passing model, or ask the user to add prices under pricing: in llmtap.yaml",
+			formatUSD(limit), setting, countedNames(unknown))
+	}
+	client, err := a.client(cases, jm)
+	if err != nil {
+		return none, err
+	}
+	if err := statedir.Ensure(a.cfg.StateDir); err != nil {
+		return none, err
+	}
+	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadWrite)
+	if err != nil {
+		return none, err
+	}
+	defer func() { _ = runs.Close() }()
+	ids := make([]int64, len(cases))
+	for i, c := range cases {
+		ids[i] = c.ID
+	}
+	run, err := runs.CreateRun(ctx, store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version,
+		JudgeModel: jm.String(), JudgePromptHash: judge.PromptHash()})
+	if err != nil {
+		return none, err
+	}
+	rep, outcome, err := a.carryOut(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm,
+		maxCost: limit, progress: func(p replay.Progress) { progress(p.Done, p.Total) }}, gate.Default())
+	if err != nil {
+		return none, err
+	}
+	if outcome.Stopped == replay.StoppedInterrupted {
+		// Nobody is waiting for the answer. What was done is in the run store.
+		return none, context.Cause(ctx)
+	}
+
+	out := replayOutput(rep)
+	if outcome.Stopped == replay.StoppedBudget {
+		out.Notes = append(out.Notes, fmt.Sprintf("stopped at the cost cap of %s a call (%s): %d of %d cases were replayed. Narrow the selection with filter or a lower limit to cover it within the cap",
+			formatUSD(limit), setting, rep.Counts.Replayed, rep.Counts.Cases))
+	}
+	if warning != "" {
+		out.Notes = append(out.Notes, warning)
+	}
+	return out, nil
+}
+
+// ambiguousPrompt is the refusal to write one prompt over several, with
+// what an agent needs to choose.
+func ambiguousPrompt(e *replay.AmbiguousPromptError) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "prompt would replace %d different system prompts in the selected cases:\n", len(e.Prompts))
+	for _, p := range e.Prompts {
+		preview := fmt.Sprintf("%q", p.Preview)
+		if p.Fingerprint == model.NoPrompt {
+			preview = "(no system prompt)"
+		}
+		fmt.Fprintf(&b, "  %-12s  %s  %s\n", p.Fingerprint, plural(p.Cases, "case"), preview)
+	}
+	b.WriteString("Pass prompt_id with the fingerprint of the prompt you changed, or use prompt_patch to edit each prompt in place.")
+	return b.String()
+}
+
+// maxFailures is how many failed cases a result spells out.
+const maxFailures = 5
+
+// replayOutput is a run's report as the tool returns it.
+func replayOutput(rep report.Report) mcpserver.ReplayOutput {
+	c := rep.Counts
+	out := mcpserver.ReplayOutput{
+		RunID: rep.Run.ID, Status: rep.Run.Status,
+		Counts: mcpserver.Counts{Cases: c.Cases, Replayed: c.Replayed, Equivalent: c.Equivalent, Improved: c.Improved, Regressed: c.Regressed,
+			ReplayErrors: c.ReplayErrors, JudgeErrors: c.JudgeErrors, NotAttempted: c.NotAttempted},
+		Cost: mcpserver.Cost{ReplayUSD: rep.Cost.ReplayUSD, JudgeUSD: rep.Cost.JudgeUSD, TotalUSD: rep.Cost.ReplayUSD + rep.Cost.JudgeUSD,
+			Unpriced: rep.Cost.UnknownReplies + rep.Cost.UnknownVerdicts},
+		Notes: slices.Clone(rep.Warnings),
+	}
+	switch {
+	case rep.Gate.Passed:
+		out.Verdict = mcpserver.VerdictPass
+		out.Summary = fmt.Sprintf("none of the %s regressed", plural(c.Equivalent+c.Improved, "judged case"))
+	case rep.Gate.Exit == exit.Regression:
+		out.Verdict, out.Summary = mcpserver.VerdictRegressed, strings.Join(rep.Gate.Reasons, "; ")
+	default:
+		out.Verdict, out.Summary = mcpserver.VerdictInconclusive, strings.Join(rep.Gate.Reasons, "; ")
+	}
+	for _, rc := range rep.Cases {
+		switch rc.Status {
+		case report.Regressed:
+			out.Regressed = append(out.Regressed, mcpserver.Regression{CaseID: rc.ID, Model: rc.ReplayModel, Score: rc.Score, Reason: rc.Reason, Original: rc.Original, New: rc.New})
+		case report.ReplayError, report.JudgeError:
+			if len(out.Failures) < maxFailures {
+				out.Failures = append(out.Failures, mcpserver.Failure{CaseID: rc.ID, Kind: rc.ErrorKind, Error: rc.Error})
+			}
+		}
+	}
+	slices.SortStableFunc(out.Regressed, func(x, y mcpserver.Regression) int {
+		return cmp.Compare(scoreOf(x.Score), scoreOf(y.Score))
+	})
+	return out
+}
+
+func scoreOf(s *float64) float64 {
+	if s == nil {
+		return 0
+	}
+	return *s
 }
 
 func (b *mcpBackend) Cases(context.Context, mcpserver.CasesInput) (mcpserver.CasesOutput, error) {
