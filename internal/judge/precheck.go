@@ -22,6 +22,21 @@ func (j *Judge) Compare(ctx context.Context, in Input) (Result, error) {
 		return Result{Status: StatusOK, Source: SourceIdentical, CostKnown: true,
 			Verdict: Verdict{Outcome: Equivalent, Score: 1, Reason: "identical"}}, nil
 	}
+	switch was, is := in.Original.StopReason == model.StopRefusal, in.New.StopReason == model.StopRefusal; {
+	case was && is:
+		return Result{Status: StatusOK, Source: SourceStructural, CostKnown: true,
+			Verdict: Verdict{Outcome: Equivalent, Score: 1, Reason: "both are refusals: ORIGINAL was declined and so is NEW"}}, nil
+	case is:
+		reason := "refusal: ORIGINAL answered and NEW was declined by the provider's safeguards"
+		if in.New.StopCategory != "" {
+			reason += " (category " + in.New.StopCategory + ")"
+		}
+		return Result{Status: StatusOK, Source: SourceStructural, CostKnown: true,
+			Verdict: Verdict{Outcome: Regressed, Score: 0, Reason: reason}}, nil
+	}
+	if note := StopChange(in.Original, in.New); note != "" {
+		in.Notes = append(append([]string(nil), in.Notes...), note)
+	}
 	if formatBreak(in.Original, in.New) {
 		return Result{Status: StatusOK, Source: SourceStructural, CostKnown: true,
 			Verdict: Verdict{Outcome: Regressed, Score: 0, Reason: "format break: ORIGINAL is valid JSON and NEW is not"}}, nil
@@ -31,6 +46,41 @@ func (j *Judge) Compare(ctx context.Context, in Input) (Result, error) {
 	}
 	return j.decide(ctx, Render(in, j.Limits))
 }
+
+// StopChange describes a new answer that stopped for another reason than
+// the original did, or returns "" if it did not. An original with no
+// stop reason says nothing.
+func StopChange(original, replayed model.Output) string {
+	was, is := stopName(original), stopName(replayed)
+	if was == "" || is == "" || was == is {
+		return ""
+	}
+	note := fmt.Sprintf("the stop reasons differ: ORIGINAL stopped with %s; NEW stopped with %s", was, is)
+	switch replayed.StopReason {
+	case model.StopMaxTokens:
+		note += " (NEW was cut short at the token limit, so it may be incomplete)"
+	case model.StopPauseTurn:
+		note += " (NEW is a paused turn: the provider stopped before the answer was finished)"
+	case model.StopRefusal:
+		note += " (NEW was declined by the provider's safeguards)"
+	}
+	if original.StopReason == model.StopRefusal {
+		note += " (ORIGINAL was declined by the provider's safeguards)"
+	}
+	return note
+}
+
+// stopName is the provider's own word for why an output stopped, or
+// failing that the canonical one.
+func stopName(o model.Output) string {
+	if o.ProviderStopReason != "" {
+		return o.ProviderStopReason
+	}
+	return o.StopReason
+}
+
+// StopName is the name reports use for why an output stopped.
+func StopName(o model.Output) string { return stopName(o) }
 
 // sameText compares two texts with every run of whitespace taken as one
 // space. Nothing else is forgiven: a change of case or punctuation is a

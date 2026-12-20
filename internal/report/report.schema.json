@@ -114,6 +114,8 @@
           "inconsistent": {"type": "boolean", "description": "The outcome and the score disagree."},
           "votes": {"type": "array", "items": {"type": "string"}},
           "error_kind": {"type": "string"},
+          "stop_change": {"type": "string", "description": "Why the captured answer stopped and why the new one did, when they differ: \"end_turn → max_tokens\"."},
+          "server_tools": {"type": "boolean", "description": "The request offers tools the provider runs. Their results are live, so the answer can differ with no change under test."},
           "adapted": {"type": "array", "items": {"type": "string"}, "description": "What was rewritten in the request so that the model would accept it (replay --adapt)."},
           "error": {"type": "string"},
           "latency_ms": {"type": "integer", "minimum": 0},

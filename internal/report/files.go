@@ -242,12 +242,30 @@ func Markdown(w io.Writer, r Report) {
 			fmt.Fprintln(w, row(c))
 		}
 	}
-	table("Regressed", "| Case | Score | Reason |", r.pick(Regressed), func(c Case) string {
+	var plain, live, stops []Case
+	for _, c := range r.pick(Regressed) {
+		if c.ServerTools {
+			live = append(live, c)
+		} else {
+			plain = append(plain, c)
+		}
+	}
+	for _, c := range r.Cases {
+		if c.StopChange != "" {
+			stops = append(stops, c)
+		}
+	}
+	regressed := func(c Case) string {
 		reason := cell(c.Reason)
 		if c.Inconsistent {
 			reason += " *(inconsistent: the outcome and the score disagree)*"
 		}
 		return fmt.Sprintf("| %d | %.2f | %s |", c.ID, *c.Score, reason)
+	}
+	table("Regressed", "| Case | Score | Reason |", plain, regressed)
+	table(ServerToolsHeading, "| Case | Score | Reason |", live, regressed)
+	table("Stopped for another reason than when captured", "| Case | Stop reason |", stops, func(c Case) string {
+		return fmt.Sprintf("| %d | %s |", c.ID, cell(c.StopChange))
 	})
 	table("Errors", "| Case | Kind | Error |", r.pick(ReplayError, JudgeError), func(c Case) string {
 		kind, text := c.ErrorKind, c.Error

@@ -126,6 +126,13 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 		return out, usage, fail("response: stop_reason: %w", err)
 	}
 	out.StopReason = stopReason(out.ProviderStopReason)
+	if jsonx.Kind(top["stop_details"]) == '{' {
+		// Absent on most responses, and read leniently: a refusal whose
+		// details llmtap cannot read is still a refusal.
+		if details, err := jsonx.Object(top["stop_details"]); err == nil {
+			out.StopCategory, _ = jsonx.String(details["category"])
+		}
+	}
 
 	if !jsonx.Absent(top["usage"]) {
 		u, err := jsonx.Object(top["usage"])

@@ -98,8 +98,9 @@ func TestThinkingNeverReachesTheJudgeOrAReport(t *testing.T) {
 		if strings.Contains(string(raw), thinkingCanary) {
 			t.Errorf("thinking reached %s", filepath.Base(f))
 		}
-		if !strings.Contains(string(raw), "221") {
-			t.Errorf("%s does not quote the answers, so it proves nothing", filepath.Base(f))
+		// The Markdown summary gives verdicts and reasons, not answers.
+		if want := map[bool]string{true: "The new answer is wrong", false: "221"}[strings.HasSuffix(f, ".md")]; !strings.Contains(string(raw), want) {
+			t.Errorf("%s lacks %q, so it proves nothing", filepath.Base(f), want)
 		}
 	}
 	// And not through llmtap report or the MCP view of the case either.
