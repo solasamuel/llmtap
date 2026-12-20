@@ -422,12 +422,20 @@ func TestServeWritesOnlyProtocolFrames(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Wait for the last answer, then close stdin: that is how a client ends
+	// Wait for every answer, then close stdin: that is how a client ends
 	// a stdio session, and the server must return cleanly.
 	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(out.String(), `"id":5`) {
+	answered := func() bool {
+		for _, id := range []string{`"id":1`, `"id":2`, `"id":3`, `"id":4`, `"id":5`} {
+			if !strings.Contains(out.String(), id) {
+				return false
+			}
+		}
+		return true
+	}
+	for !answered() { // answers may come in any order
 		if time.Now().After(deadline) {
-			t.Fatalf("no answer to the last request; stdout:\n%s", out.String())
+			t.Fatalf("not every request was answered; stdout:\n%s", out.String())
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
