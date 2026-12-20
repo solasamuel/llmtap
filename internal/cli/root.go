@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -27,6 +28,7 @@ var (
 
 // app carries what commands share.
 type app struct {
+	stdin          io.Reader
 	stdout, stderr io.Writer
 	env            func(string) (string, bool)
 	cfg            *config.Config
@@ -64,7 +66,12 @@ func bindNot(fs *pflag.FlagSet, flag, key, usage string) {
 // to stdout; diagnostics go to stderr. Cancelling ctx stops the running
 // command, which is how SIGINT and SIGTERM are delivered.
 func Run(ctx context.Context, args []string, stdout, stderr io.Writer, env func(string) (string, bool)) int {
-	a := &app{stdout: stdout, stderr: stderr, env: env}
+	return RunIO(ctx, args, os.Stdin, stdout, stderr, env)
+}
+
+// RunIO is Run with the standard input named. Only `llmtap mcp` reads it.
+func RunIO(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) (string, bool)) int {
+	a := &app{stdin: stdin, stdout: stdout, stderr: stderr, env: env}
 	root := a.rootCmd()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteContextC(ctx)
@@ -113,7 +120,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.runsCmd(),
 		a.judgeCheckCmd(),
 		a.reportCmd(),
-		stub("mcp", "Serve the MCP tools over stdio", "M4"),
+		a.mcpCmd(),
 		a.versionCmd(),
 	)
 	return root
