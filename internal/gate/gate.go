@@ -151,6 +151,7 @@ func Evaluate(p Policy, in Input) Decision {
 	case len(trouble) > 0:
 		d.Exit = exit.Runtime
 	}
-	d.Reasons = append(regression, trouble...)
+	d.Reasons = append(d.Reasons, regression...)
+	d.Reasons = append(d.Reasons, trouble...)
 	return d
 }
