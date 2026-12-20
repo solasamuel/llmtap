@@ -461,3 +461,40 @@ func TestRecordStoresCasesInTheGoldenStore(t *testing.T) {
 		}
 	})
 }
+
+// TC-152: in a git repository, what record keeps in its state directory
+// never shows up as something to commit, while the golden store does
+// (AC10.4.3).
+func TestStateDirectoryIsIgnoredByGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	r := startRecord(t, "--log-format", "json")
+	if status, _ := post(t, r.addr(t), "/v1/messages", `{"model":"claude-test-1","max_tokens":16,"messages":[{"role":"user","content":"hello"}]}`); status != 200 {
+		t.Fatalf("status %d", status)
+	}
+	if code, _ := r.stop(t, syscall.SIGTERM); code != 0 {
+		t.Fatalf("exit = %d; stderr:\n%s", code, r.stderr.String())
+	}
+	git := func(args ...string) string {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = r.cmd.Dir
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return string(out)
+	}
+	git("init", "-q")
+	status := git("status", "--porcelain", "--untracked-files=all")
+	if strings.Contains(status, ".llmtap") || strings.Contains(status, "salt") {
+		t.Errorf("the state directory is offered for commit:\n%s", status)
+	}
+	if !strings.Contains(status, "cases.db") {
+		t.Errorf("the golden store is not offered for commit:\n%s", status)
+	}
+	if _, err := os.Stat(filepath.Join(r.cmd.Dir, ".llmtap", "salt")); err != nil {
+		t.Fatalf("the state directory was not created: %v", err)
+	}
+}
