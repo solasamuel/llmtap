@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -253,6 +254,34 @@ func scoreOf(s *float64) float64 {
 	return *s
 }
 
-func (b *mcpBackend) Cases(context.Context, mcpserver.CasesInput) (mcpserver.CasesOutput, error) {
-	return mcpserver.CasesOutput{}, nil
+// Cases is the cases tool: the newest matching cases as the store holds
+// them. It opens the golden store read-only and nothing else.
+func (b *mcpBackend) Cases(ctx context.Context, in mcpserver.CasesInput) (mcpserver.CasesOutput, error) {
+	var out mcpserver.CasesOutput
+	golden, err := b.app.readGolden(ctx)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = golden.Close() }()
+	f := store.Filter{Model: in.Model, PromptFP: in.PromptID, Text: in.Text}
+	if out.Total, err = golden.Count(ctx, f); err != nil {
+		return out, err
+	}
+	// The store pages from the oldest; the newest are the last page.
+	f.Limit, f.Offset = in.Limit, max(0, out.Total-in.Limit)
+	cases, err := golden.Cases(ctx, f)
+	if err != nil {
+		return out, err
+	}
+	for _, c := range slices.Backward(cases) {
+		shown := mcpserver.Case{
+			ID: c.ID, CapturedAt: c.CapturedAt.UTC().Format(time.RFC3339), Provider: c.Provider, Model: c.Model, PromptID: c.PromptFP,
+			Tags: c.Tags, System: c.Canonical.SystemText(), Messages: []mcpserver.Message{}, Output: judge.RenderOutput(c.Output),
+		}
+		for _, m := range c.Canonical.Messages {
+			shown.Messages = append(shown.Messages, mcpserver.Message{Role: string(m.Role), Text: judge.RenderOutput(model.Output{Blocks: m.Content})})
+		}
+		out.Cases = append(out.Cases, shown)
+	}
+	return out, golden.Close()
 }
