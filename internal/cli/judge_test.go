@@ -22,8 +22,10 @@ func verdictReply(outcome, score, reason string) *fakellm.Response {
 
 // scriptJudge makes the fake answer replayed requests with new text and
 // judge calls with a verdict chosen by what the prompt contains.
-func (r *replayRig) scriptJudge(regress ...string) {
-	r.up.Respond(func(req fakellm.Request) *fakellm.Response {
+func (r *replayRig) scriptJudge(regress ...string) { r.up.Respond(judgeScript(regress...)) }
+
+func judgeScript(regress ...string) func(fakellm.Request) *fakellm.Response {
+	return func(req fakellm.Request) *fakellm.Response {
 		if !isJudgeCall(req) {
 			if req.Path == "/v1/chat/completions" {
 				return &fakellm.Response{Body: fakellm.OpenAIChat("A new answer.")}
@@ -36,7 +38,7 @@ func (r *replayRig) scriptJudge(regress ...string) {
 			}
 		}
 		return verdictReply("equivalent", "0.9", "Same meaning.")
-	})
+	}
 }
 
 func (r *replayRig) calls() (replays, judgeCalls []fakellm.Request) {

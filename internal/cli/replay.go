@@ -26,6 +26,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/pricing"
 	"github.com/solasamuel/llmtap/internal/provider"
 	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/report"
 	"github.com/solasamuel/llmtap/internal/statedir"
 	"github.com/solasamuel/llmtap/internal/store"
 )
@@ -57,6 +58,8 @@ type replayFlags struct {
 	judge         bool
 	strictJudge   bool
 	judgeModelSet bool // --judge-model was given on the command line
+
+	report reportFlags
 }
 
 // startOnly are the flags that describe a new run. A resumed run already
@@ -79,6 +82,9 @@ pass --baseline to send the cases exactly as they were captured.`,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
 			f.judgeModelSet = cmd.Flags().Changed("judge-model")
+			if err := f.report.read(cmd); err != nil {
+				return err
+			}
 			if f.strictJudge && !f.judge {
 				return exit.Usagef("--strict-judge needs --judge")
 			}
@@ -116,12 +122,13 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.BoolVar(&f.dryRun, "dry-run", false, "say what would be replayed and what it would cost, and send nothing")
 	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
-	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1")
+	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1 (see --fail-on)")
 	bind(fs, "judge-model", "judge.model", "the judge: `provider:model`, or a model id (default: a current Claude model that is not under test)")
 	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
 	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
 	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
+	f.report.register(cmd)
 	return cmd
 }
 
@@ -249,6 +256,12 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err != nil {
 		return err
 	}
+	switch flag := f.report.gateFlag; {
+	case flag != "" && !f.judge:
+		return exit.Usagef("--%s needs --judge: without a judge there are no verdicts to gate on", flag)
+	case flag != "" && f.baseline:
+		return errBaselineGate(flag)
+	}
 	sel, err := f.selection(time.Now())
 	if err != nil {
 		return err
@@ -317,7 +330,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if run, err = runs.CreateRun(ctx, run); err != nil {
 		return err
 	}
-	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm, warning: warning})
+	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm, report: f.report})
 }
 
 // session is one execution of a run: a new run, or a resumed one.
@@ -329,7 +342,7 @@ type session struct {
 	client       *provider.Client
 	prices       pricing.Table
 	judge        *judge.Model // nil: answers are collected and not judged
-	warning      string
+	report       reportFlags
 }
 
 // chooseJudge settles which model judges a run: the configured one, or
@@ -349,21 +362,14 @@ func (a *app) chooseJudge(cases []model.Case, o model.Override, strict bool) (*j
 			return nil, "", exit.WithKind(exit.KindUsage, err)
 		}
 	}
-	same := 0
-	for _, c := range cases {
-		if judge.SameModel(replay.ReplayModel(c, o), jm.Name) {
-			same++
-		}
-	}
-	if same == 0 {
+	warning := sameModelWarning(jm, cases, o)
+	if warning == "" {
 		return &jm, "", nil
 	}
-	warning := fmt.Sprintf("the judge (%s) is the same model as the one under test for %d of the %s; a model tends to favour its own output, so choose another with --judge-model",
-		jm, same, plural(len(cases), "case"))
 	if strict {
 		return nil, "", exit.Usagef("%s (refused by --strict-judge)", warning)
 	}
-	a.log.Warn("the judge is the same model as the one under test", "judge", jm.String(), "cases", same)
+	a.log.Warn("the judge is the same model as the one under test", "judge", jm.String())
 	return &jm, warning, nil
 }
 
@@ -465,7 +471,6 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	// The judge of a run is fixed when it is first judged: verdicts from
 	// two judges, or from two versions of the prompt, do not add up.
 	var jm *judge.Model
-	warning := ""
 	switch {
 	case run.JudgeModel != "":
 		kept, err := judge.ParseModel(run.JudgeModel)
@@ -483,9 +488,15 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 		}
 		jm = &kept
 	case f.judge:
-		if jm, warning, err = a.chooseJudge(cases, run.Override, f.strictJudge); err != nil {
+		if jm, _, err = a.chooseJudge(cases, run.Override, f.strictJudge); err != nil {
 			return err
 		}
+	}
+	switch flag := f.report.gateFlag; {
+	case flag != "" && jm == nil:
+		return exit.Usagef("--%s needs --judge: without a judge there are no verdicts to gate on", flag)
+	case flag != "" && run.Override.IsZero():
+		return errBaselineGate(flag)
 	}
 	judged := map[int64]bool{}
 	if jm != nil {
@@ -508,7 +519,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 			unjudged = append(unjudged, c)
 		}
 	}
-	se := session{runs: runs, run: run, cases: cases, done: done, judged: judged, prices: a.prices(), judge: jm, warning: warning}
+	se := session{runs: runs, run: run, cases: cases, done: done, judged: judged, prices: a.prices(), judge: jm, report: f.report}
 	if len(todo) == 0 && len(unjudged) == 0 {
 		fmt.Fprintf(a.stdout, "Run %s has nothing left to replay%s.\n\n", run.ID, map[bool]string{true: " or to judge"}[jm != nil])
 		return a.execute(ctx, se)
@@ -539,19 +550,7 @@ func (a *app) prices() pricing.Table {
 	return pricing.Default().With(extra)
 }
 
-// formatUSD shows an amount with enough digits to mean something: replay
-// costs are often fractions of a cent.
-func formatUSD(v float64) string {
-	switch {
-	case v == 0:
-		return "$0"
-	case v >= 1:
-		return fmt.Sprintf("$%.2f", v)
-	case v < 0.0001:
-		return "under $0.0001"
-	}
-	return fmt.Sprintf("$%.4f", v)
-}
+func formatUSD(v float64) string { return report.USD(v) }
 
 // countedNames renders a count by name as "a (2), b (1)", sorted by name.
 func countedNames(counts map[string]int) string {
@@ -566,7 +565,7 @@ func countedNames(counts map[string]int) string {
 	return strings.Join(names, ", ")
 }
 
-const pricingHint = "add prices under pricing: in llmtap.yaml"
+const pricingHint = report.PricingHint
 
 // printDryRun says what a replay would do, without doing it.
 func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.Estimated, judging judgeEstimate) {
@@ -595,7 +594,14 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 		fmt.Fprintf(w, "  estimated judge cost: up to %s (%s to %s; answers identical to the captured ones are not sent)\n",
 			formatUSD(judging.costUSD), plural(judging.calls, "call"), judging.model)
 	}
-	printChanges(w, o, cases)
+	if lines := changeLines(o, cases); len(lines) == 0 {
+		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
+	} else {
+		fmt.Fprintln(w, "\nChanged from the captured requests:")
+		for _, line := range lines {
+			fmt.Fprintf(w, "  %s\n", line)
+		}
+	}
 }
 
 // execute carries out a run, prints its summary and turns how it ended
@@ -617,52 +623,23 @@ func (a *app) execute(ctx context.Context, se session) error {
 	if err != nil {
 		return err
 	}
-	keep := context.WithoutCancel(ctx)
-	results, err := runs.Results(keep, run.ID)
-	if err != nil {
-		return err
-	}
-	verdicts, err := runs.Verdicts(keep, run.ID)
+	rep, err := a.buildReport(context.WithoutCancel(ctx), runs, run.ID, se.cases, se.report.policy())
 	if err != nil {
 		return err
 	}
 	if err := runs.Close(); err != nil {
 		return err
 	}
-	printRunSummary(a.stdout, summary{run: run, out: out, results: results, verdicts: verdicts, cases: se.cases, judged: se.judge != nil, warning: se.warning})
-
-	// What the run could not do, said with whatever else is reported.
-	t := out.Totals
-	var gaps []string
-	if out.Status != store.RunComplete {
-		gaps = append(gaps, fmt.Sprintf("the run is incomplete, with results for %d of %d cases; continue it with: llmtap replay --resume %s", len(results), t.Cases, run.ID))
+	// How the run came to stop is known only now; the store keeps only
+	// that it is incomplete.
+	lead := ""
+	switch out.Stopped {
+	case replay.StoppedInterrupted:
+		lead = "interrupted: "
+	case replay.StoppedBudget:
+		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
-	if t.ReplayErrors > 0 {
-		gaps = append(gaps, fmt.Sprintf("%d of %d cases could not be replayed", t.ReplayErrors, t.Cases))
-	}
-	if t.JudgeErrors > 0 {
-		gaps = append(gaps, fmt.Sprintf("%d of %d answers could not be judged", t.JudgeErrors, t.Replayed))
-	}
-	also := ""
-	if len(gaps) > 0 {
-		also = "; " + strings.Join(gaps, "; ")
-	}
-	switch {
-	// A regression that was found is a regression, whatever else went
-	// wrong: exit 1 wins over exit 3. Not so in a baseline run, where
-	// nothing was changed: what it finds is the judge's noise, which it
-	// exists to measure.
-	case t.Regressed > 0 && !run.Override.IsZero():
-		return exit.Regressionf("%d of %d judged cases regressed (run %s)%s", t.Regressed, t.Equivalent+t.Improved+t.Regressed, run.ID, also)
-	case out.Stopped == replay.StoppedInterrupted:
-		return exit.Runtimef("interrupted: run %s: %s", run.ID, strings.Join(gaps, "; "))
-	case out.Stopped == replay.StoppedBudget:
-		return exit.Runtimef("run %s stopped at the cost cap of %s, having spent %s in all: %s",
-			run.ID, formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(t.ReplayCostUSD+t.JudgeCostUSD), strings.Join(gaps, "; "))
-	case len(gaps) > 0:
-		return exit.Runtimef("run %s: %s", run.ID, strings.Join(gaps, "; "))
-	}
-	return nil
+	return a.deliver(rep, se.report, lead)
 }
 
 // progressLine reports progress on one rewritten line, and only to a
@@ -684,229 +661,4 @@ func progressLine(w io.Writer) func(replay.Progress) {
 	}
 }
 
-// maxListed is how many failed cases the summary names one by one.
-const maxListed = 10
-
-// summary is everything the printed summary of a run is made from.
-type summary struct {
-	run      store.Run
-	out      replay.Outcome
-	results  []store.Result
-	verdicts []store.Verdict
-	cases    []model.Case
-	judged   bool
-	warning  string
-}
-
-// printRunSummary writes what a replay did. It is plain on purpose: the
-// report proper comes from the report stage.
-func printRunSummary(w io.Writer, s summary) {
-	run, out, t := s.run, s.out, s.out.Totals
-	status := out.Status
-	if out.Stopped != "" {
-		status += " (" + out.Stopped + ")"
-	}
-	fmt.Fprintf(w, "Run %s: %s\n", run.ID, status)
-	fmt.Fprintf(w, "  %d cases: %d replayed, %d failed", t.Cases, t.Replayed, t.ReplayErrors)
-	if left := t.Cases - len(s.results); left > 0 {
-		fmt.Fprintf(w, ", %d not attempted", left)
-	}
-	fmt.Fprintln(w)
-	if s.judged {
-		fmt.Fprintf(w, "  verdicts: %d equivalent, %d improved, %d regressed, %s", t.Equivalent, t.Improved, t.Regressed, plural(t.JudgeErrors, "judge error"))
-		if left := t.Replayed - len(s.verdicts); left > 0 {
-			fmt.Fprintf(w, ", %d not judged yet", left)
-		}
-		fmt.Fprintf(w, " (judge %s, prompt %s)\n", run.JudgeModel, run.JudgePromptHash)
-	}
-	if cost := replayCost(run.Override, t, s.results, s.cases); cost != "" {
-		if s.judged {
-			fmt.Fprintf(w, "  cost: replay %s, judge %s\n", cost, judgeCost(run, t))
-		} else {
-			fmt.Fprintf(w, "  cost: %s\n", cost)
-		}
-	}
-	if s.warning != "" {
-		fmt.Fprintf(w, "  Warning: %s.\n", s.warning)
-	}
-
-	printChanges(w, run.Override, s.cases)
-
-	if t.ReplayErrors > 0 {
-		kinds := make([]string, 0, len(out.Errors))
-		for kind := range out.Errors {
-			kinds = append(kinds, kind)
-		}
-		sort.Slice(kinds, func(i, j int) bool {
-			if out.Errors[kinds[i]] != out.Errors[kinds[j]] {
-				return out.Errors[kinds[i]] > out.Errors[kinds[j]]
-			}
-			return kinds[i] < kinds[j]
-		})
-		fmt.Fprintln(w, "\nFailed, by kind:")
-		for _, kind := range kinds {
-			fmt.Fprintf(w, "  %-16s %d\n", kind, out.Errors[kind])
-		}
-		fmt.Fprintln(w, "\nFailed cases:")
-		listed := 0
-		for _, res := range s.results {
-			if res.Status == store.ResultOK {
-				continue
-			}
-			if listed == maxListed {
-				fmt.Fprintf(w, "  ... and %d more\n", t.ReplayErrors-listed)
-				break
-			}
-			fmt.Fprintf(w, "  case %-6d %s\n", res.CaseID, res.Error)
-			listed++
-		}
-	}
-
-	if !s.judged {
-		fmt.Fprintln(w, "\nNot judged: these answers have not been compared with the captured ones, so this run says nothing yet about regressions. Pass --judge to compare them.")
-		return
-	}
-	if n := t.Equivalent + t.Improved + t.Regressed; run.Override.IsZero() && n > 0 {
-		fmt.Fprintf(w, "\nNoise floor: %.0f%% (%d of %d judged cases regressed although nothing was changed). This is how often this judge, on this traffic, reports a regression that is only the model answering differently twice.\n",
-			100*float64(t.Regressed)/float64(n), t.Regressed, n)
-	}
-	printVerdicts(w, "Regressed", s.verdicts, func(v store.Verdict) bool { return v.Status == store.VerdictOK && v.Outcome == store.OutcomeRegressed })
-	printVerdicts(w, "Judge errors", s.verdicts, func(v store.Verdict) bool { return v.Status != store.VerdictOK })
-
-	// A split vote is shown whichever way it went: the majority passing a
-	// case does not make the dissent uninteresting.
-	listed := 0
-	for _, v := range s.verdicts {
-		if !splitVotes(v.Votes) {
-			continue
-		}
-		if listed == 0 {
-			fmt.Fprintln(w, "\nSplit votes:")
-		}
-		if listed == maxListed {
-			fmt.Fprintln(w, "  ... and more")
-			break
-		}
-		fmt.Fprintf(w, "  case %-6d %-10s  %s\n", v.CaseID, v.Outcome, strings.Join(v.Votes, ", "))
-		listed++
-	}
-}
-
-func splitVotes(votes []string) bool {
-	for _, v := range votes {
-		if v != votes[0] {
-			return true
-		}
-	}
-	return false
-}
-
-// printVerdicts lists the verdicts that match, the worst score first,
-// each with the reason it was given: a verdict nobody can check is not
-// worth much.
-func printVerdicts(w io.Writer, title string, verdicts []store.Verdict, match func(store.Verdict) bool) {
-	var list []store.Verdict
-	for _, v := range verdicts {
-		if match(v) {
-			list = append(list, v)
-		}
-	}
-	if len(list) == 0 {
-		return
-	}
-	sort.SliceStable(list, func(i, j int) bool { return list[i].Score < list[j].Score })
-	fmt.Fprintf(w, "\n%s:\n", title)
-	for i, v := range list {
-		if i == maxListed {
-			fmt.Fprintf(w, "  ... and %d more\n", len(list)-i)
-			break
-		}
-		line := fmt.Sprintf("  case %-6d", v.CaseID)
-		if v.Status == store.VerdictOK {
-			line += fmt.Sprintf(" score %.2f ", v.Score)
-		}
-		line += " " + v.Reason
-		if v.Inconsistent {
-			line += " (inconsistent: the outcome and the score disagree)"
-		}
-		fmt.Fprintln(w, line)
-	}
-}
-
-// judgeCost is what the judge calls of a run cost, for the summary.
-func judgeCost(run store.Run, t store.Totals) string {
-	switch {
-	case t.UnknownJudgeCost == 0:
-		return formatUSD(t.JudgeCostUSD)
-	case t.JudgeCostUSD == 0:
-		return fmt.Sprintf("unknown (no price for %s; %s)", run.JudgeModel, pricingHint)
-	}
-	return fmt.Sprintf("%s, plus %s of unknown cost", formatUSD(t.JudgeCostUSD), plural(t.UnknownJudgeCost, "verdict"))
-}
-
-// printChanges says how the requests of a run differ from the captured
-// ones: without it, a reader cannot tell what the run compared.
-func printChanges(w io.Writer, o model.Override, cases []model.Case) {
-	changes := replay.ParamChanges(cases, o)
-	if o.Prompt == nil && len(o.PromptPatch) == 0 && len(changes) == 0 {
-		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
-		return
-	}
-	fmt.Fprintln(w, "\nChanged from the captured requests:")
-	if o.Prompt != nil {
-		was := "several prompts"
-		if len(cases) > 0 {
-			was = cases[0].PromptFP
-		}
-		fmt.Fprintf(w, "  system prompt replaced (%s, was %s, now %s)\n", plural(len(cases), "case"), was, model.PromptFingerprint(*o.Prompt))
-	}
-	for _, p := range o.PromptPatch {
-		fmt.Fprintf(w, "  system prompt edited: %q → %q\n", p.Find, p.Replace)
-	}
-	name, value := 0, 0
-	for _, c := range changes {
-		name = max(name, len(c.Name))
-		value = max(value, len([]rune(c.From+" → "+c.To)))
-	}
-	for _, c := range changes {
-		change := c.From + " → " + c.To
-		fmt.Fprintf(w, "  %-*s   %s%s   %s\n", name, c.Name, change, strings.Repeat(" ", value-len([]rune(change))), plural(c.Cases, "case"))
-	}
-}
-
-func plural(n int, word string) string {
-	switch {
-	case n == 1:
-		return "1 " + word
-	case strings.HasSuffix(word, "y"):
-		return fmt.Sprintf("%d %sies", n, strings.TrimSuffix(word, "y"))
-	}
-	return fmt.Sprintf("%d %ss", n, word)
-}
-
-// replayCost says what the replies cost, or "" if there were none. A
-// reply with no price is said to be of unknown cost, with the model
-// named, and is never added in as zero.
-func replayCost(o model.Override, t store.Totals, results []store.Result, cases []model.Case) string {
-	if t.Replayed == 0 {
-		return ""
-	}
-	if t.UnknownCost == 0 {
-		return formatUSD(t.ReplayCostUSD)
-	}
-	byID := make(map[int64]model.Case, len(cases))
-	for _, c := range cases {
-		byID[c.ID] = c
-	}
-	unknown := map[string]int{}
-	for _, res := range results {
-		if c, ok := byID[res.CaseID]; ok && res.Status == store.ResultOK && res.CostUSD == nil {
-			unknown[replay.ReplayModel(c, o)]++
-		}
-	}
-	why := fmt.Sprintf("no complete price for %s; %s", countedNames(unknown), pricingHint)
-	if t.UnknownCost == t.Replayed {
-		return "unknown (" + why + ")"
-	}
-	return fmt.Sprintf("%s for %s; unknown for the other %d (%s)", formatUSD(t.ReplayCostUSD), plural(t.Replayed-t.UnknownCost, "reply"), t.UnknownCost, why)
-}
+func plural(n int, word string) string { return report.Plural(n, word) }
