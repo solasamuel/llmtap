@@ -70,7 +70,7 @@ func TestExternalReferenceFailureIsReportedAsSuch(t *testing.T) {
 				t.Errorf("case %d: status %s", res.CaseID, res.Status)
 			}
 			kinds[res.ErrorKind]++
-			if res.ErrorKind == "external_reference" && (!strings.Contains(res.Error, "file or a container") || !strings.Contains(res.Error, "File not found")) {
+			if res.ErrorKind == "external_reference" && (!strings.Contains(res.Error, "a file or a container") || !strings.Contains(res.Error, "File not found")) {
 				t.Errorf("the error does not explain itself: %s", res.Error)
 			}
 		}

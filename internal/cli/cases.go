@@ -262,6 +262,25 @@ func casesTable(w io.Writer, cases []model.Case) error {
 	return tw.Flush()
 }
 
+// featureNotes says, for the summary of a case, what its provider
+// features mean for a replay.
+func featureNotes(features []string) []string {
+	var notes []string
+	for _, f := range features {
+		switch f {
+		case model.FeatureCacheControl:
+			notes = append(notes, "uses the prompt cache")
+		case model.FeatureSystemInConversation:
+			notes = append(notes, "system message in the conversation: --prompt and --prompt-patch do not change it")
+		case model.FeatureExternalReference:
+			notes = append(notes, "points at a file or a container held by the provider: it replays only while that exists")
+		default:
+			notes = append(notes, f)
+		}
+	}
+	return notes
+}
+
 func showCase(w io.Writer, c model.Case) error {
 	cost := "unknown (no price for this model)"
 	if c.CostUSD != nil {
@@ -282,6 +301,9 @@ func showCase(w io.Writer, c model.Case) error {
 		c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens)
 	fmt.Fprintf(tw, "cost\t%s\n", cost)
 	fmt.Fprintf(tw, "tags\t%s\n", dash(strings.Join(c.Tags, ", ")))
+	if notes := featureNotes(c.Canonical.ProviderFeatures); len(notes) > 0 {
+		fmt.Fprintf(tw, "notes\t%s\n", strings.Join(notes, "\n\t"))
+	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}

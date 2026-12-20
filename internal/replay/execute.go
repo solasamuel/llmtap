@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -21,6 +22,9 @@ const (
 	KindUntranslatable = "untranslatable" // the case cannot be sent to another provider
 	KindBuild          = "build"          // the request could not be built
 	KindBadResponse    = "bad_response"   // a 2xx reply that is not a response
+	// KindExternalReference: the provider refused a case that points at a
+	// file or a container it held when the case was captured.
+	KindExternalReference = "external_reference"
 )
 
 // Why a run ended before every case had a result.
@@ -348,6 +352,9 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 		}
 		if pe.Kind == provider.KindCancelled {
 			return res, false
+		}
+		if pe.Kind == provider.KindRejected && slices.Contains(c.Canonical.ProviderFeatures, model.FeatureExternalReference) {
+			return fail(KindExternalReference, "the case points at a file or a container held by the provider, which is gone or belongs to another account: "+pe.Error())
 		}
 		return fail(string(pe.Kind), pe.Error())
 	}

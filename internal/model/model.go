@@ -80,6 +80,21 @@ type Conversation struct {
 	ProviderFeatures []string `json:"provider_features,omitempty"`
 }
 
+// Provider features llmtap names. A case with any of them cannot be
+// replayed against another provider.
+const (
+	// FeatureCacheControl: the request marks content for the prompt cache.
+	FeatureCacheControl = "cache_control"
+	// FeatureSystemInConversation: a system message sits among the turns.
+	// It is part of the conversation, not of the system prompt, and a
+	// prompt override does not reach it.
+	FeatureSystemInConversation = "system_in_conversation"
+	// FeatureExternalReference: the request points at a file or a
+	// container the provider holds. The case replays only while that
+	// still exists, and only for the account that owns it.
+	FeatureExternalReference = "external_reference"
+)
+
 // Roles of a Message. A provider role with no canonical equivalent is kept
 // as the provider spelled it.
 const (

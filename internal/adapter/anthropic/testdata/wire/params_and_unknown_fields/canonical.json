@@ -67,6 +67,9 @@
           }
         ]
       }
+    ],
+    "provider_features": [
+      "system_in_conversation"
     ]
   },
   "output": {

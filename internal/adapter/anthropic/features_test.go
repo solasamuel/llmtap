@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -81,7 +82,12 @@ func TestSystemMessageInTheConversation(t *testing.T) {
 		if err := json.Unmarshal(c.Request, &want); err != nil {
 			t.Fatal(err)
 		}
-		if got.System != "You are a sales agent." || len(got.Messages) != 4 || string(got.Messages[2]) != string(want.Messages[2]) {
+		var gotMsg, wantMsg any
+		if len(got.Messages) == 4 {
+			_ = json.Unmarshal(got.Messages[2], &gotMsg)
+			_ = json.Unmarshal(want.Messages[2], &wantMsg)
+		}
+		if got.System != "You are a sales agent." || len(got.Messages) != 4 || !reflect.DeepEqual(gotMsg, wantMsg) {
 			t.Errorf("%s: system %q, message 3 %s", name, got.System, got.Messages[2])
 		}
 	}
