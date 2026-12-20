@@ -71,13 +71,13 @@ func connect(t *testing.T, b Backend, o Options, co *mcp.ClientOptions) *mcp.Cli
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	st, ct := mcp.NewInMemoryTransports()
-	served := make(chan error, 1)
+	served := make(chan struct{})
 	server := New(b, o)
 	ss, err := server.Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	go func() { served <- ss.Wait() }()
+	go func() { _ = ss.Wait(); close(served) }()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, co).Connect(ctx, ct, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -411,8 +411,8 @@ func TestServeWritesOnlyProtocolFrames(t *testing.T) {
 	go func() { done <- Serve(context.Background(), b, Options{Version: "1", Log: log}, inR, &out) }()
 
 	for _, frame := range []string{
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`,
-		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`, //nolint:misspell // the protocol's spelling
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`, //nolint:misspell // the protocol's spelling
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"cases","arguments":{}}}`,
 		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"replay_regression","arguments":{"prompt":"p"}}}`,
