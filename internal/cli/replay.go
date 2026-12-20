@@ -118,6 +118,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
 	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1")
 	bind(fs, "judge-model", "judge.model", "the judge: `provider:model`, or a model id (default: a current Claude model that is not under test)")
+	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
 	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
 	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
@@ -281,7 +282,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	prices := a.prices()
 	est := replay.Estimate(cases, override, prices.Cost)
-	judging := estimateJudge(cases, jm, prices)
+	judging := estimateJudge(cases, jm, prices, a.cfg.Judge.Votes)
 	if err := a.checkCap(est, judging, f.allowUnknownCost); err != nil {
 		return err
 	}
@@ -374,11 +375,11 @@ type judgeEstimate struct {
 	priced  bool
 }
 
-// estimateJudge assumes one judge call per case, each shown the request
+// estimateJudge assumes one judge call per case and vote, each shown the request
 // and two answers as long as the captured one. It is an upper bound in
 // one way, since identical answers are never sent, and not in another,
 // since a judge that thinks first writes more than a verdict.
-func estimateJudge(cases []model.Case, jm *judge.Model, prices pricing.Table) judgeEstimate {
+func estimateJudge(cases []model.Case, jm *judge.Model, prices pricing.Table, votes int) judgeEstimate {
 	est := judgeEstimate{model: jm}
 	if jm == nil {
 		return est
@@ -387,10 +388,11 @@ func estimateJudge(cases []model.Case, jm *judge.Model, prices pricing.Table) ju
 	var u model.Usage
 	for _, c := range cases {
 		request := c.Usage.InputTokens + c.Usage.CacheReadTokens + c.Usage.CacheWriteTokens
-		u.InputTokens += min(request, int64(judge.DefaultLimits.ContextTokens)) + 2*min(c.Usage.OutputTokens, int64(judge.DefaultLimits.OutputTokens)) + overhead
-		u.OutputTokens += verdict
+		in := min(request, int64(judge.DefaultLimits.ContextTokens)) + 2*min(c.Usage.OutputTokens, int64(judge.DefaultLimits.OutputTokens)) + overhead
+		u.InputTokens += in * int64(votes)
+		u.OutputTokens += verdict * int64(votes)
 	}
-	est.calls = len(cases)
+	est.calls = len(cases) * votes
 	est.costUSD, est.priced = prices.Cost(jm.Name, u)
 	return est
 }
@@ -511,7 +513,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 		fmt.Fprintf(a.stdout, "Run %s has nothing left to replay%s.\n\n", run.ID, map[bool]string{true: " or to judge"}[jm != nil])
 		return a.execute(ctx, se)
 	}
-	judging := estimateJudge(append(append([]model.Case(nil), todo...), unjudged...), jm, se.prices)
+	judging := estimateJudge(append(append([]model.Case(nil), todo...), unjudged...), jm, se.prices, a.cfg.Judge.Votes)
 	if err := a.checkCap(replay.Estimate(todo, run.Override, se.prices.Cost), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
@@ -608,7 +610,7 @@ func (a *app) execute(ctx context.Context, se session) error {
 	}
 	if se.judge != nil {
 		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,
-			PinTemperature: a.cfg.Judge.TemperatureZero, Price: se.prices.Cost}
+			PinTemperature: a.cfg.Judge.TemperatureZero, Votes: a.cfg.Judge.Votes, Price: se.prices.Cost}
 	}
 	a.log.Info("replay started", "run", run.ID, "cases", len(se.cases), "concurrency", a.cfg.Replay.Concurrency, "judge", run.JudgeModel)
 	out, err := replay.Execute(ctx, opts)
@@ -647,8 +649,10 @@ func (a *app) execute(ctx context.Context, se session) error {
 	}
 	switch {
 	// A regression that was found is a regression, whatever else went
-	// wrong: exit 1 wins over exit 3.
-	case t.Regressed > 0:
+	// wrong: exit 1 wins over exit 3. Not so in a baseline run, where
+	// nothing was changed: what it finds is the judge's noise, which it
+	// exists to measure.
+	case t.Regressed > 0 && !run.Override.IsZero():
 		return exit.Regressionf("%d of %d judged cases regressed (run %s)%s", t.Regressed, t.Equivalent+t.Improved+t.Regressed, run.ID, also)
 	case out.Stopped == replay.StoppedInterrupted:
 		return exit.Runtimef("interrupted: run %s: %s", run.ID, strings.Join(gaps, "; "))
@@ -762,8 +766,39 @@ func printRunSummary(w io.Writer, s summary) {
 		fmt.Fprintln(w, "\nNot judged: these answers have not been compared with the captured ones, so this run says nothing yet about regressions. Pass --judge to compare them.")
 		return
 	}
+	if n := t.Equivalent + t.Improved + t.Regressed; run.Override.IsZero() && n > 0 {
+		fmt.Fprintf(w, "\nNoise floor: %.0f%% (%d of %d judged cases regressed although nothing was changed). This is how often this judge, on this traffic, reports a regression that is only the model answering differently twice.\n",
+			100*float64(t.Regressed)/float64(n), t.Regressed, n)
+	}
 	printVerdicts(w, "Regressed", s.verdicts, func(v store.Verdict) bool { return v.Status == store.VerdictOK && v.Outcome == store.OutcomeRegressed })
 	printVerdicts(w, "Judge errors", s.verdicts, func(v store.Verdict) bool { return v.Status != store.VerdictOK })
+
+	// A split vote is shown whichever way it went: the majority passing a
+	// case does not make the dissent uninteresting.
+	listed := 0
+	for _, v := range s.verdicts {
+		if !splitVotes(v.Votes) {
+			continue
+		}
+		if listed == 0 {
+			fmt.Fprintln(w, "\nSplit votes:")
+		}
+		if listed == maxListed {
+			fmt.Fprintln(w, "  ... and more")
+			break
+		}
+		fmt.Fprintf(w, "  case %-6d %-10s  %s\n", v.CaseID, v.Outcome, strings.Join(v.Votes, ", "))
+		listed++
+	}
+}
+
+func splitVotes(votes []string) bool {
+	for _, v := range votes {
+		if v != votes[0] {
+			return true
+		}
+	}
+	return false
 }
 
 // printVerdicts lists the verdicts that match, the worst score first,
