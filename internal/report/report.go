@@ -44,8 +44,22 @@ type Report struct {
 	NoiseFloor    *float64 `json:"noise_floor,omitempty"` // judged baseline runs: the share judged regressed
 	Changes       []string `json:"changes"`               // how the requests differed from the captured ones
 	Warnings      []string `json:"warnings"`
-	Gate          Gate     `json:"gate"`
-	Cases         []Case   `json:"cases"`
+	// Notes say how the run was sent where that differs from what was
+	// asked for or needs saying: sampling that could not be pinned, what
+	// was done with thinking blocks.
+	Notes []string `json:"notes,omitempty"`
+	Gate  Gate     `json:"gate"`
+	Cases []Case   `json:"cases"`
+	// Skipped are selected cases that were left out of the run because the
+	// model would have rejected them. They are in none of the counts.
+	Skipped []Skipped `json:"skipped,omitempty"`
+}
+
+// Skipped is a case that was not sent, and why.
+type Skipped struct {
+	ID     int64         `json:"id"`
+	Model  string        `json:"model"` // the model it would have been replayed on
+	Issues []store.Issue `json:"issues"`
 }
 
 // Run identifies the run and says what it did.
@@ -113,8 +127,18 @@ type Case struct {
 	LatencyMs    int64    `json:"latency_ms,omitempty"`
 	CostUSD      *float64 `json:"cost_usd,omitempty"`
 	JudgeCostUSD *float64 `json:"judge_cost_usd,omitempty"`
-	Original     string   `json:"original,omitempty"` // excerpts, for regressed cases only
-	New          string   `json:"new,omitempty"`
+	// Adapted lists what was rewritten in the request so that the model
+	// would accept it.
+	Adapted []string `json:"adapted,omitempty"`
+	// StopChange is "end_turn → max_tokens" when the new answer stopped
+	// for another reason than the captured one.
+	StopChange string `json:"stop_change,omitempty"`
+	// ServerTools: the request offers tools the provider runs, such as
+	// web search. Their results are live, so the answer can change
+	// between two runs of the same request.
+	ServerTools bool   `json:"server_tools,omitempty"`
+	Original    string `json:"original,omitempty"` // excerpts, for regressed cases only
+	New         string `json:"new,omitempty"`
 }
 
 // Input is everything a report is built from.
@@ -123,6 +147,9 @@ type Input struct {
 	Results  []store.Result
 	Verdicts []store.Verdict
 	Cases    []model.Case // the run's cases from the golden store; any that are gone are reported without a model
+
+	// StopReason gives why a replayed answer stopped, or "".
+	StopReason func(c model.Case, res store.Result) string
 
 	Changes  []string
 	Warnings []string
@@ -156,7 +183,10 @@ func Build(in Input) Report {
 			JudgeModel: run.JudgeModel, JudgePromptHash: run.JudgePromptHash,
 		},
 		Changes: append([]string{}, in.Changes...), Warnings: append([]string{}, in.Warnings...),
-		Cases: []Case{},
+		Cases: []Case{}, Notes: append([]string(nil), run.Compat.Notes...),
+	}
+	for _, s := range run.Compat.Skipped {
+		r.Skipped = append(r.Skipped, Skipped{ID: s.CaseID, Model: s.Model, Issues: s.Issues})
 	}
 	if !run.FinishedAt.IsZero() {
 		end := run.FinishedAt
@@ -190,8 +220,12 @@ func Build(in Input) Report {
 		out := Case{ID: id}
 		if known {
 			out.Model, out.ReplayModel = c.Model, replay.ReplayModel(c, run.Override)
+			for _, tool := range c.Canonical.Tools {
+				out.ServerTools = out.ServerTools || tool.Type != ""
+			}
 		}
 		res, answered := results[id]
+		out.Adapted = res.Adapted
 		switch {
 		case !answered:
 			out.Status = NotAttempted
@@ -202,6 +236,15 @@ func Build(in Input) Report {
 		default:
 			r.Counts.Replayed++
 			out.LatencyMs, out.CostUSD = res.LatencyMs, res.CostUSD
+			if known && in.StopReason != nil {
+				was := c.Output.ProviderStopReason
+				if was == "" {
+					was = c.Output.StopReason
+				}
+				if is := in.StopReason(c, res); was != "" && is != "" && was != is {
+					out.StopChange = was + " → " + is
+				}
+			}
 			if res.CostUSD != nil {
 				r.Cost.ReplayUSD += *res.CostUSD
 			} else {

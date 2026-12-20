@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 
@@ -153,6 +154,7 @@ func (a *app) report(ctx context.Context, id string, f reportFlags) error {
 	var cases []model.Case
 	if len(run.CaseIDs) > 0 {
 		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+		cases = replay.MapModels(cases, run.Compat.ModelMap)
 	}
 	if cerr := golden.Close(); err == nil {
 		err = cerr
@@ -249,7 +251,7 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 	}
 	in := report.Input{
 		Run: run, Results: results, Verdicts: verdicts, Cases: cases, Policy: policy,
-		Changes:  changeLines(run.Override, cases),
+		Changes:  changeLines(run.Override, cases, a.sentOverride(run)),
 		Original: func(c model.Case) string { return judge.RenderOutput(c.Output) },
 		Answer: func(c model.Case, res store.Result) string {
 			ad, ok := adapters().ByName(c.Provider)
@@ -262,12 +264,26 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 			}
 			return judge.RenderOutput(answer)
 		},
+		StopReason: func(c model.Case, res store.Result) string {
+			ad, ok := adapters().ByName(c.Provider)
+			if !ok {
+				return ""
+			}
+			answer, _, err := ad.ParseResponse(res.Response)
+			if err != nil {
+				return ""
+			}
+			return judge.StopName(answer)
+		},
 		// Replies are stored as they arrived. What a report quotes from
 		// them goes through the same rules as a captured case.
 		Scrub: func(s string) string {
 			clean, _ := engine.Text(s)
 			return clean
 		},
+	}
+	if w := stalePrices(); w != "" {
+		in.Warnings = append(in.Warnings, w)
 	}
 	if run.JudgeModel != "" {
 		if jm, err := judge.ParseModel(run.JudgeModel); err == nil {
@@ -307,7 +323,26 @@ func sameModelWarning(jm judge.Model, cases []model.Case, o model.Override) stri
 // changeLines says how the requests of a run differ from the captured
 // ones, a line per change: without it, a reader cannot tell what the run
 // compared. No lines: nothing was changed.
-func changeLines(o model.Override, cases []model.Case) []string {
+// sentOverride gives, for each case of a run, the override its request
+// was built with: the run's, less the temperature where that was only a
+// wish and the model does not take one.
+func (a *app) sentOverride(run store.Run) func(model.Case) model.Override {
+	if _, set := run.Override.Params["temperature"]; !set || !run.Compat.SoftTemperature {
+		return nil
+	}
+	accepts := a.accepts()
+	without := run.Override
+	without.Params = maps.Clone(run.Override.Params)
+	delete(without.Params, "temperature")
+	return func(c model.Case) model.Override {
+		if c.Provider == "anthropic" && !accepts(replay.ReplayModel(c, run.Override)).Sampling {
+			return without
+		}
+		return run.Override
+	}
+}
+
+func changeLines(o model.Override, cases []model.Case, sent func(model.Case) model.Override) []string {
 	var lines []string
 	if o.Prompt != nil {
 		was := "several prompts"
@@ -319,7 +354,10 @@ func changeLines(o model.Override, cases []model.Case) []string {
 	for _, p := range o.PromptPatch {
 		lines = append(lines, fmt.Sprintf("system prompt edited: %q → %q", p.Find, p.Replace))
 	}
-	changes := replay.ParamChanges(cases, o)
+	if sent == nil {
+		sent = func(model.Case) model.Override { return o }
+	}
+	changes := replay.ParamChangesFunc(cases, sent)
 	name, value := 0, 0
 	for _, c := range changes {
 		name = max(name, len(c.Name))

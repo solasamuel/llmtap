@@ -60,6 +60,12 @@ type replayFlags struct {
 	strictJudge   bool
 	judgeModelSet bool // --judge-model was given on the command line
 
+	adapt            bool
+	modelMap         []string
+	lastTurn         bool
+	anthropicVersion string
+	anthropicBetas   []string
+
 	report reportFlags
 }
 
@@ -67,7 +73,7 @@ type replayFlags struct {
 // has its override and its cases, so none of them may be given with
 // --resume.
 var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
-	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run"}
+	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt", "last-turn", "model-map"}
 
 func (a *app) replayCmd() *cobra.Command {
 	var f replayFlags
@@ -83,6 +89,11 @@ pass --baseline to send the cases exactly as they were captured.`,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
 			f.judgeModelSet = cmd.Flags().Changed("judge-model")
+			var err error
+			if a.versionHeaders, err = versionHeaders(f.anthropicVersion, cmd.Flags().Changed("anthropic-version"),
+				f.anthropicBetas, cmd.Flags().Changed("anthropic-beta")); err != nil {
+				return err
+			}
 			if err := f.report.read(cmd); err != nil {
 				return err
 			}
@@ -109,10 +120,13 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringArrayVar(&f.params, "param", nil, "set a request parameter: `name=value`, the value as JSON; null removes it (repeatable)")
 	fs.BoolVar(&f.temperatureZero, "temperature-zero", false, "send temperature 0, unless --param sets temperature")
 	fs.BoolVar(&f.baseline, "baseline", false, "replay the cases unchanged")
+	fs.StringArrayVar(&f.modelMap, "model-map", nil, "replay cases captured through a cloud platform as this Claude API model: `PLATFORM_ID=CLAUDE_MODEL` (repeatable)")
+	fs.BoolVar(&f.adapt, "adapt", false, "rewrite requests the new model would reject where there is an equivalent: sampling parameters removed, a thinking budget made adaptive, a forced tool choice made auto")
 
 	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
 	fs.StringArrayVar(&f.filters, "filter", nil, "only matching cases: `key=value` with key provider, model, tag, text, since or until (repeatable)")
 	fs.StringSliceVar(&f.ids, "ids", nil, "only these case `IDS`, comma-separated")
+	fs.BoolVar(&f.lastTurn, "last-turn", false, "of the selected cases that are turns of one conversation, replay only the last of each")
 	fs.IntVar(&f.limit, "limit", 0, "replay at most `N` cases (0: all)")
 	fs.IntVar(&f.sample, "sample", 0, "replay a random sample of `N` cases (0: all)")
 	fs.Uint64Var(&f.seed, "seed", 1, "seed for --sample; the same seed picks the same cases")
@@ -128,6 +142,8 @@ pass --baseline to send the cases exactly as they were captured.`,
 	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
 	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
 	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
+	fs.StringVar(&f.anthropicVersion, "anthropic-version", "", "send this anthropic-version with Claude cases, in place of the `VERSION` stored with each")
+	fs.StringSliceVar(&f.anthropicBetas, "anthropic-beta", nil, "send these anthropic-beta `NAMES` with Claude cases, in place of the ones stored with each (comma-separated, repeatable)")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
 	f.report.register(cmd)
 	return cmd
@@ -135,6 +151,37 @@ pass --baseline to send the cases exactly as they were captured.`,
 
 // adapters is every provider llmtap can replay against.
 func adapters() adapter.Registry { return adapter.Registry{anthropic.Adapter{}, openai.Adapter{}} }
+
+// parseModelMap reads --model-map values.
+func parseModelMap(values []string) (map[string]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string]string{}
+	for _, v := range values {
+		from, to, ok := strings.Cut(v, "=")
+		from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+		if !ok || from == "" || to == "" {
+			return nil, exit.Usagef("--model-map: %q is not PLATFORM_ID=CLAUDE_MODEL", v)
+		}
+		out[from] = to
+	}
+	return out, nil
+}
+
+// softTemperature reports whether the override's temperature comes from
+// --temperature-zero and not from a --param the user wrote out.
+func (f replayFlags) softTemperature() bool {
+	if !f.temperatureZero {
+		return false
+	}
+	for _, p := range f.params {
+		if name, _, _ := strings.Cut(p, "="); strings.TrimSpace(name) == "temperature" {
+			return false
+		}
+	}
+	return true
+}
 
 // override reads the override flags.
 func (f replayFlags) override() (model.Override, error) {
@@ -209,19 +256,27 @@ func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
 
 // client builds the provider client for the cases, and refuses, before
 // anything is sent, if a provider they need has no API key.
-func (a *app) client(cases []model.Case, jm *judge.Model) (*provider.Client, error) {
-	keys := map[string]string{"anthropic": a.cfg.Keys.Anthropic, "openai": a.cfg.Keys.OpenAI}
+func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (*provider.Client, error) {
+	keys := map[string]string{"openai": a.cfg.Keys.OpenAI}
 	need := map[string]int{}
 	for _, c := range cases {
 		need[c.Provider]++
 	}
 	if jm != nil {
-		if keys[jm.Provider] == "" {
-			return nil, exit.Usagef("%s is not set: the judge (%s) needs it. Set it, or choose another judge with --judge-model", provider.KeyEnv(jm.Provider), jm)
-		}
 		need[jm.Provider] += 0
 	}
-	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Timeout: a.cfg.Replay.Timeout}
+	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Bearer: map[string]bool{}, Timeout: a.cfg.Replay.Timeout}
+	if _, needed := need["anthropic"]; needed {
+		// Looked for only when needed: it may mean running the ant CLI.
+		cred, _ := a.claudeCredential(ctx)
+		keys["anthropic"], c.Bearer["anthropic"] = cred.secret, cred.bearer
+	}
+	if jm != nil && keys[jm.Provider] == "" {
+		if jm.Provider == "anthropic" {
+			return nil, exit.Usagef("no Claude API credential: the judge (%s) needs one. %s, or choose another judge with --judge-model", jm, signIn)
+		}
+		return nil, exit.Usagef("%s is not set: the judge (%s) needs it. Set it, or choose another judge with --judge-model", provider.KeyEnv(jm.Provider), jm)
+	}
 	names := make([]string, 0, len(need))
 	for name := range need {
 		names = append(names, name)
@@ -232,6 +287,8 @@ func (a *app) client(cases []model.Case, jm *judge.Model) (*provider.Client, err
 		switch {
 		case env == "":
 			return nil, exit.Usagef("%d selected cases were captured from %q, which llmtap cannot replay against", need[name], name)
+		case keys[name] == "" && name == "anthropic":
+			return nil, exit.Usagef("no Claude API credential: one is needed to replay the %d selected anthropic cases. %s", need[name], signIn)
 		case keys[name] == "":
 			return nil, exit.Usagef("%s is not set: it is needed to replay the %d selected %s cases", env, need[name], name)
 		}
@@ -284,8 +341,19 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if len(cases) == 0 {
 		return exit.Usagef("no cases in %s match the selection", a.cfg.Store)
 	}
+	if f.lastTurn {
+		cases = replay.LastTurns(cases)
+	}
 	if err := replay.CheckPromptTarget(cases, override); err != nil {
 		return exit.WithKind(exit.KindUsage, err)
+	}
+	modelMap, err := parseModelMap(f.modelMap)
+	if err != nil {
+		return err
+	}
+	cases, compat, err := a.preflight(cases, override, store.Compat{Adapt: f.adapt, SoftTemperature: f.softTemperature(), ModelMap: modelMap})
+	if err != nil {
+		return err
 	}
 	var jm *judge.Model
 	warning := ""
@@ -302,12 +370,24 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	if f.dryRun {
 		printDryRun(a.stdout, cases, override, est, judging)
+		if len(compat.Skipped) > 0 {
+			fmt.Fprintf(a.stdout, "  %s left out as incompatible with the model: %s\n", plural(len(compat.Skipped), "case"), skippedSummary(compat.Skipped))
+			if !f.adapt {
+				fmt.Fprintln(a.stdout, "  --adapt rewrites the requests that have an equivalent the model accepts")
+			}
+		}
+		for _, note := range compat.Notes {
+			fmt.Fprintf(a.stdout, "  Note: %s.\n", note)
+		}
+		if w := stalePrices(); w != "" {
+			fmt.Fprintf(a.stdout, "  Warning: %s.\n", w)
+		}
 		if warning != "" {
 			fmt.Fprintf(a.stdout, "\nWarning: %s.\n", warning)
 		}
 		return nil
 	}
-	client, err := a.client(cases, jm)
+	client, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return err
 	}
@@ -324,7 +404,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	for i, c := range cases {
 		ids[i] = c.ID
 	}
-	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version}
+	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat}
 	if jm != nil {
 		run.JudgeModel, run.JudgePromptHash = jm.String(), judge.PromptHash()
 	}
@@ -461,6 +541,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	var cases []model.Case
 	if len(run.CaseIDs) > 0 {
 		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+		cases = replay.MapModels(cases, run.Compat.ModelMap)
 	}
 	if cerr := golden.Close(); err == nil {
 		err = cerr
@@ -533,7 +614,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	if err := a.checkCap(replay.Estimate(todo, run.Override, se.prices.Cost), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
-	if se.client, err = a.client(todo, jm); err != nil {
+	if se.client, err = a.client(ctx, todo, jm); err != nil {
 		return err
 	}
 	if jm != nil && run.JudgeModel == "" {
@@ -550,9 +631,18 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 func (a *app) prices() pricing.Table {
 	extra := make(map[string]pricing.Price, len(a.cfg.Pricing))
 	for name, p := range a.cfg.Pricing {
-		extra[name] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite}
+		extra[name] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite, CacheWrite1h: p.CacheWrite1h}
 	}
 	return pricing.Default().With(extra)
+}
+
+// stalePrices is the warning for a price table that has not been checked
+// for a while, or "".
+func stalePrices() string {
+	if !pricing.Stale(pricing.Now()) {
+		return ""
+	}
+	return "the price table was checked on " + pricing.AsOf + ", more than 90 days ago, so costs may be out of date. Current prices can be set under pricing: in llmtap.yaml"
 }
 
 func formatUSD(v float64) string { return report.USD(v) }
@@ -599,7 +689,7 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 		fmt.Fprintf(w, "  estimated judge cost: up to %s (%s to %s; answers identical to the captured ones are not sent)\n",
 			formatUSD(judging.costUSD), plural(judging.calls, "call"), judging.model)
 	}
-	if lines := changeLines(o, cases); len(lines) == 0 {
+	if lines := changeLines(o, cases, nil); len(lines) == 0 {
 		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
 	} else {
 		fmt.Fprintln(w, "\nChanged from the captured requests:")
@@ -636,7 +726,7 @@ func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (rep
 		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
-		Progress: se.progress,
+		Progress: se.progress, Headers: a.versionHeaders, Caps: a.accepts(), Compat: run.Compat,
 	}
 	if se.judge != nil {
 		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,

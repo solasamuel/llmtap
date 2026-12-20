@@ -44,6 +44,9 @@ type Config struct {
 	Judge    Judge            `yaml:"judge"`
 	MCP      MCP              `yaml:"mcp"`
 	Pricing  map[string]Price `yaml:"pricing"`
+	// Models says what a model accepts, over llmtap's own table: for a
+	// model the table does not list, or one it has wrong.
+	Models map[string]Model `yaml:"models"`
 
 	// Keys come from the environment and are never serialised.
 	Keys Keys `yaml:"-"`
@@ -61,6 +64,11 @@ type Capture struct {
 	// Tags label every case a record session stores.
 	Tags         []string      `yaml:"tags"`
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
+	// Models and Rate limit what is stored: only these models (ids, or
+	// patterns with *), and only this share of requests. Everything is
+	// proxied either way.
+	Models []string `yaml:"models"`
+	Rate   float64  `yaml:"rate"`
 }
 
 type Redact struct {
@@ -109,12 +117,28 @@ type Price struct {
 	Output     float64  `yaml:"output"`
 	CacheRead  *float64 `yaml:"cache_read,omitempty"`
 	CacheWrite *float64 `yaml:"cache_write,omitempty"`
+	// CacheWrite1h is the rate for cache writes kept an hour.
+	CacheWrite1h *float64 `yaml:"cache_write_1h,omitempty"`
+}
+
+// Model overrides what llmtap believes a model accepts. A field left
+// out keeps the table's value.
+type Model struct {
+	Sampling         *bool `yaml:"sampling,omitempty"`           // temperature, top_p, top_k
+	ThinkingBudget   *bool `yaml:"thinking_budget,omitempty"`    // thinking with budget_tokens
+	ThinkingAdaptive *bool `yaml:"thinking_adaptive,omitempty"`  // adaptive thinking
+	ThinkingDisabled *bool `yaml:"thinking_disabled,omitempty"`  // thinking turned off
+	ForcedToolChoice *bool `yaml:"forced_tool_choice,omitempty"` // tool_choice any or tool
+	Prefill          *bool `yaml:"prefill,omitempty"`            // a last assistant turn
 }
 
 // Keys holds provider API keys.
 type Keys struct {
 	Anthropic string
-	OpenAI    string
+	// AnthropicAuthToken is an OAuth access token for the Claude API,
+	// from ANTHROPIC_AUTH_TOKEN. It is used when there is no API key.
+	AnthropicAuthToken string
+	OpenAI             string
 }
 
 // Default returns the built-in defaults.
@@ -123,7 +147,7 @@ func Default() *Config {
 		Listen:   "127.0.0.1:7070",
 		StateDir: ".llmtap",
 		Log:      Log{Level: "info", Format: "text"},
-		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second},
+		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second, Models: []string{}, Rate: 1},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
 		Judge:    Judge{TemperatureZero: true, Votes: 1},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
@@ -166,6 +190,19 @@ var setters = map[string]func(*Config, string) error{
 			}
 		}
 		return nil
+	},
+	"capture.models": func(c *Config, v string) error {
+		c.Capture.Models = []string{}
+		for _, m := range strings.Split(v, ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				c.Capture.Models = append(c.Capture.Models, m)
+			}
+		}
+		return nil
+	},
+	"capture.rate": func(c *Config, v string) (err error) {
+		c.Capture.Rate, err = strconv.ParseFloat(v, 64)
+		return
 	},
 	"capture.drain_timeout": func(c *Config, v string) (err error) {
 		c.Capture.DrainTimeout, err = time.ParseDuration(v)
@@ -238,6 +275,7 @@ func Load(o Options) (*Config, error) {
 		}
 	}
 	c.Keys.Anthropic, _ = env("ANTHROPIC_API_KEY")
+	c.Keys.AnthropicAuthToken, _ = env("ANTHROPIC_AUTH_TOKEN")
 	c.Keys.OpenAI, _ = env("OPENAI_API_KEY")
 
 	if err := c.Validate(); err != nil {
@@ -335,6 +373,7 @@ func (c *Config) Validate() error {
 		{"capture.max_bytes", c.Capture.MaxBytes > 0, "greater than 0"},
 		{"capture.queue", c.Capture.Queue > 0, "greater than 0"},
 		{"capture.drain_timeout", c.Capture.DrainTimeout >= 0, "0 or more"},
+		{"capture.rate", c.Capture.Rate > 0 && c.Capture.Rate <= 1, "above 0 and at most 1"},
 		{"replay.concurrency", c.Replay.Concurrency > 0, "greater than 0"},
 		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
 		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
@@ -355,6 +394,9 @@ func (c *Config) Validate() error {
 		if p.CacheWrite != nil {
 			rates["cache_write"] = *p.CacheWrite
 		}
+		if p.CacheWrite1h != nil {
+			rates["cache_write_1h"] = *p.CacheWrite1h
+		}
 		for field, v := range rates {
 			if v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 				return exit.Usagef("pricing.%s.%s: must be 0 or more", name, field)
@@ -362,6 +404,11 @@ func (c *Config) Validate() error {
 		}
 		if strings.TrimSpace(name) == "" {
 			return exit.Usagef("pricing: a model name is empty")
+		}
+	}
+	for name := range c.Models {
+		if strings.TrimSpace(name) == "" {
+			return exit.Usagef("models: a model name is empty")
 		}
 	}
 	if strings.TrimSpace(c.StateDir) == "" {

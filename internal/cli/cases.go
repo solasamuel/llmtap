@@ -16,6 +16,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/replay"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -76,6 +77,7 @@ type listedCase struct {
 	Provider      string      `json:"provider"`
 	Endpoint      string      `json:"endpoint"`
 	Model         string      `json:"model"`
+	Platform      string      `json:"platform,omitempty"` // the cloud platform it was captured through, if any
 	PromptFP      string      `json:"prompt_fp"`
 	RequestHash   string      `json:"request_hash"`
 	Copy          int         `json:"copy"`
@@ -128,7 +130,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Model: c.Model,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -141,6 +143,7 @@ func (a *app) casesCmd() *cobra.Command {
 		f            store.Filter
 		since, until string
 		asJSON       bool
+		grouped      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "cases",
@@ -173,6 +176,9 @@ func (a *app) casesCmd() *cobra.Command {
 			total, err := g.Count(cmd.Context(), f)
 			if err != nil {
 				return err
+			}
+			if grouped {
+				return printConversations(a.stdout, replay.Conversations(cases), total, asJSON)
 			}
 			if asJSON {
 				out := caseList{Total: total, Offset: f.Offset, Cases: make([]listedCase, len(cases))}
@@ -211,6 +217,7 @@ func (a *app) casesCmd() *cobra.Command {
 	fl.StringVar(&f.Text, "text", "", "only cases whose prompt, messages, tool inputs or output contain this text")
 	fl.IntVar(&f.Limit, "limit", defaultLimit, "most cases to list; 0 for all")
 	fl.IntVar(&f.Offset, "offset", 0, "skip this many cases first")
+	fl.BoolVar(&grouped, "conversations", false, "group the listed cases that are successive turns of one conversation, each request extending the one before")
 
 	show := &cobra.Command{
 		Use:   "show ID",
@@ -262,6 +269,59 @@ func casesTable(w io.Writer, cases []model.Case) error {
 	return tw.Flush()
 }
 
+// conversationList is what `cases --conversations --json` prints.
+type conversationList struct {
+	Total         int                  `json:"total"` // cases matching the filter
+	Conversations []listedConversation `json:"conversations"`
+}
+
+type listedConversation struct {
+	Turns int     `json:"turns"`
+	Cases []int64 `json:"cases"` // in turn order; the last is the one replay --last-turn sends
+}
+
+func printConversations(w io.Writer, groups [][]model.Case, total int, asJSON bool) error {
+	if asJSON {
+		out := conversationList{Total: total, Conversations: make([]listedConversation, len(groups))}
+		for i, g := range groups {
+			out.Conversations[i] = listedConversation{Turns: len(g), Cases: make([]int64, len(g))}
+			for j, c := range g {
+				out.Conversations[i].Cases[j] = c.ID
+			}
+		}
+		return printJSON(w, out)
+	}
+	for i, g := range groups {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "conversation %d: %s, cases %d to %d\n", i+1, plural(len(g), "turn"), g[0].ID, g[len(g)-1].ID)
+		if err := casesTable(w, g); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// featureNotes says, for the summary of a case, what its provider
+// features mean for a replay.
+func featureNotes(features []string) []string {
+	var notes []string
+	for _, f := range features {
+		switch f {
+		case model.FeatureCacheControl:
+			notes = append(notes, "uses the prompt cache")
+		case model.FeatureSystemInConversation:
+			notes = append(notes, "system message in the conversation: --prompt and --prompt-patch do not change it")
+		case model.FeatureExternalReference:
+			notes = append(notes, "points at a file or a container held by the provider: it replays only while that exists")
+		default:
+			notes = append(notes, f)
+		}
+	}
+	return notes
+}
+
 func showCase(w io.Writer, c model.Case) error {
 	cost := "unknown (no price for this model)"
 	if c.CostUSD != nil {
@@ -273,6 +333,9 @@ func showCase(w io.Writer, c model.Case) error {
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "case %d\t%s  %s  %s\n", c.ID, c.Provider, c.Model, c.Endpoint)
+	if p := c.Canonical.Platform; p != "" {
+		fmt.Fprintf(tw, "platform\t%s (stored as a Claude API request; a replay goes to the Claude API)\n", p)
+	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
 	fmt.Fprintf(tw, "prompt\t%s\n", c.PromptFP)
 	fmt.Fprintf(tw, "request hash\t%s\n", c.RequestHash)
@@ -282,6 +345,9 @@ func showCase(w io.Writer, c model.Case) error {
 		c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens)
 	fmt.Fprintf(tw, "cost\t%s\n", cost)
 	fmt.Fprintf(tw, "tags\t%s\n", dash(strings.Join(c.Tags, ", ")))
+	if notes := featureNotes(c.Canonical.ProviderFeatures); len(notes) > 0 {
+		fmt.Fprintf(tw, "notes\t%s\n", strings.Join(notes, "\n\t"))
+	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}

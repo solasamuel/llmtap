@@ -124,7 +124,10 @@ type Request struct {
 	// Headers are the headers stored with the case. Only the provider's
 	// own versioning headers among them are sent.
 	Headers map[string][]string
-	Body    []byte
+	// Override replaces stored headers, for the provider's versioning
+	// headers only: nothing else in it is sent.
+	Override http.Header
+	Body     []byte
 }
 
 // Response is a successful reply.
@@ -139,6 +142,10 @@ type Response struct {
 type Client struct {
 	BaseURL map[string]*url.URL // by provider
 	Keys    map[string]string   // by provider
+	// Bearer marks a provider whose credential in Keys is an OAuth access
+	// token, sent as "Authorization: Bearer" where the provider's API key
+	// would have its own header.
+	Bearer map[string]bool
 	// Timeout bounds each attempt, from sending the request to reading the
 	// last byte of the response. Zero means no bound.
 	Timeout time.Duration
@@ -241,7 +248,7 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	case base == nil:
 		return Response{}, &Error{Kind: KindRejected, Message: "no base URL for " + req.Provider}
 	case key == "":
-		return Response{}, &Error{Kind: KindAuth, Message: s.keyEnv + " is not set"}
+		return Response{}, &Error{Kind: KindAuth, Message: "no credential for " + req.Provider}
 	case !strings.HasPrefix(req.Endpoint, "/"):
 		return Response{}, &Error{Kind: KindRejected, Message: "the case's endpoint is not a path"}
 	}
@@ -256,10 +263,17 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		if values := stored.Values(name); len(values) > 0 {
 			header[name] = append([]string(nil), values...)
 		}
+		if values := req.Override.Values(name); len(values) > 0 {
+			header[name] = append([]string(nil), values...)
+		}
 	}
 	header.Set("Content-Type", "application/json")
 	header.Set("User-Agent", UserAgent)
-	s.auth(header, key)
+	if c.Bearer[req.Provider] {
+		header.Set("Authorization", "Bearer "+key)
+	} else {
+		s.auth(header, key)
+	}
 
 	for attempt := 1; ; attempt++ {
 		body, latency, err := c.attempt(ctx, target, header, req.Body)

@@ -105,6 +105,81 @@ The report is printed when the run ends. `llmtap report` prints the latest run a
 | 2 | The command is wrong: a flag, the configuration, a missing key |
 | 3 | The run could not finish: provider or judge errors, the cost limit, an interrupt |
 
+## Working with Claude
+
+### Credentials
+
+`llmtap record` forwards whatever your application sends (`x-api-key`, a bearer token, a workspace id) and stores none of it.
+
+`llmtap replay` and the judge make their own calls and look for a credential in this order:
+
+1. `ANTHROPIC_API_KEY`
+2. `ANTHROPIC_AUTH_TOKEN`, sent as a bearer token
+3. the profile you are signed in to with the `ant` CLI, if it is installed
+
+With none of them, replay stops before sending anything. Sign in with `ant auth login`, or set `ANTHROPIC_API_KEY`.
+
+A case is replayed with the `anthropic-version` and `anthropic-beta` headers it was captured with. `--anthropic-version` and `--anthropic-beta` replace them.
+
+### Recording Claude Code or an Agent SDK application
+
+```sh
+llmtap record --upstream https://api.anthropic.com --store cases.db --capture-model 'claude-opus-*' --capture-rate 0.2
+```
+
+Then start the agent with `ANTHROPIC_BASE_URL=http://127.0.0.1:7070`. It works whether the agent uses an API key or is signed in.
+
+An agent sends the whole conversation again at every step, so a session produces many cases that differ by one turn. `--capture-model` stores only the models you name and `--capture-rate` only a share of the requests; everything is still proxied. Afterwards:
+
+```sh
+llmtap cases --store cases.db --conversations
+llmtap replay --store cases.db --model claude-sonnet-5-5 --last-turn --judge
+```
+
+`--conversations` groups the turns of each conversation, and `--last-turn` replays only the last turn of each.
+
+### Replaying on another model
+
+Models differ in what they accept. Before a replay with `--model` sends anything, llmtap checks each request against a built-in table of what each Claude model accepts and leaves out the cases the new model would reject, listing them by reason. They are not counted as failures.
+
+```sh
+llmtap replay --store cases.db --model claude-opus-5-5 --adapt --judge
+```
+
+`--adapt` rewrites what has an equivalent: sampling parameters are removed, a fixed thinking budget becomes adaptive thinking, and a forced tool choice becomes `auto`. Each rewrite is listed against its case. A request that ends with an assistant turn (a prefill) has no equivalent and stays skipped.
+
+`--temperature-zero` is left out, with a warning, on models that reject `temperature`. Their answers vary from run to run, so run a baseline to see how much.
+
+To describe a model llmtap does not know, or to correct the table:
+
+```yaml
+models:
+  my-new-model:
+    sampling: false
+    thinking_budget: false
+    forced_tool_choice: false
+    prefill: false
+```
+
+### What the report tells you about Claude answers
+
+- An answer that was given before and is now refused is a regression, with the refusal category, and no judge call is made. Refused both times is equivalent.
+- An answer that now stops for another reason (cut off at the token limit, a paused turn) is listed, and the judge is told.
+- Thinking is never shown to the judge and never appears in a report. Thinking blocks in a conversation's history are sent as stored.
+- Regressions in cases that use tools Anthropic runs (web search, code execution) are listed apart: their results are live and can change with no change of yours.
+
+### Bedrock, Vertex AI, Foundry and Claude Platform on AWS
+
+Point `--upstream` at the platform's endpoint. Calls are stored as Claude API requests with the platform recorded. Bedrock's binary stream framing is decoded; a stream llmtap cannot decode is skipped, never stored in part.
+
+A replay goes to the Claude API, not to the platform, and needs to be told which model a platform id means:
+
+```sh
+llmtap replay --store cases.db --baseline --model-map 'us.anthropic.claude-opus-5-5-v1:0=claude-opus-5-5'
+```
+
+Two limits. Requests signed with AWS SigV4 are signed for the host they are sent to, so they fail when sent through any proxy that forwards to another host, llmtap included: use a Bedrock API key (bearer token) while recording. And Bedrock and Vertex AI set their own prices, so llmtap reports the cost of traffic recorded there as unknown.
+
 ## In CI
 
 ```yaml
@@ -213,8 +288,9 @@ pricing:              # USD per million tokens, for models llmtap has no price f
 - **Redacted values are replayed as placeholders.** A prompt whose behaviour depends on a redacted value is not exercised faithfully.
 - **Redaction does not find free-text personal data**, and `llmtap scan`, which will re-check a store against new rules, is not implemented yet.
 - **The judge is a model.** It is biased towards its own output, noisy and sometimes wrong. See above.
+- **Requests that continue a server-held thread are not stored**: they hold only part of the conversation. Cases that point at an uploaded file or a container replay only while it exists.
 - **Only the Anthropic Messages API and the OpenAI Chat Completions API are recorded.** Other endpoints pass through the proxy and are not stored.
-- **Built-in prices cover current Claude models only.** Add others under `pricing:`. Without a price, a cost limit cannot be enforced and the run is refused unless you pass `--allow-unknown-cost`.
+- **Built-in prices cover Claude models on Anthropic's API only**, as published on the date `llmtap replay --dry-run` prints; llmtap warns when that is more than 90 days ago. Add others under `pricing:`. Without a price, a cost limit cannot be enforced and the run is refused unless you pass `--allow-unknown-cost`.
 - **One machine, one user.** The proxy has no authentication. It listens on `127.0.0.1` by default; do not expose it.
 - **Not yet verified against live providers in this repository's tests.** The test suite runs against a fake provider.
 

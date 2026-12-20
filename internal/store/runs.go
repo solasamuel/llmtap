@@ -64,6 +64,40 @@ type Run struct {
 	JudgePromptHash string  `json:"judge_prompt_hash"`
 	Version         string  `json:"llmtap_version"`
 	Totals          Totals  `json:"totals"`
+	// Compat is what the pre-flight check decided before the run started.
+	Compat Compat `json:"compat"`
+}
+
+// Compat records how a run deals with what its model does not accept. It
+// is decided once, before the first request, and a resumed run keeps it.
+type Compat struct {
+	// Adapt: requests are rewritten where the model has an equivalent.
+	Adapt bool `json:"adapt,omitempty"`
+	// SoftTemperature: the override's temperature came from
+	// --temperature-zero, a request to pin sampling where that is
+	// possible. It is left out for a model that rejects it.
+	SoftTemperature bool `json:"soft_temperature,omitempty"`
+	// Skipped are the selected cases that are not part of the run because
+	// the model would reject them. They are not in CaseIDs.
+	Skipped []Skipped `json:"skipped,omitempty"`
+	// ModelMap gives, for cases captured through a cloud platform, the
+	// Claude API model each platform model id is replayed as.
+	ModelMap map[string]string `json:"model_map,omitempty"`
+	// Notes are things the report should say about how the run was sent.
+	Notes []string `json:"notes,omitempty"`
+}
+
+// Skipped is a case left out of a run, and why.
+type Skipped struct {
+	CaseID int64   `json:"id"`
+	Model  string  `json:"model"` // the model it would have been replayed on
+	Issues []Issue `json:"issues"`
+}
+
+// Issue is one reason a model would reject a request.
+type Issue struct {
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
 }
 
 // Totals summarises a finished run.
@@ -101,6 +135,9 @@ type Result struct {
 	LatencyMs int64           `json:"latency_ms"`
 	Usage     model.Usage     `json:"usage"`
 	CostUSD   *float64        `json:"cost_usd"` // nil: unknown
+	// Adapted lists what was rewritten in the request so that the model
+	// would accept it. Empty when it was sent as the override left it.
+	Adapted []string `json:"adapted,omitempty"`
 }
 
 // Verdict statuses, outcomes and sources.
@@ -166,8 +203,8 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 	if run.CaseIDs == nil {
 		run.CaseIDs = []int64{}
 	}
-	enc := make([]string, 0, 4)
-	for _, v := range []any{run.Override, run.Filter, run.Totals, run.CaseIDs} {
+	enc := make([]string, 0, 5)
+	for _, v := range []any{run.Override, run.Filter, run.Totals, run.CaseIDs, run.Compat} {
 		b, err := jsonx.Marshal(v)
 		if err != nil {
 			return Run{}, fmt.Errorf("store: encode run: %w", err)
@@ -175,9 +212,9 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 		enc = append(enc, string(b))
 	}
 	_, err := r.db.w.ExecContext(ctx, `INSERT INTO runs
-  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2])
+  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2], enc[4])
 	if err != nil {
 		return Run{}, fmt.Errorf("store: create run %s: %w", run.ID, err)
 	}
@@ -225,13 +262,13 @@ func (r *Runs) SetJudge(ctx context.Context, id, judgeModel, promptHash string) 
 	return nil
 }
 
-const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals FROM runs`
+const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat FROM runs`
 
 func scanRun(s scanner) (Run, error) {
 	var run Run
-	var started, override, filter, caseIDs, totals string
+	var started, override, filter, caseIDs, totals, compat string
 	var finished sql.NullString
-	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals); err != nil {
+	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals, &compat); err != nil {
 		return Run{}, err
 	}
 	var err error
@@ -246,7 +283,7 @@ func scanRun(s scanner) (Run, error) {
 	for column, into := range map[string]struct {
 		text string
 		v    any
-	}{"override": {override, &run.Override}, "filter": {filter, &run.Filter}, "totals": {totals, &run.Totals}, "case_ids": {caseIDs, &run.CaseIDs}} {
+	}{"override": {override, &run.Override}, "filter": {filter, &run.Filter}, "totals": {totals, &run.Totals}, "case_ids": {caseIDs, &run.CaseIDs}, "compat": {compat, &run.Compat}} {
 		if err := json.Unmarshal([]byte(into.text), into.v); err != nil {
 			return Run{}, fmt.Errorf("run %s: %s: %w", run.ID, column, err)
 		}
@@ -313,11 +350,19 @@ func (r *Runs) SaveResult(ctx context.Context, res Result) error {
 	if res.CostUSD != nil {
 		cost = *res.CostUSD
 	}
-	_, err := r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
-  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	adapted := res.Adapted
+	if adapted == nil {
+		adapted = []string{}
+	}
+	adaptedJSON, err := jsonx.Marshal(adapted)
+	if err != nil {
+		return fmt.Errorf("store: encode result of case %d: %w", res.CaseID, err)
+	}
+	_, err = r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
+  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		res.RunID, res.CaseID, res.Status, response, res.ErrorKind, res.Error, res.LatencyMs,
-		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost)
+		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON))
 	if err != nil {
 		return fmt.Errorf("store: save result of case %d in run %s: %w", res.CaseID, res.RunID, err)
 	}
@@ -327,7 +372,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // Results returns a run's results, ordered by case id.
 func (r *Runs) Results(ctx context.Context, runID string) ([]Result, error) {
 	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error_kind, error, latency_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted
 FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
 		return nil, err
@@ -338,9 +383,16 @@ FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 		var res Result
 		var response sql.NullString
 		var cost sql.NullFloat64
+		var adapted string
 		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.ErrorKind, &res.Error, &res.LatencyMs,
-			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost); err != nil {
+			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(adapted), &res.Adapted); err != nil {
+			return nil, fmt.Errorf("result of case %d in run %s: adapted: %w", res.CaseID, runID, err)
+		}
+		if len(res.Adapted) == 0 {
+			res.Adapted = nil
 		}
 		if response.Valid {
 			res.Response = json.RawMessage(response.String)

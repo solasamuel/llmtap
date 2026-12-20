@@ -150,7 +150,11 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 		return none, fmt.Errorf("the cost cap of %s a call (%s) cannot be kept: there is no price for %s. Replay on a model with a known price by passing model, or ask the user to add prices under pricing: in llmtap.yaml",
 			formatUSD(limit), setting, countedNames(unknown))
 	}
-	client, err := a.client(cases, jm)
+	cases, compat, err := a.preflight(cases, override, store.Compat{})
+	if err != nil {
+		return none, err
+	}
+	client, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return none, err
 	}
@@ -166,7 +170,7 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	for i, c := range cases {
 		ids[i] = c.ID
 	}
-	run, err := runs.CreateRun(ctx, store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version,
+	run, err := runs.CreateRun(ctx, store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat,
 		JudgeModel: jm.String(), JudgePromptHash: judge.PromptHash()})
 	if err != nil {
 		return none, err
@@ -188,6 +192,10 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	}
 	if warning != "" {
 		out.Notes = append(out.Notes, warning)
+	}
+	out.Notes = append(out.Notes, rep.Notes...)
+	if n := len(rep.Skipped); n > 0 {
+		out.Notes = append(out.Notes, fmt.Sprintf("%s left out as incompatible with the model and not replayed: %s", plural(n, "case"), skippedSummary(compat.Skipped)))
 	}
 	return out, nil
 }

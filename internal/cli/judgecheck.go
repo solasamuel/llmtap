@@ -29,7 +29,7 @@ measures that.`,
 					return exit.WithKind(exit.KindUsage, err)
 				}
 			}
-			client, err := a.client(nil, &jm)
+			client, err := a.client(cmd.Context(), nil, &jm)
 			if err != nil {
 				return err
 			}

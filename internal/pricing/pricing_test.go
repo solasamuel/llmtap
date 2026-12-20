@@ -38,7 +38,8 @@ func TestCost(t *testing.T) {
 
 // TC-098: what has no price has an unknown cost. It is never free.
 func TestUnknownIsNeverZero(t *testing.T) {
-	table := Default()
+	// A configured price with no cache rates: such tokens cannot be priced.
+	table := Default().With(map[string]Price{"bare-model": {Input: 1, Output: 2}})
 	for name, tt := range map[string]struct {
 		model string
 		usage model.Usage
@@ -48,8 +49,8 @@ func TestUnknownIsNeverZero(t *testing.T) {
 		"other provider":           {"gpt-4o", model.Usage{InputTokens: 10, OutputTokens: 10}},
 		"a longer name":            {"claude-opus-5-5-preview", model.Usage{InputTokens: 10}},
 		"a shorter name":           {"claude-opus", model.Usage{InputTokens: 10}},
-		"cache writes, no rate":    {"claude-opus-5-5", model.Usage{InputTokens: 10, CacheWriteTokens: 5}},
-		"cache reads, no rate":     {"claude-haiku-4-5", model.Usage{InputTokens: 10, CacheReadTokens: 5}},
+		"cache writes, no rate":    {"bare-model", model.Usage{InputTokens: 10, CacheWriteTokens: 5}},
+		"cache reads, no rate":     {"bare-model", model.Usage{InputTokens: 10, CacheReadTokens: 5}},
 		"not a date after the id":  {"claude-opus-5-5-2026", model.Usage{InputTokens: 10}},
 		"letters where a date was": {"claude-opus-5-5-2026040a", model.Usage{InputTokens: 10}},
 	} {

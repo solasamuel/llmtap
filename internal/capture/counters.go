@@ -19,10 +19,11 @@ const (
 	SkipUndecodable                   // content encoding could not be decoded
 	SkipIncomplete                    // stream ended without its terminal event
 	SkipUnsupported                   // adapter does not support the request
+	SkipFiltered                      // left out by the session's capture filter
 	numSkipReasons
 )
 
-var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported"}
+var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported", "filter"}
 
 func (r SkipReason) String() string { return skipNames[r] }
 

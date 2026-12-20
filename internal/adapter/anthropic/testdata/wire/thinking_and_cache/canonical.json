@@ -54,6 +54,7 @@
     "input_tokens": 21,
     "output_tokens": 393,
     "cache_read_tokens": 4096,
-    "cache_write_tokens": 1024
+    "cache_write_tokens": 1024,
+    "cache_write_1h_tokens": 1024
   }
 }

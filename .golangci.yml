@@ -23,6 +23,7 @@ linters:
       locale: UK
       ignore-rules:
         - color # NO_COLOR and ANSI colour APIs
+        - summarized # the Claude API's thinking.display value
     revive:
       rules:
         - name: exported

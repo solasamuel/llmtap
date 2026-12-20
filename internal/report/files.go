@@ -205,6 +205,25 @@ func Markdown(w io.Writer, r Report) {
 	for _, warning := range r.Warnings {
 		fmt.Fprintf(w, "\n> **Warning:** %s.\n", warning)
 	}
+	for _, note := range r.Notes {
+		fmt.Fprintf(w, "\n> **Note:** %s.\n", note)
+	}
+	for _, g := range r.adaptedByModel() {
+		fmt.Fprintf(w, "\n**Adapted to %s** (%s, rewritten before sending)\n\n", cell(g.model), Plural(len(g.cases), "case"))
+		for i, c := range g.cases {
+			if i == markdownRows {
+				fmt.Fprintf(w, "- … and %d more.\n", len(g.cases)-i)
+				break
+			}
+			fmt.Fprintf(w, "- case %d: %s\n", c.ID, cell(strings.Join(c.Adapted, "; ")))
+		}
+	}
+	for _, g := range r.skippedByModel() {
+		fmt.Fprintf(w, "\n**Skipped as incompatible with %s** (%s, not sent, not counted)\n\n", cell(g.model), Plural(g.cases, "case"))
+		for _, reason := range g.reasons {
+			fmt.Fprintf(w, "- %s: the request %s\n", Plural(len(reason.ids), "case"), cell(reason.text))
+		}
+	}
 	if r.NoiseFloor != nil {
 		fmt.Fprintf(w, "\n%d of %d judged cases were called regressed although nothing was changed. That share is how often this judge, on this traffic, reports a regression that is only the model answering differently twice.\n", n.Regressed, n.Judged())
 	}
@@ -223,12 +242,30 @@ func Markdown(w io.Writer, r Report) {
 			fmt.Fprintln(w, row(c))
 		}
 	}
-	table("Regressed", "| Case | Score | Reason |", r.pick(Regressed), func(c Case) string {
+	var plain, live, stops []Case
+	for _, c := range r.pick(Regressed) {
+		if c.ServerTools {
+			live = append(live, c)
+		} else {
+			plain = append(plain, c)
+		}
+	}
+	for _, c := range r.Cases {
+		if c.StopChange != "" {
+			stops = append(stops, c)
+		}
+	}
+	regressed := func(c Case) string {
 		reason := cell(c.Reason)
 		if c.Inconsistent {
 			reason += " *(inconsistent: the outcome and the score disagree)*"
 		}
 		return fmt.Sprintf("| %d | %.2f | %s |", c.ID, *c.Score, reason)
+	}
+	table("Regressed", "| Case | Score | Reason |", plain, regressed)
+	table(ServerToolsHeading, "| Case | Score | Reason |", live, regressed)
+	table("Stopped for another reason than when captured", "| Case | Stop reason |", stops, func(c Case) string {
+		return fmt.Sprintf("| %d | %s |", c.ID, cell(c.StopChange))
 	})
 	table("Errors", "| Case | Kind | Error |", r.pick(ReplayError, JudgeError), func(c Case) string {
 		kind, text := c.ErrorKind, c.Error

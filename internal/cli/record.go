@@ -18,6 +18,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/platform"
 	"github.com/solasamuel/llmtap/internal/proxy"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -42,6 +43,8 @@ func (a *app) recordCmd() *cobra.Command {
 	bind(cmd.Flags(), "store", "store", "golden store to write cases to")
 	bind(cmd.Flags(), "listen", "listen", "address to listen on (default 127.0.0.1:7070)")
 	bind(cmd.Flags(), "tag", "capture.tags", "label the cases this session stores (comma-separated)")
+	bind(cmd.Flags(), "capture-model", "capture.models", "store only cases for these `MODELS`: ids or patterns such as 'claude-opus-*' (comma-separated; default all)")
+	bind(cmd.Flags(), "capture-rate", "capture.rate", "store this share of requests, above 0 and up to 1 (default 1); everything is still proxied")
 	bindNot(cmd.Flags(), "no-dedup", "capture.dedup", "store every exchange, even when the same request is already stored")
 	return cmd
 }
@@ -163,7 +166,12 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 	for _, ad := range adapters {
 		providers[ad.Name()] = ad
 	}
-	process := capture.NewProcessor(providers, capture.Redact(engine, sink), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	filter := capture.Filter{Models: a.cfg.Capture.Models, Rate: a.cfg.Capture.Rate}
+	if err := filter.Validate(); err != nil {
+		return nil, proxy.Options{}, exit.Usagef("capture filter: %v", err)
+	}
+	process := capture.NewProcessor(providers, capture.Filtered(filter, capture.Redact(engine, sink)), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	process = capture.Platformed(upstream.Host, process)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 	return pipeline, proxy.Options{
 		Upstream:        upstream,
@@ -173,6 +181,9 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 		Counters:        counters,
 		Headers:         engine.Headers().Filter,
 		Match: func(method, path string) (string, bool) {
+			if platform.Matches(method, path) {
+				return "anthropic", true // Claude, in a cloud platform's URL shape
+			}
 			ad, err := adapters.Detect(method, path, upstream.Host)
 			if err != nil {
 				return "", false

@@ -78,7 +78,26 @@ type Conversation struct {
 	// not carry and that have no equivalent on another provider, such as
 	// "cache_control". Cross-provider replay refuses a case that has any.
 	ProviderFeatures []string `json:"provider_features,omitempty"`
+	// Platform is the cloud platform the request was sent through
+	// ("bedrock", "vertex", "foundry", "aws"), or "" for the provider's
+	// own API. The case is stored in the provider's own form either way.
+	Platform string `json:"platform,omitempty"`
 }
+
+// Provider features llmtap names. A case with any of them cannot be
+// replayed against another provider.
+const (
+	// FeatureCacheControl: the request marks content for the prompt cache.
+	FeatureCacheControl = "cache_control"
+	// FeatureSystemInConversation: a system message sits among the turns.
+	// It is part of the conversation, not of the system prompt, and a
+	// prompt override does not reach it.
+	FeatureSystemInConversation = "system_in_conversation"
+	// FeatureExternalReference: the request points at a file or a
+	// container the provider holds. The case replays only while that
+	// still exists, and only for the account that owns it.
+	FeatureExternalReference = "external_reference"
+)
 
 // Roles of a Message. A provider role with no canonical equivalent is kept
 // as the provider spelled it.
@@ -155,6 +174,9 @@ type Output struct {
 	Blocks             []Block `json:"blocks"`
 	StopReason         string  `json:"stop_reason,omitempty"`
 	ProviderStopReason string  `json:"provider_stop_reason,omitempty"`
+	// StopCategory is why the provider's safeguards declined, when the
+	// stop reason is a refusal and the provider says: "cyber", for one.
+	StopCategory string `json:"stop_category,omitempty"`
 }
 
 // Usage counts tokens. InputTokens excludes cached tokens on every
@@ -165,6 +187,12 @@ type Usage struct {
 	OutputTokens     int64 `json:"output_tokens"`
 	CacheReadTokens  int64 `json:"cache_read_tokens"`
 	CacheWriteTokens int64 `json:"cache_write_tokens"`
+	// CacheWrite1hTokens are the cache writes, among CacheWriteTokens,
+	// that are kept for an hour. They cost more than the 5-minute ones.
+	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens,omitempty"`
+	// Fast: the provider ran the request in its fast mode, at that
+	// mode's price.
+	Fast bool `json:"fast,omitempty"`
 }
 
 // SystemText is the text of the system prompt, one line per text block.

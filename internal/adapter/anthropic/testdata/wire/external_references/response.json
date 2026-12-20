@@ -1,0 +1,11 @@
+{
+  "id": "msg_01J",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "container": {"id": "container_01Abc", "expires_at": "2026-12-01T00:00:00Z"},
+  "content": [{"type": "text", "text": "The report matches the data."}],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 900, "output_tokens": 12}
+}

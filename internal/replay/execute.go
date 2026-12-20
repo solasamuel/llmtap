@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/solasamuel/llmtap/internal/adapter"
+	"github.com/solasamuel/llmtap/internal/capability"
 	"github.com/solasamuel/llmtap/internal/judge"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/provider"
@@ -20,6 +24,12 @@ const (
 	KindUntranslatable = "untranslatable" // the case cannot be sent to another provider
 	KindBuild          = "build"          // the request could not be built
 	KindBadResponse    = "bad_response"   // a 2xx reply that is not a response
+	// KindExternalReference: the provider refused a case that points at a
+	// file or a container it held when the case was captured.
+	KindExternalReference = "external_reference"
+	// KindIncompatible: the model would reject the request, so it was
+	// not sent.
+	KindIncompatible = "incompatible"
 )
 
 // Why a run ended before every case had a result.
@@ -40,6 +50,12 @@ type Options struct {
 	Client   *provider.Client
 	Runs     *store.Runs
 	RunID    string
+	// Headers replace the versioning headers stored with each case.
+	Headers http.Header
+	// Caps says what a model accepts; nil means nothing is checked.
+	// Compat is the run's own record of how to deal with what it does not.
+	Caps   func(model string) capability.Caps
+	Compat store.Compat
 
 	Concurrency int     // requests in flight at once; at least 1
 	RPS         float64 // requests started per second; 0 for no limit
@@ -326,7 +342,9 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 		return res, true
 	}
 
-	body, err := o.Adapters.Build(c.Provider, c, o.Override)
+	prepared, err := Prepare(o.Adapters, o.Caps, c, o.Override, o.Compat)
+	body := prepared.Body
+	res.Adapted = prepared.Adapted
 	switch {
 	case errors.Is(err, model.ErrPatchNoMatch):
 		return fail(KindPatchNoMatch, err.Error())
@@ -334,10 +352,18 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 		return fail(KindUntranslatable, err.Error())
 	case err != nil:
 		return fail(KindBuild, err.Error())
+	case len(prepared.Issues) > 0:
+		// The pre-flight check leaves such a case out of the run. This is
+		// for a run whose model table changed between start and resume.
+		reasons := make([]string, len(prepared.Issues))
+		for i, issue := range prepared.Issues {
+			reasons[i] = issue.Reason
+		}
+		return fail(KindIncompatible, "not sent: the request "+strings.Join(reasons, "; "))
 	}
 	ad, _ := o.Adapters.ByName(c.Provider)
 
-	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Body: body})
+	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Override: o.Headers, Body: body})
 	if err != nil {
 		var pe *provider.Error
 		if !errors.As(err, &pe) {
@@ -345,6 +371,9 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 		}
 		if pe.Kind == provider.KindCancelled {
 			return res, false
+		}
+		if pe.Kind == provider.KindRejected && slices.Contains(c.Canonical.ProviderFeatures, model.FeatureExternalReference) {
+			return fail(KindExternalReference, "the case points at a file or a container held by the provider, which is gone or belongs to another account: "+pe.Error())
 		}
 		return fail(string(pe.Kind), pe.Error())
 	}

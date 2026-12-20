@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"runtime/debug"
 	"strconv"
@@ -32,6 +33,11 @@ type app struct {
 	stdin          io.Reader
 	stdout, stderr io.Writer
 	env            func(string) (string, bool)
+	// claude is the Claude API credential, once it has been looked for.
+	claude *credential
+	// versionHeaders are the --anthropic-version and --anthropic-beta
+	// overrides of a replay.
+	versionHeaders http.Header
 	cfg            *config.Config
 	log            *slog.Logger
 }
