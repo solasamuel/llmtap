@@ -1,0 +1,232 @@
+# llmtap
+
+**Regression tests for prompts, built from your real traffic.** llmtap records what your application actually sends to an LLM and what it gets back. When you change a prompt, a model or a parameter, it replays those requests with the change, has a judge model compare the new answers with the recorded ones, and fails your CI job if an answer got worse.
+
+```
+$ llmtap replay --store cases.db --prompt prompts/support-v2.md --judge
+Run 20261220T220426Z-5730d0: complete
+  8 cases: 8 replayed, 0 failed
+  verdicts: 5 equivalent, 1 improved, 2 regressed, 0 judge errors
+
+Regressed:
+  case 4      score 0.15  The captured answer explains that the 30-day window has passed and offers store credit; the new answer gives neither.
+  case 3      score 0.20  The captured answer offers a full refund under the 30-day policy; the new answer only says to contact support.
+
+Gate: failed, exit 1: 2 of 8 judged cases regressed
+```
+
+It is one static binary. It is a local tool: nothing is sent anywhere except to the provider you already use.
+
+## See it work in a minute
+
+No API key needed. This runs the whole loop against a fake provider bundled with the repository:
+
+```sh
+git clone https://github.com/solasamuel/llmtap && cd llmtap
+make demo
+```
+
+The demo records eight questions to a support bot, "tidies" the system prompt in a way that drops the refund rule, replays, and shows the two answers that broke. It needs Go 1.26 or later.
+
+## Install
+
+```sh
+go install github.com/solasamuel/llmtap@latest
+```
+
+This works once the first release is tagged. Until then, build from a checkout with `make build`, which writes `./llmtap`. There is no cgo and nothing else to install.
+
+## Quickstart
+
+### 1. Record
+
+Run llmtap between your application and the provider.
+
+```sh
+llmtap record --upstream https://api.anthropic.com --store cases.db
+```
+
+Then point your application at `http://127.0.0.1:7070`. With the Anthropic SDKs, set `ANTHROPIC_BASE_URL=http://127.0.0.1:7070`.
+
+For OpenAI:
+
+```sh
+llmtap record --upstream https://api.openai.com --store cases.db
+```
+
+and set `OPENAI_BASE_URL=http://127.0.0.1:7070/v1`.
+
+Your application keeps using its own API key; llmtap forwards it and does not store it. Responses, including streams, reach your application unchanged and unbuffered. Stop recording with Ctrl-C. Identical requests are stored once.
+
+See what you have:
+
+```sh
+llmtap cases --store cases.db
+llmtap cases show 3 --store cases.db
+llmtap prompts --store cases.db
+```
+
+### 2. Replay a change
+
+```sh
+export ANTHROPIC_API_KEY=...        # replay calls the provider itself
+
+llmtap replay --store cases.db --prompt prompts/support-v2.md --judge
+```
+
+Say what to change with any of:
+
+| Flag | Change |
+|---|---|
+| `--prompt FILE` | Replace the system prompt |
+| `--prompt-patch 'old=>new'` | Edit the system prompt in place |
+| `--model NAME` | Replay on another model |
+| `--param name=value` | Set a request parameter, for example `--param max_tokens=512` |
+
+If the store holds more than one system prompt, `--prompt` asks you to choose one with `--prompt-id`; `llmtap prompts` lists them.
+
+Replays cost money. Check first, and set a limit:
+
+```sh
+llmtap replay --store cases.db --prompt prompts/support-v2.md --judge --dry-run
+llmtap replay --store cases.db --prompt prompts/support-v2.md --judge --max-cost 2.00
+```
+
+`--sample 50` replays a random 50 cases. A run that stops early (Ctrl-C, the cost limit, provider errors) keeps what it finished, and `llmtap replay --resume RUN_ID` continues it.
+
+### 3. Read the result
+
+The report is printed when the run ends. `llmtap report` prints the latest run again without sending anything; `llmtap report RUN_ID --verbose` quotes both answers for each regression; `llmtap runs` lists past runs.
+
+| Exit | Meaning |
+|---|---|
+| 0 | No regression and no errors |
+| 1 | A case regressed |
+| 2 | The command is wrong: a flag, the configuration, a missing key |
+| 3 | The run could not finish: provider or judge errors, the cost limit, an interrupt |
+
+## In CI
+
+```yaml
+name: prompt regression
+on:
+  pull_request:
+    paths: ["prompts/**"]
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go install github.com/solasamuel/llmtap@latest
+      - name: Replay against the changed prompt
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          llmtap replay --store cases.db \
+            --prompt prompts/support.md --judge --max-cost 2.00 \
+            --report-junit llmtap.xml --report-md llmtap.md
+      - if: always()
+        run: cat llmtap.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+[docs/ci.md](docs/ci.md) covers how strict to make the gate (`--max-regressions`, `--min-score`, `--max-errors`, `--fail-on`) and how to gate a stored run again.
+
+## The judge
+
+A judge model reads the request, the recorded answer and the new answer, and returns `equivalent`, `improved` or `regressed` with a score and a one-line reason. Answers that are identical are not sent to it.
+
+Three things to know before you trust it:
+
+- **A judge favours its own output.** If the judge is the same model as the one under test, its verdicts lean towards "fine". llmtap picks a judge that is not the model under test, warns when you choose the same model yourself, and refuses with `--strict-judge`. Choose a judge with `--judge-model`.
+- **A judge is noisy.** A model does not answer the same way twice, and a judge sometimes calls that a regression. Measure it on your own store with `llmtap replay --store cases.db --baseline --judge`, which replays everything unchanged and reports how much the judge flagged anyway. `--judge-votes 3` asks three times and takes the majority.
+- **A judge can be wrong.** Every verdict comes with its reason so that you can check it. `llmtap judge-check` runs a judge over a small labelled set that ships with llmtap, as a sanity check on a judge you have not used before.
+
+## What gets stored, and redaction
+
+Before a case is written, llmtap removes credentials and personal data it can recognise:
+
+- Headers are kept only from a short allowlist. `authorization`, `x-api-key` and cookies are never stored.
+- Request and response bodies are scanned for provider API keys, bearer tokens, JWTs, AWS keys, private keys, email addresses and card numbers. Each is replaced with a placeholder such as `[REDACTED:api_key]` or `[REDACTED:email:3fa9c1ab]`.
+- You add your own key names and patterns in `llmtap.yaml`.
+- A case that cannot be redacted is dropped, not stored.
+
+**This is pattern matching, and it has limits.** A customer's name or address in ordinary prose is not found. Read [SECURITY.md](SECURITY.md) before you commit a store of real user traffic.
+
+llmtap keeps a state directory, `.llmtap/`, beside the store. It holds the redaction salt and the answers from replays, which are not redacted. It ignores itself in git. Do not commit it or upload it.
+
+## Sharing cases with your team
+
+`cases.db` is a SQLite file, which git cannot diff or merge. For review and merging there is a text form, one line per case:
+
+```sh
+llmtap export --store cases.db -o cases.jsonl
+llmtap import --store cases.db cases.jsonl
+```
+
+The same cases always export to the same bytes, and everything is redacted again on import. [docs/fixtures.md](docs/fixtures.md) has the details.
+
+## With a coding assistant
+
+`llmtap mcp` is an MCP server. An assistant that edits a prompt can call it to check the edit against your recorded traffic before it proposes the change, within cost limits you set. [docs/agents.md](docs/agents.md) shows the setup; the skill is in [skills/llmtap](skills/llmtap/SKILL.md).
+
+## Cost and latency
+
+```sh
+llmtap stats --store cases.db
+llmtap stats --store cases.db --run RUN_ID
+```
+
+The first shows cases, tokens, cost and latency per model. The second sets the recorded figures beside the replayed ones for a run, which answers "what would this model change cost us?".
+
+## Configuration
+
+Flags override `LLMTAP_*` environment variables, which override `llmtap.yaml` in the working directory, which overrides the defaults. API keys are read from the environment only.
+
+```yaml
+upstream: https://api.anthropic.com
+store: cases.db
+redact:
+  keys: [ssn, date_of_birth]
+  patterns:
+    - name: order-id
+      regex: 'ORD-\d{8}'
+replay:
+  concurrency: 4
+  max_cost_usd: 5
+judge:
+  model: anthropic:claude-sonnet-5-5
+pricing:              # USD per million tokens, for models llmtap has no price for
+  my-model:
+    input: 2.5
+    output: 10
+```
+
+`llmtap replay --print-config` prints the configuration in effect.
+
+## Limitations
+
+- **Tools are not run again.** A recorded conversation that contains tool results is replayed with those results. A change that would make the model call a different tool is judged on the call it makes, not on what the tool would have returned.
+- **Redacted values are replayed as placeholders.** A prompt whose behaviour depends on a redacted value is not exercised faithfully.
+- **Redaction does not find free-text personal data**, and `llmtap scan`, which will re-check a store against new rules, is not implemented yet.
+- **The judge is a model.** It is biased towards its own output, noisy and sometimes wrong. See above.
+- **Only the Anthropic Messages API and the OpenAI Chat Completions API are recorded.** Other endpoints pass through the proxy and are not stored.
+- **Built-in prices cover current Claude models only.** Add others under `pricing:`. Without a price, a cost limit cannot be enforced and the run is refused unless you pass `--allow-unknown-cost`.
+- **One machine, one user.** The proxy has no authentication. It listens on `127.0.0.1` by default; do not expose it.
+- **Not yet verified against live providers in this repository's tests.** The test suite runs against a fake provider.
+
+## Development
+
+```sh
+make build     # static binary
+make test      # vet and tests with the race detector
+make cover     # tests with the coverage thresholds
+make lint      # golangci-lint
+make vuln      # govulncheck
+make demo      # the offline demo
+```
+
+The design is in [docs/architecture.md](docs/architecture.md). Changes are in [CHANGELOG.md](CHANGELOG.md).
