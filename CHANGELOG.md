@@ -1,0 +1,27 @@
+# Changelog
+
+Notable changes to llmtap. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Until 1.0, a minor version may change behaviour.
+
+## [Unreleased]
+
+The first release, 0.1.0, will be cut from this section.
+
+### Added
+
+- `llmtap record`: a reverse proxy in front of the Anthropic or OpenAI API that stores each request and response as a golden case. Streaming responses pass through unbuffered and are reassembled for storage.
+- Redaction before anything is stored: a header allowlist, detectors for API keys, tokens, private keys, emails and card numbers, and your own key and pattern rules. A case that cannot be redacted is dropped.
+- A golden store in one SQLite file, with `llmtap cases`, `llmtap prompts`, `llmtap export` and `llmtap import` for a text form that diffs and merges.
+- `llmtap replay`: send captured cases again with a changed system prompt (`--prompt`, `--prompt-patch`), model (`--model`) or parameters (`--param`). Includes `--dry-run`, `--max-cost`, `--sample`, rate and concurrency limits, and `--resume` for a run that stopped.
+- `--judge`: a judge model compares each new answer with the captured one and gives a verdict, a score and a reason. `llmtap judge-check` measures a judge against a labelled set, and `--baseline --judge` measures its noise.
+- A report after every run and `llmtap report [RUN_ID]` for a past one, with `--report-json`, `--report-junit` and `--report-md`.
+- A gate for CI: exit 1 on a regression, 2 on a usage error, 3 when a run could not finish; `--fail-on`, `--min-score`, `--max-regressions`, `--max-errors`.
+- `llmtap stats`: cases, tokens, cost and latency per model, and a captured-against-replayed comparison for a run.
+- `llmtap mcp`: an MCP server with `replay_regression` and `cases`, and a skill for coding assistants in `skills/llmtap`.
+- `make demo`: the whole loop offline, against a bundled fake provider, with no API key.
+
+### Known limitations
+
+- `llmtap scan` (re-check a store against new redaction rules) is not implemented.
+- Redaction is pattern-based and does not find personal data written as free text. See [SECURITY.md](SECURITY.md).
+- Tools are not executed again during replay: a case with tool results replays the results that were captured.
+- Prices are built in for current Claude models only; add others under `pricing:` in `llmtap.yaml`.

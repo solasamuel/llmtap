@@ -1,0 +1,59 @@
+# Release builds. Run on a tag by .github/workflows/release.yml.
+# Check locally with: goreleaser release --snapshot --clean
+version: 2
+
+project_name: llmtap
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: llmtap
+    main: .
+    binary: llmtap
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/solasamuel/llmtap/internal/cli.Version={{ .Version }}
+      - -X github.com/solasamuel/llmtap/internal/cli.Commit={{ .ShortCommit }}
+      - -X github.com/solasamuel/llmtap/internal/cli.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: llmtap
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - CHANGELOG.md
+      - SECURITY.md
+      - LICENSE*
+      - skills/**/*
+
+checksum:
+  name_template: "checksums.txt"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  # The release notes are the section of CHANGELOG.md for the version.
+  disable: true
+
+release:
+  draft: true
+  prerelease: auto

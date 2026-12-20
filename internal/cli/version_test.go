@@ -2,12 +2,22 @@ package cli
 
 import (
 	"os"
+	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
 )
+
+// repoFile is a file at the root of the repository. The tests of this
+// package run in a scratch directory (see TestMain), so a relative path
+// would not find it.
+func repoFile(name string) string {
+	_, here, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(here), "..", "..", name)
+}
 
 // AC10.2.1: a binary from `go install module@version` has no -ldflags, so
 // version reads the module version and the commit from the build
@@ -38,7 +48,7 @@ func TestVersionFallsBackToBuildInfo(t *testing.T) {
 
 // AC10.2.1: nothing in go.mod stops `go install module@version`.
 func TestModuleIsInstallable(t *testing.T) {
-	data, err := os.ReadFile("../../go.mod")
+	data, err := os.ReadFile(repoFile("go.mod"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +66,7 @@ func TestModuleIsInstallable(t *testing.T) {
 // stamps the version into the variables `llmtap version` prints, and
 // writes checksums.
 func TestReleaseConfiguration(t *testing.T) {
-	data, err := os.ReadFile("../../.goreleaser.yaml")
+	data, err := os.ReadFile(repoFile(".goreleaser.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +109,7 @@ func TestReleaseConfiguration(t *testing.T) {
 
 // AC10.2.3: the changelog has an entry for the version being prepared.
 func TestChangelogHasTheFirstRelease(t *testing.T) {
-	data, err := os.ReadFile("../../CHANGELOG.md")
+	data, err := os.ReadFile(repoFile("CHANGELOG.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
