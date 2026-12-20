@@ -16,6 +16,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/replay"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -141,6 +142,7 @@ func (a *app) casesCmd() *cobra.Command {
 		f            store.Filter
 		since, until string
 		asJSON       bool
+		grouped      bool
 	)
 	cmd := &cobra.Command{
 		Use:   "cases",
@@ -173,6 +175,9 @@ func (a *app) casesCmd() *cobra.Command {
 			total, err := g.Count(cmd.Context(), f)
 			if err != nil {
 				return err
+			}
+			if grouped {
+				return printConversations(a.stdout, replay.Conversations(cases), total, asJSON)
 			}
 			if asJSON {
 				out := caseList{Total: total, Offset: f.Offset, Cases: make([]listedCase, len(cases))}
@@ -211,6 +216,7 @@ func (a *app) casesCmd() *cobra.Command {
 	fl.StringVar(&f.Text, "text", "", "only cases whose prompt, messages, tool inputs or output contain this text")
 	fl.IntVar(&f.Limit, "limit", defaultLimit, "most cases to list; 0 for all")
 	fl.IntVar(&f.Offset, "offset", 0, "skip this many cases first")
+	fl.BoolVar(&grouped, "conversations", false, "group the listed cases that are successive turns of one conversation, each request extending the one before")
 
 	show := &cobra.Command{
 		Use:   "show ID",
@@ -260,6 +266,40 @@ func casesTable(w io.Writer, cases []model.Case) error {
 			store.Preview(lastUserText(c.Canonical), tablePreview))
 	}
 	return tw.Flush()
+}
+
+// conversationList is what `cases --conversations --json` prints.
+type conversationList struct {
+	Total         int                  `json:"total"` // cases matching the filter
+	Conversations []listedConversation `json:"conversations"`
+}
+
+type listedConversation struct {
+	Turns int     `json:"turns"`
+	Cases []int64 `json:"cases"` // in turn order; the last is the one replay --last-turn sends
+}
+
+func printConversations(w io.Writer, groups [][]model.Case, total int, asJSON bool) error {
+	if asJSON {
+		out := conversationList{Total: total, Conversations: make([]listedConversation, len(groups))}
+		for i, g := range groups {
+			out.Conversations[i] = listedConversation{Turns: len(g), Cases: make([]int64, len(g))}
+			for j, c := range g {
+				out.Conversations[i].Cases[j] = c.ID
+			}
+		}
+		return printJSON(w, out)
+	}
+	for i, g := range groups {
+		if i > 0 {
+			fmt.Fprintln(w)
+		}
+		fmt.Fprintf(w, "conversation %d: %s, cases %d to %d\n", i+1, plural(len(g), "turn"), g[0].ID, g[len(g)-1].ID)
+		if err := casesTable(w, g); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // featureNotes says, for the summary of a case, what its provider

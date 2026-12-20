@@ -61,6 +61,7 @@ type replayFlags struct {
 	judgeModelSet bool // --judge-model was given on the command line
 
 	adapt            bool
+	lastTurn         bool
 	anthropicVersion string
 	anthropicBetas   []string
 
@@ -71,7 +72,7 @@ type replayFlags struct {
 // has its override and its cases, so none of them may be given with
 // --resume.
 var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
-	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt"}
+	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt", "last-turn"}
 
 func (a *app) replayCmd() *cobra.Command {
 	var f replayFlags
@@ -123,6 +124,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
 	fs.StringArrayVar(&f.filters, "filter", nil, "only matching cases: `key=value` with key provider, model, tag, text, since or until (repeatable)")
 	fs.StringSliceVar(&f.ids, "ids", nil, "only these case `IDS`, comma-separated")
+	fs.BoolVar(&f.lastTurn, "last-turn", false, "of the selected cases that are turns of one conversation, replay only the last of each")
 	fs.IntVar(&f.limit, "limit", 0, "replay at most `N` cases (0: all)")
 	fs.IntVar(&f.sample, "sample", 0, "replay a random sample of `N` cases (0: all)")
 	fs.Uint64Var(&f.seed, "seed", 1, "seed for --sample; the same seed picks the same cases")
@@ -319,6 +321,9 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	if len(cases) == 0 {
 		return exit.Usagef("no cases in %s match the selection", a.cfg.Store)
+	}
+	if f.lastTurn {
+		cases = replay.LastTurns(cases)
 	}
 	if err := replay.CheckPromptTarget(cases, override); err != nil {
 		return exit.WithKind(exit.KindUsage, err)
