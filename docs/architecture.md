@@ -118,7 +118,8 @@ internal/
   statedir/             the state directory: created private, with its own .gitignore
   judge/                prompt, client, verdict parser, pre-checks
   gate/                 pure gate policy: results → exit decision
-  report/               text, JSON, JUnit, Markdown renderers
+  report/               one model of a run; text, JSON, JUnit, Markdown renderers
+  stats/                percentiles and per-model summaries
   pricing/              embedded price table, cost calculation
   mcpserver/            MCP tools
   fakellm/              scriptable fake provider for tests and the demo
@@ -561,7 +562,7 @@ Two limits are stated in the report rather than hidden:
 
 A run record holds the override and the ids of the cases selected when it started. `replay --resume RUN_ID` takes no override or selection flags: it loads those cases from the golden store, skips the ones with a stored answer, and replays the rest, including the ones that failed. It refuses if a case of the run is no longer in the store. A cost cap applies to what the resuming invocation spends.
 
-`llmtap runs` lists the run store, newest first, read-only. A run that still says `running` was killed before it could finish. `llmtap report RUN_ID` arrives with the report renderer (§11).
+`llmtap runs` lists the run store, newest first, read-only. A run that still says `running` was killed before it could finish. `llmtap report [RUN_ID]` renders a stored run again (§11.1).
 
 ---
 
@@ -634,27 +635,68 @@ Judge calls are priced like replies and count towards `--max-cost`. A judge with
 
 ## 11. Report and gate
 
+### 11.1 One report, built from the stores
+
+`internal/report` builds one model of a run from what the run store and the golden store hold, and renders it four ways. `replay` reads the run back from the store when it finishes and reports it through the same function as `llmtap report [RUN_ID]`, so the report printed at the end of a run and the one rendered a month later cannot differ. `report` sends nothing and needs no API key.
+
 ```
-214 cases replayed against prompts/v2.md   (prompt 3fa9c1d20b7e, judge: <model>)
-198 equivalent   12 improved   4 REGRESSED   0 errors
-  case #83   0.30  summary dropped the refund clause
-  case #121  0.35  …
-cost $0.84 (replay $0.61, judge $0.23)   1m12s
-exit 1 — regressions detected
+Run 20261220T101500Z-ab12cd: complete
+  214 cases: 214 replayed, 0 failed
+  verdicts: 198 equivalent, 12 improved, 4 regressed, 0 judge errors (judge anthropic:claude-haiku-5-5, prompt 792ded6a5b30d3cc)
+  cost: replay $0.61, judge $0.23
+  took 1m12s
+
+Changed from the captured requests:
+  system prompt replaced (214 cases, was 3fa9c1d20b7e, now 8c1d07aa41f2)
+
+Regressed:
+  case 83     score 0.30  Drops the refund clause.
+  case 121    score 0.35  …
+
+Gate: failed, exit 1: 4 of 214 judged cases regressed
 ```
 
-The report goes to stdout; logs and progress go to stderr. Optional files: `--report-json` (versioned schema), `--report-junit`, `--report-md`.
+- Counts and costs are added up from the stored results and verdicts, not taken from the run's saved totals, so every figure can be checked against the list of cases.
+- Regressions are listed worst score first, ten at most, each with the judge's reason. `--verbose` quotes up to 300 characters of the captured and the new answer under each.
+- The report goes to stdout; logs and progress go to stderr. Colour is used only when stdout is a terminal, `NO_COLOR` is unset or empty and `TERM` is not `dumb`.
+- **What a report quotes is redacted.** Replies are stored as they arrived (§5.3), but a report is made to be pasted into a pull request or kept as a CI artifact. Judge reasons, answer excerpts and provider error messages go through the redaction engine on the way into the report.
+- Why a run stopped early (interrupted, cost cap) is said on stderr when it happens. The store keeps only `incomplete`, so a later report says only that.
 
-`internal/gate` is a pure function from results and flags to a decision:
+### 11.2 Report files
+
+| Flag | Format | Notes |
+|---|---|---|
+| `--report-json FILE` | JSON, `schema_version` 1 | Schema: `internal/report/report.schema.json`, printed by `llmtap report --schema`. Fields may be added without a new version. Every case is listed; answer excerpts only for regressed cases. |
+| `--report-junit FILE` | JUnit XML | One testcase per case. Regressed is a failure; a case that could not be replayed or judged is an error; a case with no answer or no verdict is skipped, not passed. |
+| `--report-md FILE` | Markdown | Gate line, counts table, up to 25 regressions and 25 errors. |
+
+All three work on `replay` and on `report`, and are written whether or not the gate passes. JUnit follows the verdicts and not the gate: a regression tolerated by `--max-regressions` is still a failure there. A file that cannot be written is an error (exit 3) unless the gate already exits 1, which stands.
+
+### 11.3 Gate
+
+`internal/gate` is a pure function from a policy and the run's figures to an exit code and its reasons. Its truth table is its test.
 
 | Exit | Meaning | When |
 |---|---|---|
-| 0 | Passed | No gate failure; or replay without `--judge` |
-| 1 | Regression | Regressed count above `--max-regressions` (default 0), or any score below `--min-score` |
+| 0 | Passed | Nothing below applies; or the run was not judged and had no errors |
+| 1 | Regression | More regressed cases than `--max-regressions` (default 0), or any valid verdict scoring below `--min-score` |
 | 2 | Usage or config error | Bad flags, ambiguous prompt target, missing API key, store newer than binary |
-| 3 | Could not complete | Errors above `--max-errors` (default 0), budget cap reached, interrupted |
+| 3 | Could not complete | More replay and judge errors together than `--max-errors` (default 0); or the run is incomplete |
 
-If a run has both regressions and errors, exit 1 wins: a confirmed regression is the more useful signal, and the errors are still listed.
+- Exit 1 wins over exit 3, and the reasons name both.
+- `--fail-on none` turns the regression rows off; regressions are still reported. It cannot be combined with `--min-score` or `--max-regressions`.
+- `--min-score` is not subject to `--max-regressions`: three tolerated regressions do not excuse a score of 0.05.
+- An incomplete run exits 3 whatever `--max-errors` says. A tolerated error was looked at; a case that was never attempted is not known at all.
+- A baseline run never exits 1 (§10.5), and the regression flags are refused on one. They are also refused without a judge.
+- The same flags work on `report`, so a stored run can be gated again under another policy without replaying anything.
+
+`docs/ci.md` shows the gate in a GitHub Actions job.
+
+### 11.4 Statistics
+
+`llmtap stats` shows per model: cases, tokens, cost, and the median and 95th percentile of latency, with time to first byte for streamed calls. It reads only those columns, never a request or a response. Percentiles are nearest-rank, so each is a latency that happened.
+
+A captured case stores token counts and no cost, so cost is worked out at the prices llmtap has now, and the output says so. `stats --run RUN_ID` sets the captured figures beside the replayed ones for the cases the run has an answer for.
 
 ---
 
@@ -807,6 +849,12 @@ Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% f
 | D32 | A judged baseline exits 0 | Exit 1 on its regressions | Nothing was changed, so what it finds is noise, which is what it measures |
 | D33 | A vote needs a majority of the votes asked for | Majority of the votes that came back | One surviving vote of three is one opinion presented as three |
 | D34 | judge-check counts agreement on regressed or not | Exact label match | Improved against equivalent is taste, and nothing is gated on it |
+| D35 | A finished run is read back from the store and reported by the same code as `llmtap report` | Report from what is in memory | The two outputs cannot drift, and re-rendering is tested by comparing them |
+| D36 | What a report quotes is redacted | Quote replies as stored | Replies are stored unredacted as local state; reports leave the machine |
+| D37 | `llmtap report` applies the gate and exits with its code | Always exit 0 | A CI job can replay in one step and gate in another, or re-gate under another policy |
+| D38 | JUnit follows the verdicts, not the gate | Failures only when the gate fails | A test report that hides a known regression is wrong; the exit code carries the policy |
+| D39 | An incomplete run is not excused by `--max-errors` | Count missing cases as errors | A tolerated error was seen; a missing case was not |
+| D40 | Stats cost is today's price times stored tokens | Store a cost at capture | Capture has no price table in the path and prices change; the output says which it is |
 
 ---
 
