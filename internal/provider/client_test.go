@@ -402,3 +402,45 @@ func TestDefaultBaseURLs(t *testing.T) {
 		t.Error("KeyEnv")
 	}
 }
+
+// AC11.1.2: a credential that is an OAuth token is sent as a bearer
+// header, and no API key header goes with it.
+func TestBearerCredential(t *testing.T) {
+	up := fakellm.New(t)
+	c, _ := client(t, up)
+	c.Bearer = map[string]bool{"anthropic": true}
+	if _, err := c.Do(ctx, messages()); err != nil {
+		t.Fatal(err)
+	}
+	h := up.Requests()[0].Header
+	if h.Get("Authorization") != "Bearer "+anthropicKey || h.Get("X-Api-Key") != "" {
+		t.Errorf("Authorization %q, X-Api-Key %q", h.Get("Authorization"), h.Get("X-Api-Key"))
+	}
+}
+
+// AC11.1.4: a request may replace the versioning headers stored with its
+// case, and nothing else.
+func TestHeaderOverride(t *testing.T) {
+	up := fakellm.New(t)
+	c, _ := client(t, up)
+	req := messages()
+	req.Headers = map[string][]string{"Anthropic-Version": {"2023-06-01"}, "Anthropic-Beta": {"a-1", "b-2"}}
+	req.Override = http.Header{"Anthropic-Version": {"2026-10-21"}, "X-Api-Key": {"other"}, "X-Extra": {"1"}}
+	if _, err := c.Do(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	h := up.Requests()[0].Header
+	if h.Get("Anthropic-Version") != "2026-10-21" || strings.Join(h.Values("Anthropic-Beta"), ",") != "a-1,b-2" {
+		t.Errorf("version %q, beta %v", h.Get("Anthropic-Version"), h.Values("Anthropic-Beta"))
+	}
+	if h.Get("X-Api-Key") != anthropicKey || h.Get("X-Extra") != "" {
+		t.Errorf("an override reached a header it may not set: %v", h)
+	}
+	req.Override = http.Header{"Anthropic-Beta": {"c-3"}}
+	if _, err := c.Do(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	if h := up.Requests()[1].Header; strings.Join(h.Values("Anthropic-Beta"), ",") != "c-3" || h.Get("Anthropic-Version") != "2023-06-01" {
+		t.Errorf("beta %v, version %q", h.Values("Anthropic-Beta"), h.Get("Anthropic-Version"))
+	}
+}

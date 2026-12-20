@@ -156,7 +156,7 @@ func TestReplayRefusalsSendNothing(t *testing.T) {
 	}{
 		"TC-083 ambiguous prompt": {key, []string{"--prompt", "prompt.txt"}, []string{"2 different system prompts", "--prompt-id"}},
 		"TC-084 no override":      {key, nil, []string{"--baseline", "--model"}},
-		"TC-091 missing key":      {nil, []string{"--baseline"}, []string{"ANTHROPIC_API_KEY is not set"}},
+		"TC-091 missing key":      {nil, []string{"--baseline"}, []string{"ant auth login", "ANTHROPIC_API_KEY"}},
 	} {
 		p := startReplay(t, dir, provider, tt.env, tt.args...)
 		if code := p.wait(t); code != 2 {

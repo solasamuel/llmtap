@@ -47,6 +47,16 @@ type seed struct {
 
 func (s seed) redacted(t *testing.T, e *redact.Engine) redact.Redacted {
 	t.Helper()
+	r, err := e.Apply(s.build(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// build is the case as captured, before redaction.
+func (s seed) build(t *testing.T) model.Case {
+	t.Helper()
 	var req, resp map[string]any
 	endpoint := "/v1/messages"
 	if s.provider == "openai" {
@@ -72,11 +82,45 @@ func (s seed) redacted(t *testing.T, e *redact.Engine) redact.Redacted {
 		t.Fatal(err)
 	}
 	c.Provider, c.Endpoint, c.CapturedAt, c.LatencyMs, c.TTFBMs = s.provider, endpoint, s.at, 840, 210
-	r, err := e.Apply(c)
+	return c
+}
+
+// rawCase builds a case from a request and a response as a provider's
+// API would carry them, for requests the seed type cannot express.
+func rawCase(t *testing.T, provider, req, resp string) model.Case {
+	t.Helper()
+	ad, _ := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}.ByName(provider)
+	c, err := ad.Normalise([]byte(req), []byte(resp))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return r
+	c.Provider, c.Endpoint, c.CapturedAt, c.LatencyMs = provider, "/v1/messages", time.Now(), 500
+	if provider == "openai" {
+		c.Endpoint = "/v1/chat/completions"
+	}
+	return c
+}
+
+// addRaw appends cases to a store, through redaction like any other.
+func addRaw(t *testing.T, path string, cases ...model.Case) {
+	t.Helper()
+	g, err := store.OpenGolden(context.Background(), path, store.ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := testEngine(t)
+	for _, c := range cases {
+		r, err := e.Apply(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := g.SaveCase(context.Background(), r, store.SaveOptions{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := g.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 const (

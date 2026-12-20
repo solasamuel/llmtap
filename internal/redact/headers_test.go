@@ -113,3 +113,14 @@ func TestFilterDropsDeniedHeadersWhateverTheAllowlistSays(t *testing.T) {
 		t.Errorf("filtered = %v, want %v", got, want)
 	}
 }
+
+// AC11.1.1: the workspace a request was made in is never stored, even if
+// the allowlist names its header.
+func TestWorkspaceHeaderIsNeverStored(t *testing.T) {
+	if !DeniedHeader("anthropic-workspace-id") {
+		t.Error("anthropic-workspace-id may be stored")
+	}
+	if ValidateAllowHeaders([]string{"Anthropic-Workspace-Id"}) == nil {
+		t.Error("the allowlist accepted anthropic-workspace-id")
+	}
+}
