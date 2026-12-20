@@ -27,8 +27,8 @@ cover: ## Run tests with coverage and enforce the thresholds
 vuln: ## Check for known vulnerabilities that the code can reach
 	go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
-demo: ## Offline capture-to-regression demo (arrives with F10.1)
-	@echo "make demo is not available yet: it arrives with F10.1 (milestone M4)." >&2; exit 1
+demo: build ## Capture, replay and a caught regression, offline, with no API key
+	go run ./tools/demo -bin ./llmtap
 
 clean:
 	rm -f llmtap coverage.out

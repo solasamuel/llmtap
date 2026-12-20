@@ -21,6 +21,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
       - run: go install github.com/solasamuel/llmtap@latest
 
       - name: Replay against the changed prompt
@@ -46,6 +49,8 @@ jobs:
 ```
 
 The report files are written whether the gate passes or not, so the later steps run with `if: always()`.
+
+`go install ...@latest` works once the first release is tagged. Pin a version in place of `latest` so that a new llmtap release cannot change the result of your job. A prebuilt binary from the release page works as well and skips the Go set-up.
 
 ## Exit codes
 
