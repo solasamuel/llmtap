@@ -447,3 +447,47 @@ func TestRunStoreWritesLeaveTheGoldenStoreUntouched(t *testing.T) {
 		t.Errorf("files after the run: %v", got)
 	}
 }
+
+// Votes are kept with a verdict, and a run can be given its judge later.
+func TestVotesAndSetJudge(t *testing.T) {
+	rs, err := OpenRuns(ctx, filepath.Join(t.TempDir(), "runs.db"), ReadWrite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rs.Close() }()
+	run, err := rs.CreateRun(ctx, Run{CaseIDs: []int64{1, 2}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	split := Verdict{RunID: run.ID, CaseID: 1, Status: VerdictOK, Outcome: OutcomeEquivalent, Score: 0.8, Reason: "2 of 3", Source: SourceJudge,
+		Votes: []string{OutcomeRegressed, OutcomeEquivalent, OutcomeEquivalent}}
+	single := Verdict{RunID: run.ID, CaseID: 2, Status: VerdictOK, Outcome: OutcomeEquivalent, Score: 1, Reason: "identical", Source: SourceIdentical}
+	for _, v := range []Verdict{split, single} {
+		if err := rs.SaveVerdict(ctx, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := rs.Verdicts(ctx, run.ID)
+	if err != nil || len(got) != 2 || !slices.Equal(got[0].Votes, split.Votes) || got[1].Votes != nil {
+		t.Errorf("verdicts: %+v, %v", got, err)
+	}
+	bad := split
+	bad.Votes = []string{"maybe"}
+	if err := rs.SaveVerdict(ctx, bad); err == nil {
+		t.Error("a vote that is not an outcome was stored")
+	}
+
+	if err := rs.SetJudge(ctx, run.ID, "anthropic:claude-haiku-5-5", "abc123"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := rs.Run(ctx, run.ID); got.JudgeModel != "anthropic:claude-haiku-5-5" || got.JudgePromptHash != "abc123" {
+		t.Errorf("run: %+v", got)
+	}
+	if err := rs.SetJudge(ctx, "no-such-run", "m", "h"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("unknown run: %v", err)
+	}
+	var version int
+	if err := rs.db.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 2 {
+		t.Errorf("run store schema version %d, %v; want 2", version, err)
+	}
+}

@@ -86,7 +86,15 @@ type Replay struct {
 }
 
 type Judge struct {
+	// Model is "provider:model", or a model id whose provider is plain
+	// from its name. Empty: llmtap picks one that is not under test.
 	Model string `yaml:"model"`
+	// TemperatureZero sends temperature 0 to a judge whose provider takes
+	// sampling parameters. Claude judges are never sent one.
+	TemperatureZero bool `yaml:"temperature_zero"`
+	// Votes is how many verdicts the judge gives on each case; the
+	// majority decides.
+	Votes int `yaml:"votes"`
 }
 
 type MCP struct {
@@ -117,6 +125,7 @@ func Default() *Config {
 		Log:      Log{Level: "info", Format: "text"},
 		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
+		Judge:    Judge{TemperatureZero: true, Votes: 1},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
 	}
 }
@@ -170,8 +179,13 @@ var setters = map[string]func(*Config, string) error{
 	},
 	"replay.rps":      func(c *Config, v string) (err error) { c.Replay.RPS, err = strconv.ParseFloat(v, 64); return },
 	"replay.upstream": func(c *Config, v string) error { c.Replay.Upstream = v; return nil },
-	"judge.model":     func(c *Config, v string) error { c.Judge.Model = v; return nil },
-	"mcp.max_cases":   func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
+	"judge.temperature_zero": func(c *Config, v string) (err error) {
+		c.Judge.TemperatureZero, err = strconv.ParseBool(v)
+		return
+	},
+	"judge.votes":   func(c *Config, v string) (err error) { c.Judge.Votes, err = strconv.Atoi(v); return },
+	"judge.model":   func(c *Config, v string) error { c.Judge.Model = v; return nil },
+	"mcp.max_cases": func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
 	"mcp.max_cost_usd": func(c *Config, v string) (err error) {
 		c.MCP.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
@@ -325,6 +339,7 @@ func (c *Config) Validate() error {
 		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
 		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
 		{"replay.rps", c.Replay.RPS >= 0, "0 or more"},
+		{"judge.votes", c.Judge.Votes >= 1 && c.Judge.Votes <= 9, "from 1 to 9"},
 		{"mcp.max_cases", c.MCP.MaxCases > 0, "greater than 0"},
 		{"mcp.max_cost_usd", c.MCP.MaxCostUSD >= 0, "0 or more"},
 	} {
