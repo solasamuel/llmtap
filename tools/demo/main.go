@@ -10,6 +10,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -246,7 +247,7 @@ func (d *demo) step(n int, what string) {
 // placeholder: replay will not start without one, and the fake provider
 // does not check it.
 func (d *demo) command(args ...string) *exec.Cmd {
-	cmd := exec.Command(d.bin, args...)
+	cmd := exec.CommandContext(context.Background(), d.bin, args...)
 	cmd.Dir = d.dir
 	cmd.Env = []string{"ANTHROPIC_API_KEY=demo-key-for-the-fake-provider", "NO_COLOR=1", "HOME=" + os.Getenv("HOME"), "TMPDIR=" + os.Getenv("TMPDIR")}
 	if args[0] != "record" { // record's log says where it listens
@@ -332,7 +333,7 @@ func (d *demo) record() error {
 			"model": appModel, "max_tokens": 256, "system": promptV1,
 			"messages": []any{map[string]any{"role": "user", "content": q}},
 		})
-		req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v1/messages", bytes.NewReader(body))
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://"+addr+"/v1/messages", bytes.NewReader(body))
 		if err != nil {
 			return err
 		}
