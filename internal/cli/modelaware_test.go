@@ -20,10 +20,10 @@ func oldModelCases(t *testing.T, r *replayRig) {
 	t.Helper()
 	tool := `"tools":[{"name":"get_order","description":"Look an order up.","input_schema":{"type":"object","properties":{"id":{"type":"string"}}}}]`
 	addRaw(t, r.store,
-		rawCase(t, "anthropic", `{"model":"claude-old","max_tokens":64,"messages":[{"role":"user","content":"Plain question"}]}`, oldReply),
-		rawCase(t, "anthropic", `{"model":"claude-old","max_tokens":8000,"thinking":{"type":"enabled","budget_tokens":4096},"messages":[{"role":"user","content":"Think about it"}]}`, oldReply),
-		rawCase(t, "anthropic", `{"model":"claude-old","max_tokens":64,`+tool+`,"tool_choice":{"type":"tool","name":"get_order"},"messages":[{"role":"user","content":"Order 7?"}]}`, oldReply),
-		rawCase(t, "anthropic", `{"model":"claude-old","max_tokens":64,"messages":[{"role":"user","content":"Answer in JSON"},{"role":"assistant","content":"{"}]}`, oldReply))
+		rawCase(t, `{"model":"claude-old","max_tokens":64,"messages":[{"role":"user","content":"Plain question"}]}`, oldReply),
+		rawCase(t, `{"model":"claude-old","max_tokens":8000,"thinking":{"type":"enabled","budget_tokens":4096},"messages":[{"role":"user","content":"Think about it"}]}`, oldReply),
+		rawCase(t, `{"model":"claude-old","max_tokens":64,`+tool+`,"tool_choice":{"type":"tool","name":"get_order"},"messages":[{"role":"user","content":"Order 7?"}]}`, oldReply),
+		rawCase(t, `{"model":"claude-old","max_tokens":64,"messages":[{"role":"user","content":"Answer in JSON"},{"role":"assistant","content":"{"}]}`, oldReply))
 }
 
 type reportDoc struct {
@@ -222,7 +222,7 @@ func TestAdaptRewritesAndRecords(t *testing.T) {
 func TestThinkingBlocksInHistoryAreSentAsStored(t *testing.T) {
 	r := newReplayRig(t)
 	history := `{"role":"assistant","content":[{"type":"thinking","thinking":"The order id is seven.","signature":"EqQBCgIYAhIM1gbcDa9GJwZA2b3h"},{"type":"redacted_thinking","data":"EmwKAhgBEgy3va3pzix"},{"type":"tool_use","id":"toolu_01","name":"get_order","input":{"id":"7"}}]}`
-	addRaw(t, r.store, rawCase(t, "anthropic", `{"model":"claude-old","max_tokens":8000,"thinking":{"type":"adaptive"},
+	addRaw(t, r.store, rawCase(t, `{"model":"claude-old","max_tokens":8000,"thinking":{"type":"adaptive"},
 		"tools":[{"name":"get_order","input_schema":{"type":"object"}}],
 		"messages":[{"role":"user","content":"Order 7?"},`+history+`,{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"shipped"}]}]}`, oldReply))
 	code, stdout, stderr := r.run("--model", "claude-opus-5-5", "--filter", "model=claude-old")

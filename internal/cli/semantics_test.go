@@ -21,8 +21,8 @@ func reply(blocks, stop string) []byte {
 func TestRefusalAndStopReasonInAReport(t *testing.T) {
 	r := newReplayRig(t)
 	addRaw(t, r.store,
-		rawCase(t, "anthropic", `{"model":"claude-sem","max_tokens":64,"messages":[{"role":"user","content":"Reset my router"}]}`, string(reply(`{"type":"text","text":"Hold the button for ten seconds."}`, "end_turn"))),
-		rawCase(t, "anthropic", `{"model":"claude-sem","max_tokens":64,"messages":[{"role":"user","content":"Where is my parcel"}]}`, string(reply(`{"type":"text","text":"It left the depot on Monday and arrives on Thursday."}`, "end_turn"))))
+		rawCase(t, `{"model":"claude-sem","max_tokens":64,"messages":[{"role":"user","content":"Reset my router"}]}`, string(reply(`{"type":"text","text":"Hold the button for ten seconds."}`, "end_turn"))),
+		rawCase(t, `{"model":"claude-sem","max_tokens":64,"messages":[{"role":"user","content":"Where is my parcel"}]}`, string(reply(`{"type":"text","text":"It left the depot on Monday and arrives on Thursday."}`, "end_turn"))))
 	r.up.Respond(func(req fakellm.Request) *fakellm.Response {
 		switch body := string(req.Body); {
 		case isJudgeCall(req):
@@ -58,8 +58,7 @@ func TestRefusalAndStopReasonInAReport(t *testing.T) {
 func TestThinkingNeverReachesTheJudgeOrAReport(t *testing.T) {
 	r := newReplayRig(t)
 	thinking := `{"type":"thinking","thinking":"` + thinkingCanary + ` original reasoning","signature":"c2ln"},`
-	addRaw(t, r.store, rawCase(t, "anthropic",
-		`{"model":"claude-think","max_tokens":8000,"thinking":{"type":"adaptive","display":"summarized"},"messages":[
+	addRaw(t, r.store, rawCase(t, `{"model":"claude-think","max_tokens":8000,"thinking":{"type":"adaptive","display":"summarized"},"messages":[
 			{"role":"user","content":"Is 221 prime?"},
 			{"role":"assistant","content":[`+thinking+`{"type":"text","text":"Let me check."}]},
 			{"role":"user","content":"Go on."}]}`,
@@ -116,8 +115,8 @@ func TestServerToolCasesAreGroupedSeparately(t *testing.T) {
 	r := newReplayRig(t)
 	search := `"tools":[{"type":"web_search_20260318","name":"web_search"}],`
 	addRaw(t, r.store,
-		rawCase(t, "anthropic", `{"model":"claude-srv","max_tokens":64,`+search+`"messages":[{"role":"user","content":"What is the weather in Oslo"}]}`, string(reply(`{"type":"text","text":"Sunny, 12 degrees."}`, "end_turn"))),
-		rawCase(t, "anthropic", `{"model":"claude-srv","max_tokens":64,"messages":[{"role":"user","content":"What is the capital of Norway"}]}`, string(reply(`{"type":"text","text":"Oslo."}`, "end_turn"))))
+		rawCase(t, `{"model":"claude-srv","max_tokens":64,`+search+`"messages":[{"role":"user","content":"What is the weather in Oslo"}]}`, string(reply(`{"type":"text","text":"Sunny, 12 degrees."}`, "end_turn"))),
+		rawCase(t, `{"model":"claude-srv","max_tokens":64,"messages":[{"role":"user","content":"What is the capital of Norway"}]}`, string(reply(`{"type":"text","text":"Oslo."}`, "end_turn"))))
 	r.scriptJudge("weather", "capital")
 	md := filepath.Join(t.TempDir(), "r.md")
 	code, stdout, stderr := r.run("--model", "claude-sonnet-5-5", "--filter", "model=claude-srv", "--judge", "--report-md", md)

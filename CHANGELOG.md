@@ -18,6 +18,12 @@ The first release, 0.1.0, will be cut from this section.
 - `llmtap stats`: cases, tokens, cost and latency per model, and a captured-against-replayed comparison for a run.
 - `llmtap mcp`: an MCP server with `replay_regression` and `cases`, and a skill for coding assistants in `skills/llmtap`.
 - `make demo`: the whole loop offline, against a bundled fake provider, with no API key.
+- Claude API coverage. Replay and the judge find a credential the way the SDKs do: `ANTHROPIC_API_KEY`, then `ANTHROPIC_AUTH_TOKEN`, then the `ant` CLI. `--anthropic-version` and `--anthropic-beta` replace the stored headers.
+- Model-aware replay: a pre-flight check leaves out the cases a new model would reject and lists them by reason; `--adapt` rewrites the ones that have an equivalent; `--temperature-zero` is not sent where it is rejected. `models:` in `llmtap.yaml` overrides the built-in table.
+- Refusals are judged without a model call, a changed stop reason is reported, and regressions in cases that use provider-run tools are listed apart.
+- Claude prices with cache-read and cache-write rates, the long-prompt tier and fast mode; a warning when the built-in table is more than 90 days old.
+- `record --capture-model` and `--capture-rate`, `cases --conversations`, `replay --last-turn`, for agent sessions.
+- Claude traffic through Amazon Bedrock, Vertex AI, Microsoft Foundry and Claude Platform on AWS is recorded as Claude API cases; `replay --model-map` replays it against the Claude API.
 
 ### Known limitations
 

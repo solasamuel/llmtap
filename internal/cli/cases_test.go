@@ -87,7 +87,8 @@ func (s seed) build(t *testing.T) model.Case {
 
 // rawCase builds a case from a request and a response as a provider's
 // API would carry them, for requests the seed type cannot express.
-func rawCase(t *testing.T, provider, req, resp string) model.Case {
+func rawCase(t *testing.T, req, resp string) model.Case {
+	const provider = "anthropic"
 	t.Helper()
 	ad, _ := adapter.Registry{anthropic.Adapter{}, openai.Adapter{}}.ByName(provider)
 	c, err := ad.Normalise([]byte(req), []byte(resp))
