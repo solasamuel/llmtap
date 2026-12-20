@@ -129,9 +129,9 @@ type Case struct {
 	JudgeCostUSD *float64 `json:"judge_cost_usd,omitempty"`
 	// Adapted lists what was rewritten in the request so that the model
 	// would accept it.
-	Adapted      []string `json:"adapted,omitempty"`
-	Original     string   `json:"original,omitempty"` // excerpts, for regressed cases only
-	New          string   `json:"new,omitempty"`
+	Adapted  []string `json:"adapted,omitempty"`
+	Original string   `json:"original,omitempty"` // excerpts, for regressed cases only
+	New      string   `json:"new,omitempty"`
 }
 
 // Input is everything a report is built from.
