@@ -21,6 +21,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/adapter/anthropic"
 	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/gate"
 	"github.com/solasamuel/llmtap/internal/judge"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/pricing"
@@ -330,7 +331,8 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if run, err = runs.CreateRun(ctx, run); err != nil {
 		return err
 	}
-	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm, report: f.report})
+	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm, report: f.report,
+		maxCost: a.cfg.Replay.MaxCostUSD, progress: progressLine(a.stderr)})
 }
 
 // session is one execution of a run: a new run, or a resumed one.
@@ -343,6 +345,8 @@ type session struct {
 	prices       pricing.Table
 	judge        *judge.Model // nil: answers are collected and not judged
 	report       reportFlags
+	maxCost      float64               // stop once the replies have cost this much; 0: no cap
+	progress     func(replay.Progress) // nil: none is reported
 }
 
 // chooseJudge settles which model judges a run: the configured one, or
@@ -519,7 +523,8 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 			unjudged = append(unjudged, c)
 		}
 	}
-	se := session{runs: runs, run: run, cases: cases, done: done, judged: judged, prices: a.prices(), judge: jm, report: f.report}
+	se := session{runs: runs, run: run, cases: cases, done: done, judged: judged, prices: a.prices(), judge: jm, report: f.report,
+		maxCost: a.cfg.Replay.MaxCostUSD, progress: progressLine(a.stderr)}
 	if len(todo) == 0 && len(unjudged) == 0 {
 		fmt.Fprintf(a.stdout, "Run %s has nothing left to replay%s.\n\n", run.ID, map[bool]string{true: " or to judge"}[jm != nil])
 		return a.execute(ctx, se)
@@ -607,27 +612,8 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 // execute carries out a run, prints its summary and turns how it ended
 // into the command's result.
 func (a *app) execute(ctx context.Context, se session) error {
-	run, runs := se.run, se.runs
-	opts := replay.Options{
-		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
-		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
-		Price: se.prices.Cost, MaxCostUSD: a.cfg.Replay.MaxCostUSD, Done: se.done, Judged: se.judged,
-		Progress: progressLine(a.stderr),
-	}
-	if se.judge != nil {
-		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,
-			PinTemperature: a.cfg.Judge.TemperatureZero, Votes: a.cfg.Judge.Votes, Price: se.prices.Cost}
-	}
-	a.log.Info("replay started", "run", run.ID, "cases", len(se.cases), "concurrency", a.cfg.Replay.Concurrency, "judge", run.JudgeModel)
-	out, err := replay.Execute(ctx, opts)
+	rep, out, err := a.carryOut(ctx, se, se.report.policy())
 	if err != nil {
-		return err
-	}
-	rep, err := a.buildReport(context.WithoutCancel(ctx), runs, run.ID, se.cases, se.report.policy())
-	if err != nil {
-		return err
-	}
-	if err := runs.Close(); err != nil {
 		return err
 	}
 	// How the run came to stop is known only now; the store keeps only
@@ -637,9 +623,35 @@ func (a *app) execute(ctx context.Context, se session) error {
 	case replay.StoppedInterrupted:
 		lead = "interrupted: "
 	case replay.StoppedBudget:
-		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
+		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(se.maxCost), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
 	return a.deliver(rep, se.report, lead)
+}
+
+// carryOut replays and judges the cases of a session, closes the run
+// store and returns the run's report. It prints nothing.
+func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (report.Report, replay.Outcome, error) {
+	run, runs := se.run, se.runs
+	opts := replay.Options{
+		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
+		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
+		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
+		Progress: se.progress,
+	}
+	if se.judge != nil {
+		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,
+			PinTemperature: a.cfg.Judge.TemperatureZero, Votes: a.cfg.Judge.Votes, Price: se.prices.Cost}
+	}
+	a.log.Info("replay started", "run", run.ID, "cases", len(se.cases), "concurrency", a.cfg.Replay.Concurrency, "judge", run.JudgeModel)
+	out, err := replay.Execute(ctx, opts)
+	if err != nil {
+		return report.Report{}, out, err
+	}
+	rep, err := a.buildReport(context.WithoutCancel(ctx), runs, run.ID, se.cases, policy)
+	if err != nil {
+		return report.Report{}, out, err
+	}
+	return rep, out, runs.Close()
 }
 
 // progressLine reports progress on one rewritten line, and only to a
