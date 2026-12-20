@@ -18,6 +18,9 @@ var deniedExact = map[string]bool{
 	"Authorization": true, "Proxy-Authorization": true,
 	"X-Api-Key": true, "Api-Key": true,
 	"Cookie": true, "Set-Cookie": true,
+	// Not a secret, but it names the account's workspace, and a replay
+	// runs in whatever workspace its own credential belongs to.
+	"Anthropic-Workspace-Id": true,
 }
 
 // deniedParts mark a header name as carrying a credential wherever they

@@ -114,7 +114,10 @@ type Price struct {
 // Keys holds provider API keys.
 type Keys struct {
 	Anthropic string
-	OpenAI    string
+	// AnthropicAuthToken is an OAuth access token for the Claude API,
+	// from ANTHROPIC_AUTH_TOKEN. It is used when there is no API key.
+	AnthropicAuthToken string
+	OpenAI             string
 }
 
 // Default returns the built-in defaults.
@@ -238,6 +241,7 @@ func Load(o Options) (*Config, error) {
 		}
 	}
 	c.Keys.Anthropic, _ = env("ANTHROPIC_API_KEY")
+	c.Keys.AnthropicAuthToken, _ = env("ANTHROPIC_AUTH_TOKEN")
 	c.Keys.OpenAI, _ = env("OPENAI_API_KEY")
 
 	if err := c.Validate(); err != nil {

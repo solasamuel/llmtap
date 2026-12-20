@@ -60,6 +60,9 @@ type replayFlags struct {
 	strictJudge   bool
 	judgeModelSet bool // --judge-model was given on the command line
 
+	anthropicVersion string
+	anthropicBetas   []string
+
 	report reportFlags
 }
 
@@ -83,6 +86,11 @@ pass --baseline to send the cases exactly as they were captured.`,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
 			f.judgeModelSet = cmd.Flags().Changed("judge-model")
+			var err error
+			if a.versionHeaders, err = versionHeaders(f.anthropicVersion, cmd.Flags().Changed("anthropic-version"),
+				f.anthropicBetas, cmd.Flags().Changed("anthropic-beta")); err != nil {
+				return err
+			}
 			if err := f.report.read(cmd); err != nil {
 				return err
 			}
@@ -128,6 +136,8 @@ pass --baseline to send the cases exactly as they were captured.`,
 	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
 	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
 	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
+	fs.StringVar(&f.anthropicVersion, "anthropic-version", "", "send this anthropic-version with Claude cases, in place of the `VERSION` stored with each")
+	fs.StringSliceVar(&f.anthropicBetas, "anthropic-beta", nil, "send these anthropic-beta `NAMES` with Claude cases, in place of the ones stored with each (comma-separated, repeatable)")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
 	f.report.register(cmd)
 	return cmd
@@ -209,19 +219,27 @@ func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
 
 // client builds the provider client for the cases, and refuses, before
 // anything is sent, if a provider they need has no API key.
-func (a *app) client(cases []model.Case, jm *judge.Model) (*provider.Client, error) {
-	keys := map[string]string{"anthropic": a.cfg.Keys.Anthropic, "openai": a.cfg.Keys.OpenAI}
+func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (*provider.Client, error) {
+	keys := map[string]string{"openai": a.cfg.Keys.OpenAI}
 	need := map[string]int{}
 	for _, c := range cases {
 		need[c.Provider]++
 	}
 	if jm != nil {
-		if keys[jm.Provider] == "" {
-			return nil, exit.Usagef("%s is not set: the judge (%s) needs it. Set it, or choose another judge with --judge-model", provider.KeyEnv(jm.Provider), jm)
-		}
 		need[jm.Provider] += 0
 	}
-	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Timeout: a.cfg.Replay.Timeout}
+	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Bearer: map[string]bool{}, Timeout: a.cfg.Replay.Timeout}
+	if _, needed := need["anthropic"]; needed {
+		// Looked for only when needed: it may mean running the ant CLI.
+		cred, _ := a.claudeCredential(ctx)
+		keys["anthropic"], c.Bearer["anthropic"] = cred.secret, cred.bearer
+	}
+	if jm != nil && keys[jm.Provider] == "" {
+		if jm.Provider == "anthropic" {
+			return nil, exit.Usagef("no Claude API credential: the judge (%s) needs one. %s, or choose another judge with --judge-model", jm, signIn)
+		}
+		return nil, exit.Usagef("%s is not set: the judge (%s) needs it. Set it, or choose another judge with --judge-model", provider.KeyEnv(jm.Provider), jm)
+	}
 	names := make([]string, 0, len(need))
 	for name := range need {
 		names = append(names, name)
@@ -232,6 +250,8 @@ func (a *app) client(cases []model.Case, jm *judge.Model) (*provider.Client, err
 		switch {
 		case env == "":
 			return nil, exit.Usagef("%d selected cases were captured from %q, which llmtap cannot replay against", need[name], name)
+		case keys[name] == "" && name == "anthropic":
+			return nil, exit.Usagef("no Claude API credential: one is needed to replay the %d selected anthropic cases. %s", need[name], signIn)
 		case keys[name] == "":
 			return nil, exit.Usagef("%s is not set: it is needed to replay the %d selected %s cases", env, need[name], name)
 		}
@@ -307,7 +327,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		}
 		return nil
 	}
-	client, err := a.client(cases, jm)
+	client, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return err
 	}
@@ -533,7 +553,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	if err := a.checkCap(replay.Estimate(todo, run.Override, se.prices.Cost), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
-	if se.client, err = a.client(todo, jm); err != nil {
+	if se.client, err = a.client(ctx, todo, jm); err != nil {
 		return err
 	}
 	if jm != nil && run.JudgeModel == "" {
@@ -636,7 +656,7 @@ func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (rep
 		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
-		Progress: se.progress,
+		Progress: se.progress, Headers: a.versionHeaders,
 	}
 	if se.judge != nil {
 		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,

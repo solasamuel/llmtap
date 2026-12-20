@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 	"time"
 
@@ -40,6 +41,8 @@ type Options struct {
 	Client   *provider.Client
 	Runs     *store.Runs
 	RunID    string
+	// Headers replace the versioning headers stored with each case.
+	Headers http.Header
 
 	Concurrency int     // requests in flight at once; at least 1
 	RPS         float64 // requests started per second; 0 for no limit
@@ -337,7 +340,7 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 	}
 	ad, _ := o.Adapters.ByName(c.Provider)
 
-	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Body: body})
+	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Override: o.Headers, Body: body})
 	if err != nil {
 		var pe *provider.Error
 		if !errors.As(err, &pe) {

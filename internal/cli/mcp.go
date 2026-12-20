@@ -150,7 +150,7 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 		return none, fmt.Errorf("the cost cap of %s a call (%s) cannot be kept: there is no price for %s. Replay on a model with a known price by passing model, or ask the user to add prices under pricing: in llmtap.yaml",
 			formatUSD(limit), setting, countedNames(unknown))
 	}
-	client, err := a.client(cases, jm)
+	client, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return none, err
 	}

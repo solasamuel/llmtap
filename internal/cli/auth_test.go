@@ -48,6 +48,7 @@ func TestClaudeCredentialResolutionOrder(t *testing.T) {
 	} {
 		r := newReplayRig(t)
 		r.env = tc.env
+		r.scriptJudge()
 		code, stdout, stderr := r.run("--model", "claude-sonnet-5-5", "--filter", "provider=anthropic", "--judge")
 		if code != exit.OK {
 			t.Errorf("%s: exit %d\n%s\n%s", name, code, stdout, stderr)
