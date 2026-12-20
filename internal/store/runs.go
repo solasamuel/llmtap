@@ -80,6 +80,9 @@ type Compat struct {
 	// Skipped are the selected cases that are not part of the run because
 	// the model would reject them. They are not in CaseIDs.
 	Skipped []Skipped `json:"skipped,omitempty"`
+	// ModelMap gives, for cases captured through a cloud platform, the
+	// Claude API model each platform model id is replayed as.
+	ModelMap map[string]string `json:"model_map,omitempty"`
 	// Notes are things the report should say about how the run was sent.
 	Notes []string `json:"notes,omitempty"`
 }

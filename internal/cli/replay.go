@@ -61,6 +61,7 @@ type replayFlags struct {
 	judgeModelSet bool // --judge-model was given on the command line
 
 	adapt            bool
+	modelMap         []string
 	lastTurn         bool
 	anthropicVersion string
 	anthropicBetas   []string
@@ -72,7 +73,7 @@ type replayFlags struct {
 // has its override and its cases, so none of them may be given with
 // --resume.
 var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
-	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt", "last-turn"}
+	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt", "last-turn", "model-map"}
 
 func (a *app) replayCmd() *cobra.Command {
 	var f replayFlags
@@ -119,6 +120,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringArrayVar(&f.params, "param", nil, "set a request parameter: `name=value`, the value as JSON; null removes it (repeatable)")
 	fs.BoolVar(&f.temperatureZero, "temperature-zero", false, "send temperature 0, unless --param sets temperature")
 	fs.BoolVar(&f.baseline, "baseline", false, "replay the cases unchanged")
+	fs.StringArrayVar(&f.modelMap, "model-map", nil, "replay cases captured through a cloud platform as this Claude API model: `PLATFORM_ID=CLAUDE_MODEL` (repeatable)")
 	fs.BoolVar(&f.adapt, "adapt", false, "rewrite requests the new model would reject where there is an equivalent: sampling parameters removed, a thinking budget made adaptive, a forced tool choice made auto")
 
 	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
@@ -149,6 +151,23 @@ pass --baseline to send the cases exactly as they were captured.`,
 
 // adapters is every provider llmtap can replay against.
 func adapters() adapter.Registry { return adapter.Registry{anthropic.Adapter{}, openai.Adapter{}} }
+
+// parseModelMap reads --model-map values.
+func parseModelMap(values []string) (map[string]string, error) {
+	if len(values) == 0 {
+		return nil, nil
+	}
+	out := map[string]string{}
+	for _, v := range values {
+		from, to, ok := strings.Cut(v, "=")
+		from, to = strings.TrimSpace(from), strings.TrimSpace(to)
+		if !ok || from == "" || to == "" {
+			return nil, exit.Usagef("--model-map: %q is not PLATFORM_ID=CLAUDE_MODEL", v)
+		}
+		out[from] = to
+	}
+	return out, nil
+}
 
 // softTemperature reports whether the override's temperature comes from
 // --temperature-zero and not from a --param the user wrote out.
@@ -328,7 +347,11 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err := replay.CheckPromptTarget(cases, override); err != nil {
 		return exit.WithKind(exit.KindUsage, err)
 	}
-	cases, compat, err := a.preflight(cases, override, store.Compat{Adapt: f.adapt, SoftTemperature: f.softTemperature()})
+	modelMap, err := parseModelMap(f.modelMap)
+	if err != nil {
+		return err
+	}
+	cases, compat, err := a.preflight(cases, override, store.Compat{Adapt: f.adapt, SoftTemperature: f.softTemperature(), ModelMap: modelMap})
 	if err != nil {
 		return err
 	}
@@ -518,6 +541,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	var cases []model.Case
 	if len(run.CaseIDs) > 0 {
 		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+		cases = replay.MapModels(cases, run.Compat.ModelMap)
 	}
 	if cerr := golden.Close(); err == nil {
 		err = cerr

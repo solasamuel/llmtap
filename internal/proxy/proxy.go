@@ -143,6 +143,7 @@ func (p *proxy) modifyResponse(resp *http.Response) error {
 	ex := pd.ex
 	ex.Status = resp.StatusCode
 	ex.ContentEncoding = resp.Header.Get("Content-Encoding")
+	ex.ContentType = resp.Header.Get("Content-Type")
 	ex.Stream = strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream")
 	ex.TTFB = time.Since(ex.StartedAt)
 	resp.Body = newTeeBody(resp.Body, p.o.MaxCaptureBytes, func(body []byte, complete, oversized bool) {

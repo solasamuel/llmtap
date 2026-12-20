@@ -70,6 +70,7 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 			return StageErr(StageNormalise, err)
 		}
 		c.Provider = ex.Provider
+		c.Canonical.Platform = ex.Platform
 		c.Endpoint = ex.Path
 		c.Headers = ex.Header
 		c.Stream = ex.Stream

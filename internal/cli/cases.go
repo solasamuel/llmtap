@@ -77,6 +77,7 @@ type listedCase struct {
 	Provider      string      `json:"provider"`
 	Endpoint      string      `json:"endpoint"`
 	Model         string      `json:"model"`
+	Platform      string      `json:"platform,omitempty"` // the cloud platform it was captured through, if any
 	PromptFP      string      `json:"prompt_fp"`
 	RequestHash   string      `json:"request_hash"`
 	Copy          int         `json:"copy"`
@@ -129,7 +130,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Model: c.Model,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -332,6 +333,9 @@ func showCase(w io.Writer, c model.Case) error {
 	}
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "case %d\t%s  %s  %s\n", c.ID, c.Provider, c.Model, c.Endpoint)
+	if p := c.Canonical.Platform; p != "" {
+		fmt.Fprintf(tw, "platform\t%s (stored as a Claude API request; a replay goes to the Claude API)\n", p)
+	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
 	fmt.Fprintf(tw, "prompt\t%s\n", c.PromptFP)
 	fmt.Fprintf(tw, "request hash\t%s\n", c.RequestHash)

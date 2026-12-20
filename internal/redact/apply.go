@@ -86,6 +86,9 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 	out.Request, out.Response = bytes.Clone(req), bytes.Clone(resp)
 	out.Model, out.Params = derived.Model, derived.Params
 	out.Canonical, out.Output, out.Usage = derived.Canonical, derived.Output, derived.Usage
+	// Where the request was sent is not in its body, so deriving the view
+	// again cannot recover it. It is a platform name, never captured text.
+	out.Canonical.Platform = c.Canonical.Platform
 	out.Endpoint, _ = e.text(c.Endpoint, found, maxDepth)
 
 	out.Headers = nil

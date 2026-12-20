@@ -78,6 +78,10 @@ type Conversation struct {
 	// not carry and that have no equivalent on another provider, such as
 	// "cache_control". Cross-provider replay refuses a case that has any.
 	ProviderFeatures []string `json:"provider_features,omitempty"`
+	// Platform is the cloud platform the request was sent through
+	// ("bedrock", "vertex", "foundry", "aws"), or "" for the provider's
+	// own API. The case is stored in the provider's own form either way.
+	Platform string `json:"platform,omitempty"`
 }
 
 // Provider features llmtap names. A case with any of them cannot be
