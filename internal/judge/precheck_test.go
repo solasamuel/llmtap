@@ -123,7 +123,10 @@ func TestToolCallDiffReachesTheJudge(t *testing.T) {
 			t.Fatal(err)
 		}
 		prompt := body.Messages[0].Content
-		notes := prompt[strings.Index(prompt, "<structural_notes>"):]
+		_, notes, found := strings.Cut(prompt, "<structural_notes>")
+		if !found {
+			t.Fatalf("%s: the prompt has no notes section", name)
+		}
 		for _, want := range tt.want {
 			if !strings.Contains(notes, want) {
 				t.Errorf("%s: the notes lack %q:\n%s", name, want, notes)

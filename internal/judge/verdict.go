@@ -88,7 +88,8 @@ func Parse(reply string) (Verdict, error) {
 		return Verdict{}, fmt.Errorf("outcome is %q, not equivalent, improved or regressed", v.Outcome)
 	}
 	raw := bytes.TrimSpace(obj["score"])
-	if len(raw) == 0 || !(raw[0] == '-' || (raw[0] >= '0' && raw[0] <= '9')) || json.Unmarshal(raw, &v.Score) != nil || math.IsNaN(v.Score) {
+	isNumber := len(raw) > 0 && (raw[0] == '-' || (raw[0] >= '0' && raw[0] <= '9'))
+	if !isNumber || json.Unmarshal(raw, &v.Score) != nil || math.IsNaN(v.Score) {
 		return Verdict{}, fmt.Errorf("score is %s, not a number", brief(obj["score"]))
 	}
 	if v.Score < 0 || v.Score > 1 {

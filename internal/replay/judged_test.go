@@ -23,8 +23,8 @@ func verdictJSON(outcome string, score, reason string) []byte {
 }
 
 // judged adds a judge that calls the rig's fake provider.
-func (r *rig) judged(o model.Override) Options {
-	opts := r.options(o)
+func (r *rig) judged() Options {
+	opts := r.options(model.Override{})
 	opts.Judge = &judge.Judge{Client: r.client, Adapters: registry, Model: judge.Model{Provider: "anthropic", Name: "judge-model"},
 		Price: func(string, model.Usage) (float64, bool) { return 0.002, true }}
 	return opts
@@ -73,7 +73,7 @@ func TestJudgedRun(t *testing.T) {
 		}
 		return &fakellm.Response{Body: fakellm.AnthropicMessage("a different answer")}
 	})
-	out, err := Execute(ctx, r.judged(model.Override{}))
+	out, err := Execute(ctx, r.judged())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestIdenticalOutputsNeverReachTheJudge(t *testing.T) {
 	r.up.Respond(func(req fakellm.Request) *fakellm.Response {
 		return &fakellm.Response{Body: fakellm.AnthropicMessage("ok")}
 	})
-	out, err := Execute(ctx, r.judged(model.Override{}))
+	out, err := Execute(ctx, r.judged())
 	if err != nil || out.Totals.Equivalent != 8 || out.Totals.JudgeCostUSD != 0 || out.Totals.UnknownJudgeCost != 0 {
 		t.Fatalf("%+v, %v", out, err)
 	}
@@ -174,7 +174,7 @@ func TestStoredAnswersAreJudgedWithoutReplaying(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	opts := r.judged(model.Override{})
+	opts := r.judged()
 	opts.Done = map[int64]bool{1: true, 2: true, 3: true, 4: true}
 	opts.Judged = map[int64]bool{2: true}
 	out, err := Execute(ctx, opts)
@@ -207,7 +207,7 @@ func TestCancelledWhileJudging(t *testing.T) {
 		}
 		return &fakellm.Response{Body: fakellm.AnthropicMessage("a different answer")}
 	})
-	opts := r.judged(model.Override{})
+	opts := r.judged()
 	opts.Concurrency = 1
 	out, err := Execute(cctx, opts)
 	if err != nil {
@@ -227,7 +227,7 @@ func TestCancelledWhileJudging(t *testing.T) {
 	}
 	done, stop := context.WithCancel(ctx)
 	stop()
-	opts = r2.judged(model.Override{})
+	opts = r2.judged()
 	opts.Done = map[int64]bool{1: true, 2: true}
 	if out, err := Execute(done, opts); err != nil || out.Status != store.RunIncomplete {
 		t.Errorf("answered but unjudged: %+v, %v", out, err)
@@ -245,7 +245,7 @@ func TestBudgetCountsJudgeCalls(t *testing.T) {
 		}
 		return &fakellm.Response{Body: fakellm.AnthropicMessage("a different answer")}
 	})
-	opts := r.judged(model.Override{})
+	opts := r.judged()
 	opts.Concurrency = 1
 	opts.Price = func(string, model.Usage) (float64, bool) { return 0.001, true }
 	opts.MaxCostUSD = 0.009 // three cases at 0.001 + 0.002 each
@@ -268,7 +268,7 @@ func TestBudgetCountsJudgeCalls(t *testing.T) {
 		}
 		return &fakellm.Response{Body: fakellm.AnthropicMessage("a different answer")}
 	})
-	opts = u.judged(model.Override{})
+	opts = u.judged()
 	opts.Judge.Price = nil
 	if out, _ := Execute(ctx, opts); out.Totals.UnknownJudgeCost != 2 || out.Totals.JudgeCostUSD != 0 {
 		t.Errorf("unknown judge cost: %+v", out.Totals)

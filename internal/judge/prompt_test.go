@@ -247,7 +247,7 @@ func TestDefaultJudgeDiffersFromGenerationModel(t *testing.T) {
 func TestParseModel(t *testing.T) {
 	for in, want := range map[string]Model{
 		"claude-haiku-5-5":           {"anthropic", "claude-haiku-5-5"},
-		" anthropic:claude-opus-5-5": {"anthropic", "claude-opus-5-5"},
+		"anthropic: claude-opus-5-5": {"anthropic", "claude-opus-5-5"},
 		"gpt-4o-mini":                {"openai", "gpt-4o-mini"},
 		"o3":                         {"openai", "o3"},
 		"chatgpt-4o-latest":          {"openai", "chatgpt-4o-latest"},
