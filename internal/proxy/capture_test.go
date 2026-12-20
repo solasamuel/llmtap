@@ -240,3 +240,32 @@ func TestConfiguredHeaderFilterDecidesWhatAnExchangeKeeps(t *testing.T) {
 		t.Errorf("exchange retains a header that is not allowed: %v", ex.Header)
 	}
 }
+
+// TC-153: every way a client authenticates to the Claude API passes
+// through unchanged, and none of it is kept (AC11.1.1).
+func TestClaudeCredentialsPassThroughAndAreNotKept(t *testing.T) {
+	up := fakellm.New(t)
+	opt, ch := capturing(&capture.Counters{}, 1<<20)
+	proxy := start(t, up.URL, opt)
+	bearer := "Bearer " + "sk-" + "ant-oat01-" + strings.Repeat("T0ken", 8)
+	sent := map[string]string{
+		"authorization": bearer, "x-api-key": "sk-" + "ant-api03-" + strings.Repeat("K3y00", 8),
+		"anthropic-workspace-id": "wrkspc_01AbCdEf", "anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20",
+	}
+	do(t, "POST", proxy+"/v1/messages", `{"model":"m","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}`, sent)
+	got := up.Requests()[0].Header
+	for name, value := range sent {
+		if got.Get(name) != value {
+			t.Errorf("upstream got %s = %q, want it unchanged", name, got.Get(name))
+		}
+	}
+	ex := next(t, ch)
+	for _, name := range []string{"authorization", "x-api-key", "anthropic-workspace-id"} {
+		if ex.Header.Get(name) != "" {
+			t.Errorf("the exchange keeps %s", name)
+		}
+	}
+	if ex.Header.Get("anthropic-version") == "" || ex.Header.Get("anthropic-beta") == "" {
+		t.Errorf("the version and beta headers were not kept: %v", ex.Header)
+	}
+}
