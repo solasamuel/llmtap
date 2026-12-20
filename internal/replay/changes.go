@@ -31,9 +31,16 @@ type ParamChange struct {
 //
 // The system prompt is not a parameter and is not listed here.
 func ParamChanges(cases []model.Case, o model.Override) []ParamChange {
+	return ParamChangesFunc(cases, func(model.Case) model.Override { return o })
+}
+
+// ParamChangesFunc is ParamChanges where the override may differ from
+// case to case.
+func ParamChangesFunc(cases []model.Case, override func(model.Case) model.Override) []ParamChange {
 	type key struct{ name, from, to string }
 	count := map[key]int{}
 	for _, c := range cases {
+		o := override(c)
 		if c.Stream {
 			count[key{"stream", "true", "false"}]++
 		}

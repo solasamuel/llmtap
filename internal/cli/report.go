@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"strings"
 
@@ -249,7 +250,7 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 	}
 	in := report.Input{
 		Run: run, Results: results, Verdicts: verdicts, Cases: cases, Policy: policy,
-		Changes:  changeLines(run.Override, cases),
+		Changes:  changeLines(run.Override, cases, a.sentOverride(run)),
 		Original: func(c model.Case) string { return judge.RenderOutput(c.Output) },
 		Answer: func(c model.Case, res store.Result) string {
 			ad, ok := adapters().ByName(c.Provider)
@@ -307,7 +308,26 @@ func sameModelWarning(jm judge.Model, cases []model.Case, o model.Override) stri
 // changeLines says how the requests of a run differ from the captured
 // ones, a line per change: without it, a reader cannot tell what the run
 // compared. No lines: nothing was changed.
-func changeLines(o model.Override, cases []model.Case) []string {
+// sentOverride gives, for each case of a run, the override its request
+// was built with: the run's, less the temperature where that was only a
+// wish and the model does not take one.
+func (a *app) sentOverride(run store.Run) func(model.Case) model.Override {
+	if _, set := run.Override.Params["temperature"]; !set || !run.Compat.SoftTemperature {
+		return nil
+	}
+	accepts := a.accepts()
+	without := run.Override
+	without.Params = maps.Clone(run.Override.Params)
+	delete(without.Params, "temperature")
+	return func(c model.Case) model.Override {
+		if c.Provider == "anthropic" && !accepts(replay.ReplayModel(c, run.Override)).Sampling {
+			return without
+		}
+		return run.Override
+	}
+}
+
+func changeLines(o model.Override, cases []model.Case, sent func(model.Case) model.Override) []string {
 	var lines []string
 	if o.Prompt != nil {
 		was := "several prompts"
@@ -319,7 +339,10 @@ func changeLines(o model.Override, cases []model.Case) []string {
 	for _, p := range o.PromptPatch {
 		lines = append(lines, fmt.Sprintf("system prompt edited: %q → %q", p.Find, p.Replace))
 	}
-	changes := replay.ParamChanges(cases, o)
+	if sent == nil {
+		sent = func(model.Case) model.Override { return o }
+	}
+	changes := replay.ParamChangesFunc(cases, sent)
 	name, value := 0, 0
 	for _, c := range changes {
 		name = max(name, len(c.Name))

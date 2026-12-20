@@ -60,6 +60,7 @@ type replayFlags struct {
 	strictJudge   bool
 	judgeModelSet bool // --judge-model was given on the command line
 
+	adapt            bool
 	anthropicVersion string
 	anthropicBetas   []string
 
@@ -70,7 +71,7 @@ type replayFlags struct {
 // has its override and its cases, so none of them may be given with
 // --resume.
 var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
-	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run"}
+	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt"}
 
 func (a *app) replayCmd() *cobra.Command {
 	var f replayFlags
@@ -117,6 +118,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringArrayVar(&f.params, "param", nil, "set a request parameter: `name=value`, the value as JSON; null removes it (repeatable)")
 	fs.BoolVar(&f.temperatureZero, "temperature-zero", false, "send temperature 0, unless --param sets temperature")
 	fs.BoolVar(&f.baseline, "baseline", false, "replay the cases unchanged")
+	fs.BoolVar(&f.adapt, "adapt", false, "rewrite requests the new model would reject where there is an equivalent: sampling parameters removed, a thinking budget made adaptive, a forced tool choice made auto")
 
 	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
 	fs.StringArrayVar(&f.filters, "filter", nil, "only matching cases: `key=value` with key provider, model, tag, text, since or until (repeatable)")
@@ -145,6 +147,20 @@ pass --baseline to send the cases exactly as they were captured.`,
 
 // adapters is every provider llmtap can replay against.
 func adapters() adapter.Registry { return adapter.Registry{anthropic.Adapter{}, openai.Adapter{}} }
+
+// softTemperature reports whether the override's temperature comes from
+// --temperature-zero and not from a --param the user wrote out.
+func (f replayFlags) softTemperature() bool {
+	if !f.temperatureZero {
+		return false
+	}
+	for _, p := range f.params {
+		if name, _, _ := strings.Cut(p, "="); strings.TrimSpace(name) == "temperature" {
+			return false
+		}
+	}
+	return true
+}
 
 // override reads the override flags.
 func (f replayFlags) override() (model.Override, error) {
@@ -307,6 +323,10 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err := replay.CheckPromptTarget(cases, override); err != nil {
 		return exit.WithKind(exit.KindUsage, err)
 	}
+	cases, compat, err := a.preflight(cases, override, store.Compat{Adapt: f.adapt, SoftTemperature: f.softTemperature()})
+	if err != nil {
+		return err
+	}
 	var jm *judge.Model
 	warning := ""
 	if f.judge {
@@ -322,6 +342,15 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	if f.dryRun {
 		printDryRun(a.stdout, cases, override, est, judging)
+		if len(compat.Skipped) > 0 {
+			fmt.Fprintf(a.stdout, "  %s left out as incompatible with the model: %s\n", plural(len(compat.Skipped), "case"), skippedSummary(compat.Skipped))
+			if !f.adapt {
+				fmt.Fprintln(a.stdout, "  --adapt rewrites the requests that have an equivalent the model accepts")
+			}
+		}
+		for _, note := range compat.Notes {
+			fmt.Fprintf(a.stdout, "  Note: %s.\n", note)
+		}
 		if warning != "" {
 			fmt.Fprintf(a.stdout, "\nWarning: %s.\n", warning)
 		}
@@ -344,7 +373,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	for i, c := range cases {
 		ids[i] = c.ID
 	}
-	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version}
+	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat}
 	if jm != nil {
 		run.JudgeModel, run.JudgePromptHash = jm.String(), judge.PromptHash()
 	}
@@ -619,7 +648,7 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 		fmt.Fprintf(w, "  estimated judge cost: up to %s (%s to %s; answers identical to the captured ones are not sent)\n",
 			formatUSD(judging.costUSD), plural(judging.calls, "call"), judging.model)
 	}
-	if lines := changeLines(o, cases); len(lines) == 0 {
+	if lines := changeLines(o, cases, nil); len(lines) == 0 {
 		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
 	} else {
 		fmt.Fprintln(w, "\nChanged from the captured requests:")
@@ -656,7 +685,7 @@ func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (rep
 		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
-		Progress: se.progress, Headers: a.versionHeaders,
+		Progress: se.progress, Headers: a.versionHeaders, Caps: a.accepts(), Compat: run.Compat,
 	}
 	if se.judge != nil {
 		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,

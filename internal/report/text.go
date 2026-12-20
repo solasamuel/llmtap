@@ -3,6 +3,7 @@ package report
 import (
 	"fmt"
 	"io"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -138,6 +139,66 @@ func (r Report) pick(statuses ...string) []Case {
 	return list
 }
 
+// adaptedGroup is the adapted cases replayed on one model.
+type adaptedGroup struct {
+	model string
+	cases []Case
+}
+
+func (r Report) adaptedByModel() []adaptedGroup {
+	var out []adaptedGroup
+	at := map[string]int{}
+	for _, c := range r.Cases {
+		if len(c.Adapted) == 0 {
+			continue
+		}
+		i, ok := at[c.ReplayModel]
+		if !ok {
+			i, at[c.ReplayModel] = len(out), len(out)
+			out = append(out, adaptedGroup{model: c.ReplayModel})
+		}
+		out[i].cases = append(out[i].cases, c)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].model < out[j].model })
+	return out
+}
+
+// skippedGroup is the cases left out for one model, by reason.
+type skippedGroup struct {
+	model   string
+	cases   int
+	reasons []skippedReason
+}
+
+type skippedReason struct {
+	text string
+	ids  []int64
+}
+
+func (r Report) skippedByModel() []skippedGroup {
+	var out []skippedGroup
+	at := map[string]int{}
+	for _, s := range r.Skipped {
+		i, ok := at[s.Model]
+		if !ok {
+			i, at[s.Model] = len(out), len(out)
+			out = append(out, skippedGroup{model: s.Model})
+		}
+		g := &out[i]
+		g.cases++
+		for _, issue := range s.Issues {
+			j := slices.IndexFunc(g.reasons, func(sr skippedReason) bool { return sr.text == issue.Reason })
+			if j < 0 {
+				j = len(g.reasons)
+				g.reasons = append(g.reasons, skippedReason{text: issue.Reason})
+			}
+			g.reasons[j].ids = append(g.reasons[j].ids, s.ID)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].model < out[j].model })
+	return out
+}
+
 // Text writes the report for a terminal.
 func Text(w io.Writer, r Report, o TextOptions) {
 	paint := func(colour, s string) string {
@@ -201,6 +262,9 @@ func Text(w io.Writer, r Report, o TextOptions) {
 	for _, warning := range r.Warnings {
 		fmt.Fprintf(w, "  %s\n", paint(yellow, "Warning: "+warning+"."))
 	}
+	for _, note := range r.Notes {
+		fmt.Fprintf(w, "  Note: %s.\n", note)
+	}
 
 	if len(r.Changes) == 0 {
 		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
@@ -208,6 +272,23 @@ func Text(w io.Writer, r Report, o TextOptions) {
 		fmt.Fprintln(w, "\nChanged from the captured requests:")
 		for _, c := range r.Changes {
 			fmt.Fprintf(w, "  %s\n", c)
+		}
+	}
+
+	for _, g := range r.adaptedByModel() {
+		fmt.Fprintf(w, "\nAdapted to %s (%s, rewritten before sending):\n", g.model, Plural(len(g.cases), "case"))
+		for _, c := range g.cases {
+			fmt.Fprintf(w, "  case %-6d %s\n", c.ID, strings.Join(c.Adapted, "; "))
+		}
+	}
+	for _, g := range r.skippedByModel() {
+		fmt.Fprintf(w, "\n%s\n", paint(yellow, fmt.Sprintf("Skipped as incompatible with %s (%s, not sent, not counted):", g.model, Plural(g.cases, "case"))))
+		for _, reason := range g.reasons {
+			ids := make([]string, len(reason.ids))
+			for i, id := range reason.ids {
+				ids[i] = fmt.Sprintf("case %d", id)
+			}
+			fmt.Fprintf(w, "  the request %s:\n    %s\n", reason.text, strings.Join(ids, ", "))
 		}
 	}
 
