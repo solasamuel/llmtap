@@ -77,9 +77,11 @@ type Totals struct {
 	JudgeErrors  int `json:"judge_errors"`
 	// UnknownCost counts replayed cases whose model has no price. Their
 	// cost is not in ReplayCostUSD; it is unknown, not zero.
-	UnknownCost   int     `json:"unknown_cost"`
-	ReplayCostUSD float64 `json:"replay_cost_usd"`
-	JudgeCostUSD  float64 `json:"judge_cost_usd"`
+	// UnknownJudgeCost is the same for verdicts and JudgeCostUSD.
+	UnknownCost      int     `json:"unknown_cost"`
+	UnknownJudgeCost int     `json:"unknown_judge_cost"`
+	ReplayCostUSD    float64 `json:"replay_cost_usd"`
+	JudgeCostUSD     float64 `json:"judge_cost_usd"`
 }
 
 // Result statuses.
@@ -118,14 +120,17 @@ const (
 // Verdict is the comparison of one case's replayed output with its
 // captured one.
 type Verdict struct {
-	RunID        string   `json:"run_id"`
-	CaseID       int64    `json:"case_id"`
-	Status       string   `json:"status"`
-	Outcome      string   `json:"outcome,omitempty"`
-	Score        float64  `json:"score"`
-	Reason       string   `json:"reason,omitempty"`
-	Source       string   `json:"source,omitempty"`
-	Inconsistent bool     `json:"inconsistent"` // repeated judge calls disagreed
+	RunID        string  `json:"run_id"`
+	CaseID       int64   `json:"case_id"`
+	Status       string  `json:"status"`
+	Outcome      string  `json:"outcome,omitempty"`
+	Score        float64 `json:"score"`
+	Reason       string  `json:"reason,omitempty"`
+	Source       string  `json:"source,omitempty"`
+	Inconsistent bool    `json:"inconsistent"` // the outcome and the score disagree
+	// Votes are the outcomes of the separate judge calls, when more than
+	// one was asked for. They differ when the judge did not agree with itself.
+	Votes        []string `json:"votes,omitempty"`
 	JudgeCostUSD *float64 `json:"judge_cost_usd"`
 	Raw          string   `json:"raw,omitempty"`
 }
@@ -196,6 +201,23 @@ func (r *Runs) FinishRun(ctx context.Context, id, status string, totals Totals) 
 		status, formatTime(time.Now()), string(enc), id)
 	if err != nil {
 		return fmt.Errorf("store: finish run %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("run %s: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+// SetJudge records which judge a run uses: the model and the version of
+// the prompt. A run started without a judge gets one when it is first
+// judged.
+func (r *Runs) SetJudge(ctx context.Context, id, judgeModel, promptHash string) error {
+	if r.db.w == nil {
+		return errReadOnly
+	}
+	res, err := r.db.w.ExecContext(ctx, `UPDATE runs SET judge_model = ?, judge_prompt_hash = ? WHERE id = ?`, judgeModel, promptHash, id)
+	if err != nil {
+		return fmt.Errorf("store: set the judge of run %s: %w", id, err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return fmt.Errorf("run %s: %w", id, ErrNotFound)
@@ -359,10 +381,19 @@ func (r *Runs) SaveVerdict(ctx context.Context, v Verdict) error {
 	if v.JudgeCostUSD != nil {
 		cost = *v.JudgeCostUSD
 	}
-	_, err := r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO verdicts
-  (run_id, case_id, status, outcome, score, reason, source, inconsistent, judge_cost_usd, raw)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		v.RunID, v.CaseID, v.Status, v.Outcome, v.Score, v.Reason, v.Source, v.Inconsistent, cost, v.Raw)
+	for _, vote := range v.Votes {
+		if !slices.Contains(outcomes, vote) {
+			return fmt.Errorf("store: a vote is one of %v, not %q", outcomes, vote)
+		}
+	}
+	votes, err := jsonx.Marshal(append([]string{}, v.Votes...))
+	if err != nil {
+		return err
+	}
+	_, err = r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO verdicts
+  (run_id, case_id, status, outcome, score, reason, source, inconsistent, judge_cost_usd, raw, votes)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.RunID, v.CaseID, v.Status, v.Outcome, v.Score, v.Reason, v.Source, v.Inconsistent, cost, v.Raw, string(votes))
 	if err != nil {
 		return fmt.Errorf("store: save verdict on case %d in run %s: %w", v.CaseID, v.RunID, err)
 	}
@@ -371,7 +402,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 // Verdicts returns a run's verdicts, ordered by case id.
 func (r *Runs) Verdicts(ctx context.Context, runID string) ([]Verdict, error) {
-	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, outcome, score, reason, source, inconsistent, judge_cost_usd, raw
+	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, outcome, score, reason, source, inconsistent, judge_cost_usd, raw, votes
 FROM verdicts WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
 		return nil, err
@@ -381,8 +412,15 @@ FROM verdicts WHERE run_id = ? ORDER BY case_id`, runID)
 	for rows.Next() {
 		var v Verdict
 		var cost sql.NullFloat64
-		if err := rows.Scan(&v.RunID, &v.CaseID, &v.Status, &v.Outcome, &v.Score, &v.Reason, &v.Source, &v.Inconsistent, &cost, &v.Raw); err != nil {
+		var votes string
+		if err := rows.Scan(&v.RunID, &v.CaseID, &v.Status, &v.Outcome, &v.Score, &v.Reason, &v.Source, &v.Inconsistent, &cost, &v.Raw, &votes); err != nil {
 			return nil, err
+		}
+		if err := json.Unmarshal([]byte(votes), &v.Votes); err != nil {
+			return nil, fmt.Errorf("verdict on case %d: votes: %w", v.CaseID, err)
+		}
+		if len(v.Votes) == 0 {
+			v.Votes = nil
 		}
 		if cost.Valid {
 			v.JudgeCostUSD = &cost.Float64

@@ -64,7 +64,12 @@ type Judge struct {
 // context ends first: there is then neither a verdict nor a judge error,
 // and the pair can be judged another time.
 func (j *Judge) Judge(ctx context.Context, in Input) (Result, error) {
-	return j.ask(ctx, Render(in, j.Limits))
+	return j.decide(ctx, Render(in, j.Limits))
+}
+
+// decide gets the verdict on a rendered prompt.
+func (j *Judge) decide(ctx context.Context, prompt string) (Result, error) {
+	return j.ask(ctx, prompt)
 }
 
 // ask gets one verdict on a rendered prompt.
