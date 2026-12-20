@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 148,
-      "not_run": 34
+      "passed": 175,
+      "not_run": 7
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -2716,7 +2716,8 @@
       "automated": true,
       "procedure": "Proxy a request carrying Authorization: Bearer, x-api-key and anthropic-workspace-id; inspect the upstream's request log and the captured exchange.",
       "expected": "Upstream received all three unchanged; the exchange holds none of them.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "proxy capture test with a bearer token and a workspace id; redact header test for Anthropic-Workspace-Id."
     },
     {
       "id": "TC-154",
@@ -2732,7 +2733,8 @@
       "automated": true,
       "procedure": "Resolve with each combination of API key, auth token and a fake ant binary on PATH.",
       "expected": "API key wins, then auth token as a bearer header, then the ant token; the header used matches the credential type.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestClaudeCredentialResolutionOrder, with a fake ant executable on the PATH."
     },
     {
       "id": "TC-155",
@@ -2748,7 +2750,8 @@
       "automated": true,
       "procedure": "Run replay with no credential env vars and no ant on PATH.",
       "expected": "Exit 2; message names `ant auth login` then ANTHROPIC_API_KEY; fake provider received zero requests.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestNoClaudeCredentialExits2WithSignInGuidance; e2e replay test."
     },
     {
       "id": "TC-156",
@@ -2764,7 +2767,8 @@
       "automated": true,
       "procedure": "Replay a case captured with anthropic-version and two anthropic-beta values, then again with --anthropic-version.",
       "expected": "Fake provider sees the stored headers the first time and the override the second.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestVersionAndBetaHeadersAreReplayed; provider client test."
     },
     {
       "id": "TC-157",
@@ -2780,7 +2784,8 @@
       "automated": true,
       "procedure": "For a fixture per feature: Normalise, BuildRequest with an empty override, compare with the captured request.",
       "expected": "Semantically identical apart from stream=false, for every fixture.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "anthropic TestCurrentRequestFeaturesAreParameters and the wire fixture current_features."
     },
     {
       "id": "TC-158",
@@ -2796,7 +2801,8 @@
       "automated": true,
       "procedure": "Apply --prompt to a case with a top-level system prompt and a `role: system` message later in the conversation.",
       "expected": "Top-level system replaced; the in-conversation message unchanged and flagged in the case summary.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "anthropic TestSystemMessageInTheConversation; cli TestSystemMessageInConversationIsFlaggedAndKept."
     },
     {
       "id": "TC-159",
@@ -2812,7 +2818,8 @@
       "automated": true,
       "procedure": "Normalise a request with a `thread` field.",
       "expected": "ErrUnsupported with reason thread.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "anthropic TestThreadRequestsAreUnsupported."
     },
     {
       "id": "TC-160",
@@ -2828,7 +2835,8 @@
       "automated": true,
       "procedure": "Replay a case referencing a file id; the fake provider answers 404 for the file.",
       "expected": "Result is replay_error with reason external-reference; it does not count as a regression.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "anthropic TestExternalReferencesAreMarked; cli TestExternalReferenceFailureIsReportedAsSuch."
     },
     {
       "id": "TC-161",
@@ -2844,7 +2852,8 @@
       "automated": true,
       "procedure": "Look up a listed model, an unlisted model and a model overridden in config.",
       "expected": "Listed model returns its row; unlisted returns unknown (treated as permissive, with a warning); the override wins.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "capability TestLookupAndOverride, TestCheck."
     },
     {
       "id": "TC-162",
@@ -2860,7 +2869,8 @@
       "automated": true,
       "procedure": "Replay with --temperature-zero against a model whose row rejects sampling parameters.",
       "expected": "No temperature sent; one warning; report notes sampling was not pinned.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestTemperatureIsNotPinnedWhereItIsRejected."
     },
     {
       "id": "TC-163",
@@ -2876,7 +2886,8 @@
       "automated": true,
       "procedure": "Replay --model NEW over cases that use a fixed thinking budget, forced tool_choice and a prefill.",
       "expected": "Each case listed under its reason and skipped as incompatible; zero requests sent for them; exit code unaffected by them alone.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPreflightSkipsIncompatibleCases."
     },
     {
       "id": "TC-164",
@@ -2892,7 +2903,8 @@
       "automated": true,
       "procedure": "Run --adapt over the same cases.",
       "expected": "Budget and forced-choice cases rewritten with the change recorded; the prefill case still skipped.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "capability TestAdapt; cli TestAdaptRewritesAndRecords."
     },
     {
       "id": "TC-165",
@@ -2908,7 +2920,8 @@
       "automated": true,
       "procedure": "Replay a multi-turn case containing thinking blocks with a changed system prompt against the fake provider.",
       "expected": "The request matches the documented policy and the report states what was done to the blocks.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestThinkingBlocksInHistoryAreSentAsStored. The policy is: sent as stored, with a note. Whether the live API accepts a redacted thinking block is untested."
     },
     {
       "id": "TC-166",
@@ -2924,7 +2937,8 @@
       "automated": true,
       "procedure": "Evaluate answered-then-refused and refused-then-refused pairs.",
       "expected": "regressed with category in the reason; equivalent; no judge call in either.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "judge TestRefusalVerdicts; cli TestRefusalAndStopReasonInAReport."
     },
     {
       "id": "TC-167",
@@ -2940,7 +2954,8 @@
       "automated": true,
       "procedure": "Evaluate a pair where the replay ended with max_tokens.",
       "expected": "Judge input carries a note naming both stop reasons; the case shows the change.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "judge TestStopReasonChangeIsAStructuralNote; cli TestRefusalAndStopReasonInAReport."
     },
     {
       "id": "TC-168",
@@ -2956,8 +2971,8 @@
       "automated": true,
       "procedure": "Judge and render a case whose outputs contain thinking blocks with a canary.",
       "expected": "Canary absent from the judge request and from every report format.",
-      "status": "not_run",
-      "status_note": "Not run as written. The judge half holds (judge TestPromptRendersAsGolden). Reports quote answers through the same renderer, which omits thinking, but no test sends a canary through the report formats."
+      "status": "passed",
+      "status_note": "cli TestThinkingNeverReachesTheJudgeOrAReport, with a canary through the judge request and the JSON, JUnit, Markdown and terminal reports."
     },
     {
       "id": "TC-169",
@@ -2973,7 +2988,8 @@
       "automated": true,
       "procedure": "Render a run with one regression in a web-search case and one in a plain case.",
       "expected": "The two appear under separate headings with the live-results caveat on the first.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestServerToolCasesAreGroupedSeparately."
     },
     {
       "id": "TC-170",
@@ -3038,7 +3054,8 @@
       "automated": true,
       "procedure": "Load the table; override one model in config.",
       "expected": "Every listed model has all four rates and the table has a checked-on date; the override wins.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "pricing TestTableIsCompleteAndOverridable."
     },
     {
       "id": "TC-174",
@@ -3054,7 +3071,8 @@
       "automated": true,
       "procedure": "Compute cost for usage with cache tokens, for a prompt past a tier boundary, and for fast-mode usage.",
       "expected": "Each matches the hand-computed figure.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "pricing TestCacheTierAndFastModeCost; anthropic TestUsageCarriesWhatPricingNeeds."
     },
     {
       "id": "TC-175",
@@ -3070,7 +3088,8 @@
       "automated": true,
       "procedure": "Compute cost with the clock 91 days past the checked-on date, and for a case captured from a partner platform.",
       "expected": "A staleness warning in the first; unknown cost in the second.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "pricing TestStaleTableAndPartnerPlatforms; cli TestStalePriceTableWarns."
     },
     {
       "id": "TC-176",
@@ -3086,7 +3105,8 @@
       "automated": true,
       "procedure": "Drive a scripted multi-turn tool-use session with a bearer token through record against the fake provider.",
       "expected": "Every turn proxied correctly; cases captured; no credential stored.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestAgentSessionRecordsThroughTheProxy, a simulated agent session with a bearer token. Not run with Claude Code itself."
     },
     {
       "id": "TC-177",
@@ -3102,7 +3122,8 @@
       "automated": true,
       "procedure": "Record 100 requests across two models with --capture-model A --capture-rate 0.1 and a fixed seed.",
       "expected": "Only model A cases stored, about a tenth of them; the rest counted as skipped with a filter reason.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "capture TestFilterByModelAndRate; cli TestCaptureFilters."
     },
     {
       "id": "TC-178",
@@ -3118,7 +3139,8 @@
       "automated": true,
       "procedure": "Group cases from two interleaved conversations of four turns each.",
       "expected": "Two groups of four in turn order; last-turn selection returns two cases.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "replay TestConversationGrouping; cli TestConversationsAndLastTurn."
     },
     {
       "id": "TC-179",
@@ -3134,7 +3156,8 @@
       "automated": true,
       "procedure": "Normalise a fixture request and response for each platform.",
       "expected": "Each becomes an Anthropic case with the right model and platform.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "platform TestDetect, TestFirstPartyRequest; cli TestPlatformTrafficIsRecorded."
     },
     {
       "id": "TC-180",
@@ -3150,7 +3173,8 @@
       "automated": true,
       "procedure": "Run a fixture stream per platform, and one in an unknown framing.",
       "expected": "Known framings match their non-streaming fixture; the unknown one is skipped as undecodable.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "platform TestEventStream; cli TestPlatformTrafficIsRecorded (one undecodable stream is skipped). Fixtures are built by the test's own encoder, not captured from AWS."
     },
     {
       "id": "TC-181",
@@ -3166,7 +3190,8 @@
       "automated": true,
       "procedure": "Record platform requests carrying an AWS Authorization signature and a cloud bearer token as canaries; byte-scan the store.",
       "expected": "Zero canary occurrences.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPlatformTrafficIsRecorded searches the store file for the credentials sent."
     },
     {
       "id": "TC-182",
@@ -3182,7 +3207,8 @@
       "automated": true,
       "procedure": "Build a replay request for a Bedrock-captured case with and without a mapping for its model id.",
       "expected": "Mapped: first-party request with the mapped id. Unmapped: skipped with a reason naming the id.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPlatformCaseReplaysWithAModelMapping."
     }
   ],
   "traceability": {

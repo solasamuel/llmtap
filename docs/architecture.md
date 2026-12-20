@@ -925,6 +925,16 @@ A soak of 29,975 requests over ten minutes at 50 a second, a quarter of them str
 | D71 | Performance tests run small with loose thresholds in the ordinary suite, and at full size under `make perf` | Tight thresholds in CI; or a benchmark nobody runs | Shared CI runners are too noisy for a 1 ms budget, and a check that never runs catches nothing. The loose run catches a tenfold regression; the full run is for a release |
 | D72 | goreleaser makes a draft release on a tag; the notes come from `CHANGELOG.md` | Publish at once with notes generated from commit messages | A person reads the artefacts and the notes before they are public |
 | D73 | Commands shown in the documentation are checked against the command tree by a test | Review by eye | A renamed flag otherwise leaves the README wrong until a user finds it |
+| D74 | Replay finds a Claude credential in the SDK's order and asks the `ant` CLI for a token | Read the CLI's profile files; or require an API key | The file format is the CLI's own business, and a signed-in user should not have to create a key |
+| D75 | A request with a `thread` field is not stored | Store it as it is | It holds only the new messages; a replay of it would be a different conversation |
+| D76 | A model the capability table does not know is assumed to accept everything, with a note | Refuse to replay on unknown models | New models appear faster than releases; the API's own 400 is the backstop |
+| D77 | Incompatible cases are skipped and listed, and rewritten only under `--adapt` | Always rewrite; or let them fail | A silent rewrite changes what is being compared; a wall of 400s hides real regressions |
+| D78 | A new refusal is a regression decided without the judge | Ask the judge | It is a fact in the response, and a judge can be talked out of it |
+| D79 | Thinking blocks in history are sent as stored | Strip them; or drop the case | The API drops blocks a model cannot read; stripping changes the request more than leaving them |
+| D80 | The price table is embedded and dated, with a warning after 90 days | Fetch prices at run time | No network call at start-up, and the date tells the user how far to trust it |
+| D81 | Conversations are grouped by a hash of each message prefix | A session header from the client | Nothing in the API identifies a session; the growing prefix does |
+| D82 | The platform is stored in the canonical view, and the case in Claude API form | A new column and the platform's own request shape | No migration, and every later stage reads one shape |
+| D83 | Platform cases replay against the Claude API under `--model-map` | Replay on the platform | Signing for AWS and Google is a large surface; the model is the same, and the report says where it ran |
 
 ---
 
@@ -975,4 +985,27 @@ Added after spec v1.0, as epic E11 in the backlog. The spec treats the Anthropic
 **What this corrects in the spec.** Two things the spec assumed do not hold for current Claude models: "temperature 0 where the user allows" (sampling parameters are rejected) and a judge that is forced to return JSON at temperature 0 (forced tool calls and sampling parameters are rejected; structured output replaces them). Determinism on these models comes from the judge being semantic, not from pinning the sampler.
 
 **A standing caution.** Model rules change with every release. The capability and price tables each carry the date they were last checked, and the tasks that depend on model-specific behaviour say to confirm it against the documentation at build time.
+
+### 20.1 As built
+
+| Package | What it holds |
+|---|---|
+| `internal/cli/auth.go` | The credential order for replay and the judge: API key, auth token, `ant` CLI |
+| `internal/capability` | What each Claude model accepts, dated; `Check` and `Adapt` |
+| `internal/replay/prepare.go`, `internal/cli/preflight.go` | The pre-flight check: skip, adapt, or send; what was skipped and why is stored with the run |
+| `internal/judge/precheck.go` | Refusal verdicts without a judge call; stop-reason changes |
+| `internal/pricing` | The dated price table, cache rates, the long-prompt tier, fast mode |
+| `internal/capture/filter.go`, `internal/replay/conversation.go` | Capture filters; conversation grouping and last turns |
+| `internal/platform`, `internal/capture/platform.go` | Cloud platform URL shapes, the first-party request form, AWS event-stream decoding |
+
+A case captured through a platform is stored as the Claude API request it stands for. The platform name is kept in the canonical view, so the golden store needed no migration. The run store is at schema version 3: a run records its compatibility settings, skipped cases and model mapping, so a resumed run and a later report see what the run sent.
+
+Known limits:
+
+- Nothing here has been tried against the live API or a live platform. The suite uses the fake provider.
+- Thinking blocks in history are sent as stored. If redaction changed their text, the API may reject them.
+- The capability table does not model API version `2026-10-21`, which rejects sampling parameters on every model.
+- A SigV4-signed request cannot pass a proxy that forwards to another host. Bedrock is recorded with a bearer API key.
+- Vertex AI streaming is assumed to be server-sent events.
+- `llmtap stats` and replay cost estimates price Bedrock and Vertex cases at Anthropic's rates.
 

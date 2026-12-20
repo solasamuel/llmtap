@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 40,
+      "done": 47,
       "in_progress": 4,
-      "todo": 8
+      "todo": 1
     },
-    "hours_done": 140.0
+    "hours_done": 171.0
   },
   "epics": [
     {
@@ -2785,7 +2785,7 @@
           "description": "Clients reach the Claude API with an API key, an OAuth bearer token or federated credentials. Record must pass all of them through; replay must find a credential the way the SDKs do.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.2"
           ],
@@ -2814,21 +2814,21 @@
               "title": "Credential resolver for replay and judge: API key, auth token, ant CLI token",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.1.2",
               "title": "Send stored anthropic-version and anthropic-beta on replay, with override flags",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.1.3",
               "title": "No-credential error text and exit code",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2836,7 +2836,8 @@
             "TC-154",
             "TC-155",
             "TC-156"
-          ]
+          ],
+          "status_note": "Record forwards x-api-key, a bearer token and anthropic-workspace-id and stores none of them. Replay and the judge take ANTHROPIC_API_KEY, then ANTHROPIC_AUTH_TOKEN (sent as a bearer token), then a token from `ant auth print-credentials --access-token` when the ant CLI is on the PATH; with none, replay exits 2 and names `ant auth login` and ANTHROPIC_API_KEY. The stored anthropic-version and anthropic-beta headers are sent again; --anthropic-version and --anthropic-beta replace them. Not built: reading a profile or workload identity directly, without the ant CLI. Tested against the fake provider only; not tried against the live API."
         },
         {
           "id": "F11.2",
@@ -2844,7 +2845,7 @@
           "description": "The Messages API request has grown well past model, system and messages. Anything llmtap does not model must survive capture and replay untouched, and requests that cannot be replayed on their own must be recognised.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.2",
             "F3.4"
@@ -2874,21 +2875,21 @@
               "title": "Fixtures for each current request feature, with identity round-trip tests",
               "estimate_hours": 2,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.2.2",
               "title": "Mid-conversation system message handling in normalise, fingerprint and report",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.2.3",
               "title": "Detect thread requests and external references (file ids, containers)",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2896,7 +2897,8 @@
             "TC-158",
             "TC-159",
             "TC-160"
-          ]
+          ],
+          "status_note": "Fixtures pin adaptive thinking, output_config, server tools, cache control, context management and mid-conversation system messages through capture, storage and replay. A request with a `thread` field is not stored (skip reason unsupported). Cases that name an uploaded file or a container are flagged, `cases show` says so, and a replay the API rejects is reported as an external-reference failure, not a regression."
         },
         {
           "id": "F11.3",
@@ -2904,7 +2906,7 @@
           "description": "Current Claude models reject request shapes that older ones accepted: sampling parameters, fixed thinking budgets, disabled thinking, forced tool choice and assistant prefill, depending on the model. Replaying old traffic against a new model, or pinning temperature, must not turn into a run full of 400s.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.3",
             "F11.2"
@@ -2938,35 +2940,35 @@
               "title": "Capability table with config override and last-checked date",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.3.2",
               "title": "Pre-flight compatibility check and incompatible-case reporting",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.3.3",
               "title": "--adapt rewrites with per-case record",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.3.4",
               "title": "Thinking-block history policy; confirm current behaviour against the model migration documentation before implementing",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.3.5",
               "title": "Make --temperature-zero capability-aware",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2975,7 +2977,8 @@
             "TC-163",
             "TC-164",
             "TC-165"
-          ]
+          ],
+          "status_note": "internal/capability holds a table of what each Claude model accepts, dated 2026-11-03, overridable under `models:` in llmtap.yaml; an unknown model is assumed to accept everything, with a note. When a replay changes the model or parameters, a pre-flight check leaves out the cases the new model would reject and lists them by reason; if none are left the run exits 2. --adapt removes sampling parameters, turns a thinking budget into adaptive thinking, removes disabled thinking and turns a forced tool choice into auto, and records each rewrite; a prefill stays skipped. --temperature-zero is left out with a warning where temperature is rejected. Thinking blocks in history are sent as stored, with a note in the report. Open: redaction can change thinking text and so invalidate its signature, and API version 2026-10-21 rejecting sampling parameters on every model is not modelled. Tested against the fake provider only; not tried against the live API."
         },
         {
           "id": "F11.4",
@@ -2983,7 +2986,7 @@
           "description": "A Claude response can be a refusal, a paused turn or a truncation, and may carry thinking. These are differences the judge should not have to guess at.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.3"
           ],
@@ -3012,21 +3015,21 @@
               "title": "Refusal and stop_reason pre-checks",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.4.2",
               "title": "Strip thinking from judge input and reports",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.4.3",
               "title": "Server-tool case labelling and report grouping",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -3035,7 +3038,7 @@
             "TC-168",
             "TC-169"
           ],
-          "status_note": "Not started, except that thinking is left out of what the judge is shown and of the answers a report quotes (part of T11.4.2; no test with a canary through the report formats yet). Refusal and stop-reason pre-checks are not built: a new refusal goes to the judge like any other answer."
+          "status_note": "A newly refused answer is a regression with the refusal category and no judge call; refused both times is equivalent. Any other change of stop reason is listed in the report and given to the judge. Thinking is kept from the judge and from every report format, checked with a canary. Regressions in cases that use provider-run tools are listed apart."
         },
         {
           "id": "F11.5",
@@ -3099,7 +3102,7 @@
           "description": "Cost figures are only useful if the table behind them is current and reads every usage field.",
           "priority": "P1",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.4"
           ],
@@ -3124,28 +3127,29 @@
               "title": "Price table for current Claude models, checked against the pricing page at build time",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.6.2",
               "title": "Tiered and fast-mode cost calculation",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.6.3",
               "title": "Staleness warning and partner-platform handling",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-173",
             "TC-174",
             "TC-175"
-          ]
+          ],
+          "status_note": "The embedded price table covers 19 Claude model ids as published on 2026-12-20, with cache-read, 5-minute and 1-hour cache-write rates, the Haiku 5.5 tier above 100,000 prompt tokens and fast mode. Usage parsing reads the 1-hour cache-write count and the speed used. A table older than 90 days produces a warning in dry-run and in the report. Traffic recorded on Bedrock or Vertex AI has unknown cost at capture. Open: `llmtap stats` and replay estimates do not make that distinction."
         },
         {
           "id": "F11.7",
@@ -3153,7 +3157,7 @@
           "description": "Pointing ANTHROPIC_BASE_URL at llmtap is the quickest way to get real traffic. Agent loops produce long, fast-growing conversations, which need a little care to be useful as cases.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.3",
             "F11.1"
@@ -3179,28 +3183,29 @@
               "title": "Recipe in the README and an end-to-end test of it against the fake provider",
               "estimate_hours": 1.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.7.2",
               "title": "Capture filters: model and sampling rate",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.7.3",
               "title": "Conversation grouping by request-prefix and last-turn selection",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-176",
             "TC-177",
             "TC-178"
-          ]
+          ],
+          "status_note": "The README has the recipe for Claude Code and Agent SDK applications (ANTHROPIC_BASE_URL). `record --capture-model` (glob, repeatable) and `--capture-rate` store a subset while proxying everything; filtered requests are counted. `cases --conversations` groups the turns of a conversation by shared prefix, and `replay --last-turn` replays only the last turn of each. Tested with a simulated agent session, not with Claude Code itself."
         },
         {
           "id": "F11.8",
@@ -3208,7 +3213,7 @@
           "description": "Claude is also served through Amazon Bedrock, Google Cloud Vertex AI and Microsoft Foundry, with different URLs, model identifiers and authentication.",
           "priority": "P2",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F11.2",
             "F4.3"
@@ -3234,21 +3239,21 @@
               "title": "Path detection and model extraction for Bedrock, Vertex and Foundry; confirm URL shapes against each platform's documentation",
               "estimate_hours": 3,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.8.2",
               "title": "Bedrock event-stream framing decoder",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.8.3",
               "title": "Model-id mapping for replay against the first-party API",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -3256,7 +3261,8 @@
             "TC-180",
             "TC-181",
             "TC-182"
-          ]
+          ],
+          "status_note": "internal/platform recognises Bedrock runtime and mantle, Vertex AI, Foundry and Claude Platform on AWS by host and path. Requests are stored in Claude API form with the platform recorded in the case and no credentials. Bedrock's binary event stream is decoded, with its checksums verified; a stream that cannot be decoded is skipped whole. `replay --model-map PLATFORM_ID=CLAUDE_MODEL` replays such cases against the Claude API and the report says so; a case with no mapping is skipped with the reason. Limits: a request signed with SigV4 fails through any proxy that forwards to another host, so recording Bedrock needs a bearer API key; Vertex streaming is assumed to be server-sent events; replay on the platform itself is not built. Tested against the fake provider only; not tried against the live API."
         }
       ]
     }
