@@ -172,7 +172,9 @@ func TestJudgeProviderFailures(t *testing.T) {
 
 	// A reply that is not a provider response at all.
 	j, up = newJudge(t, haiku)
-	up.Respond(func(fakellm.Request) *fakellm.Response { return &fakellm.Response{Body: []byte(`<html>gateway</html>`)} })
+	up.Respond(func(fakellm.Request) *fakellm.Response {
+		return &fakellm.Response{Body: []byte(`<html>gateway</html>`)}
+	})
 	if res, err := j.Judge(ctx, fixture()); err != nil || res.Status != StatusError || res.Calls != 3 {
 		t.Errorf("not a response: %+v, %v", res, err)
 	}
