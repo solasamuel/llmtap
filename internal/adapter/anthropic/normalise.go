@@ -149,6 +149,14 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 				return out, usage, fail("response: usage.%s: %w", name, err)
 			}
 		}
+		if jsonx.Kind(u["cache_creation"]) == '{' {
+			if split, err := jsonx.Object(u["cache_creation"]); err == nil {
+				usage.CacheWrite1hTokens, _ = jsonx.Int(split["ephemeral_1h_input_tokens"])
+			}
+		}
+		if speed, _ := jsonx.String(u["speed"]); speed == "fast" {
+			usage.Fast = true
+		}
 	}
 	return out, usage, nil
 }

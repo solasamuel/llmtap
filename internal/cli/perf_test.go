@@ -198,6 +198,11 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 			c := perfClient()
 			var wg sync.WaitGroup
 			ctx, cancel := context.WithCancel(context.Background())
+			// Whatever happens below, the streams are let go: a failed
+			// assertion must not leave a hundred connections open for
+			// the servers' cleanup to wait on.
+			release := sync.OnceFunc(func() { close(hold); cancel(); wg.Wait() })
+			defer release()
 			for i := range streams {
 				wg.Add(1)
 				go func() {
@@ -206,6 +211,7 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 					req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+r.addr+"/v1/messages", strings.NewReader(body))
 					resp, err := c.Do(req)
 					if err != nil {
+						t.Logf("stream %d: %v", i, err)
 						if _, loaded := once.LoadOrStore(i, true); !loaded {
 							arrived.Done()
 						}
@@ -213,7 +219,9 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 					}
 					defer func() { _ = resp.Body.Close() }()
 					// Read the bulk, then wait with the stream open.
-					_, _ = io.CopyN(io.Discard, resp.Body, int64(len(bulk)))
+					if n, err := io.CopyN(io.Discard, resp.Body, int64(len(bulk))); err != nil {
+						t.Logf("stream %d ended early: status %d, %d bytes: %v", i, resp.StatusCode, n, err)
+					}
 					if _, loaded := once.LoadOrStore(i, true); !loaded {
 						arrived.Done()
 					}
@@ -234,9 +242,7 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 			if size > limit && grew > overhead {
 				t.Errorf("streams past the cap still hold %d bytes; their copies should have been given up", grew)
 			}
-			close(hold)
-			cancel()
-			wg.Wait()
+			release()
 			r.stop()
 		})
 	}

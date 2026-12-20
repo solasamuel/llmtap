@@ -351,6 +351,9 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		for _, note := range compat.Notes {
 			fmt.Fprintf(a.stdout, "  Note: %s.\n", note)
 		}
+		if w := stalePrices(); w != "" {
+			fmt.Fprintf(a.stdout, "  Warning: %s.\n", w)
+		}
 		if warning != "" {
 			fmt.Fprintf(a.stdout, "\nWarning: %s.\n", warning)
 		}
@@ -599,9 +602,18 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 func (a *app) prices() pricing.Table {
 	extra := make(map[string]pricing.Price, len(a.cfg.Pricing))
 	for name, p := range a.cfg.Pricing {
-		extra[name] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite}
+		extra[name] = pricing.Price{Input: p.Input, Output: p.Output, CacheRead: p.CacheRead, CacheWrite: p.CacheWrite, CacheWrite1h: p.CacheWrite1h}
 	}
 	return pricing.Default().With(extra)
+}
+
+// stalePrices is the warning for a price table that has not been checked
+// for a while, or "".
+func stalePrices() string {
+	if !pricing.Stale(pricing.Now()) {
+		return ""
+	}
+	return "the price table was checked on " + pricing.AsOf + ", more than 90 days ago, so costs may be out of date. Current prices can be set under pricing: in llmtap.yaml"
 }
 
 func formatUSD(v float64) string { return report.USD(v) }
