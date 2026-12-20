@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 29,
-      "in_progress": 3,
-      "todo": 20
+      "done": 34,
+      "in_progress": 2,
+      "todo": 16
     },
-    "hours_done": 108.0
+    "hours_done": 119.0
   },
   "epics": [
     {
@@ -1802,7 +1802,7 @@
           "description": "Pick up an interrupted run and revisit past ones.",
           "priority": "P1",
           "milestone": "M5",
-          "status": "in_progress",
+          "status": "done",
           "depends_on": [
             "F6.2",
             "F8.1"
@@ -1831,17 +1831,17 @@
               "title": "runs and report commands",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "in_progress"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-099",
             "TC-100"
           ],
-          "status_note": "In progress for one reason: llmtap report RUN_ID needs the report renderer (F8.1). replay --resume and llmtap runs are done. Resume takes no override or selection flags: it uses the override and the case list stored with the run, replays cases with no result and retries failed ones. Verdicts are not considered yet (E7). A cost cap on a resumed run applies to what that invocation spends. Two processes resuming one run at once are not guarded against."
+          "status_note": "Done with E8: llmtap report renders a stored run again and sends nothing. replay --resume and llmtap runs were done in E6; resume considers verdicts since E7. Resume takes no override or selection flags. A cost cap on a resumed run applies to what that invocation spends. Two processes resuming one run at once are not guarded against."
         }
       ],
-      "status_note": "llmtap replay works end to end. F6.1 to F6.4 are done. F6.5 lacks llmtap report (E8)."
+      "status_note": "Complete."
     },
     {
       "id": "E7",
@@ -2110,7 +2110,7 @@
           "description": "The human-facing result of a replay.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.5"
           ],
@@ -2139,28 +2139,29 @@
               "title": "Report aggregation model",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.1.2",
               "title": "Text renderer",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.1.3",
               "title": "TTY and NO_COLOR handling",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-119",
             "TC-120",
             "TC-121"
-          ]
+          ],
+          "status_note": "replay prints the report, and llmtap report [RUN_ID] prints it again from the stores; both go through one function, so they cannot differ. The report is built from the stored results and verdicts, not from the run's saved totals. Regressions are listed worst score first, ten at most, each with its reason; --verbose quotes up to 300 characters of the captured and the new answer under each. Colour is used only when stdout is a terminal, NO_COLOR is unset or empty and TERM is not dumb. Everything a report quotes from a reply, a judge reason or a provider error goes through the redaction rules first. Why a run stopped (interrupted, cost cap) is said on stderr when it happens and is not stored: a later report says only that the run is incomplete."
         },
         {
           "id": "F8.2",
@@ -2168,7 +2169,7 @@
           "description": "Outputs for CI systems and pull requests.",
           "priority": "P1",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.1"
           ],
@@ -2193,28 +2194,29 @@
               "title": "JSON report and schema file",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.2.2",
               "title": "JUnit XML report",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.2.3",
               "title": "Markdown report",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-122",
             "TC-123",
             "TC-124"
-          ]
+          ],
+          "status_note": "--report-json, --report-junit and --report-md work on replay and on report, and are written whether or not the gate passes. The JSON schema is internal/report/report.schema.json, printed by llmtap report --schema; schema_version is 1 and fields may be added without a new version. JUnit follows the verdicts, not the gate: a regression is a failure even when --max-regressions or --fail-on none lets the run pass, and a case with no answer or no verdict is skipped, not passed. Markdown names 25 cases per table at most. A report file that cannot be written exits 3, unless the gate already exits 1, which stands."
         },
         {
           "id": "F8.3",
@@ -2222,7 +2224,7 @@
           "description": "Translate a run into an exit code.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.1",
             "F7.3"
@@ -2252,21 +2254,21 @@
               "title": "Gate policy as a pure function",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.3.2",
               "title": "Flag wiring",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.3.3",
               "title": "CI usage snippet",
               "estimate_hours": 0.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2275,7 +2277,7 @@
             "TC-127",
             "TC-128"
           ],
-          "status_note": "Not started as a feature, but replay --judge already exits 1 on any regression and 3 on errors, with 1 winning. The gate options and the gate as a pure function are still to do."
+          "status_note": "internal/gate is a pure function with its truth table as a test. --fail-on, --min-score, --max-regressions and --max-errors work on replay, on replay --resume and on report, so a stored run can be gated again under another policy. --min-score looks at every valid verdict and is not subject to --max-regressions. --max-errors counts replay errors and judge errors together. An incomplete run exits 3 whatever --max-errors says. The regression flags are refused without a judge and on a baseline run. The CI snippet is docs/ci.md."
         },
         {
           "id": "F8.4",
@@ -2283,7 +2285,7 @@
           "description": "What the captured traffic and each replay cost.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.3",
             "F6.4"
@@ -2305,30 +2307,32 @@
               "title": "Aggregation queries",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.4.2",
               "title": "Percentile calculation",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.4.3",
               "title": "stats command",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-129",
             "TC-130",
             "TC-131"
-          ]
+          ],
+          "status_note": "llmtap stats reads only the figures of each case, never a request or a response. Percentiles are nearest-rank. Captured cases store token counts and no cost, so cost is worked out at the prices llmtap has today; the output says so. --run compares only the cases the run has an answer for, grouped by captured model and replayed model."
         }
-      ]
+      ],
+      "status_note": "Complete. replay ends with a report and a gate decision; report, the three report files and stats work from the stores alone."
     },
     {
       "id": "E9",
@@ -3023,7 +3027,7 @@
             "TC-168",
             "TC-169"
           ],
-          "status_note": "Not started, except that thinking is already left out of what the judge is shown (part of T11.4.2). Refusal and stop-reason pre-checks are not built: a new refusal goes to the judge like any other answer."
+          "status_note": "Not started, except that thinking is left out of what the judge is shown and of the answers a report quotes (part of T11.4.2; no test with a canary through the report formats yet). Refusal and stop-reason pre-checks are not built: a new refusal goes to the judge like any other answer."
         },
         {
           "id": "F11.5",
