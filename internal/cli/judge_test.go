@@ -116,7 +116,7 @@ func TestJudgedReplayShowsReasonsAndExits1(t *testing.T) {
 	// No regression: exit 0, and the cost line counts the judge.
 	r.scriptJudge()
 	code, stdout, _ = r.run("--model", "claude-opus-5-5", "--judge", "--ids", "1,2")
-	if code != exit.OK || !strings.Contains(stdout, "2 equivalent") || !strings.Contains(stdout, "judge $") || strings.Contains(stdout, "Regressed:") {
+	if code != exit.OK || !strings.Contains(stdout, "2 equivalent") || !strings.Contains(stdout, ", judge ") || strings.Contains(stdout, "Regressed:") {
 		t.Errorf("clean run: exit %d\n%s", code, stdout)
 	}
 	// The judge never marks its own model's homework by default.

@@ -86,7 +86,12 @@ type Replay struct {
 }
 
 type Judge struct {
+	// Model is "provider:model", or a model id whose provider is plain
+	// from its name. Empty: llmtap picks one that is not under test.
 	Model string `yaml:"model"`
+	// TemperatureZero sends temperature 0 to a judge whose provider takes
+	// sampling parameters. Claude judges are never sent one.
+	TemperatureZero bool `yaml:"temperature_zero"`
 }
 
 type MCP struct {
@@ -117,6 +122,7 @@ func Default() *Config {
 		Log:      Log{Level: "info", Format: "text"},
 		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
+		Judge:    Judge{TemperatureZero: true},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
 	}
 }
@@ -170,8 +176,12 @@ var setters = map[string]func(*Config, string) error{
 	},
 	"replay.rps":      func(c *Config, v string) (err error) { c.Replay.RPS, err = strconv.ParseFloat(v, 64); return },
 	"replay.upstream": func(c *Config, v string) error { c.Replay.Upstream = v; return nil },
-	"judge.model":     func(c *Config, v string) error { c.Judge.Model = v; return nil },
-	"mcp.max_cases":   func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
+	"judge.temperature_zero": func(c *Config, v string) (err error) {
+		c.Judge.TemperatureZero, err = strconv.ParseBool(v)
+		return
+	},
+	"judge.model":   func(c *Config, v string) error { c.Judge.Model = v; return nil },
+	"mcp.max_cases": func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
 	"mcp.max_cost_usd": func(c *Config, v string) (err error) {
 		c.MCP.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
