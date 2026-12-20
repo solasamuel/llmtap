@@ -45,8 +45,8 @@ func TestTruthTable(t *testing.T) {
 		{"regression and error: 1 wins, both said", Default(), with(func(in *Input) { in.Regressed, in.JudgeErrors, in.Verdicts = 1, 1, 9 }), exit.Regression, "could not be judged"},
 		{"fail-on none still fails on errors", Policy{FailOn: FailOnNone}, with(func(in *Input) { in.JudgeErrors = 1 }), exit.Runtime, "could not be judged"},
 
-		{"incomplete: cases not attempted", Default(), with(func(in *Input) { in.Incomplete, in.Replayed, in.NotAttempted, in.Verdicts = true, 6, 4, 6 }), exit.Runtime, "4 of 10 cases were not attempted"},
-		{"incomplete is not excused by max-errors", Policy{FailOn: FailOnRegressed, MaxErrors: 100}, with(func(in *Input) { in.Incomplete, in.NotJudged, in.Verdicts = true, 3, 7 }), exit.Runtime, "3 answers were not judged"},
+		{"incomplete: cases not attempted", Default(), with(func(in *Input) { in.Incomplete, in.Replayed, in.NotAttempted, in.Verdicts = true, 6, 4, 6 }), exit.Runtime, "4 of 10 cases not attempted"},
+		{"incomplete is not excused by max-errors", Policy{FailOn: FailOnRegressed, MaxErrors: 100}, with(func(in *Input) { in.Incomplete, in.NotJudged, in.Verdicts = true, 3, 7 }), exit.Runtime, "3 answers not judged"},
 		{"incomplete with a regression: 1 wins", Default(), with(func(in *Input) {
 			in.Incomplete, in.NotAttempted, in.Replayed, in.Verdicts, in.Regressed = true, 4, 6, 6, 1
 		}), exit.Regression, "not attempted"},
