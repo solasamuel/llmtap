@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,8 @@ type reportFlags struct {
 	maxRegressions int
 	maxErrors      int
 
+	jsonFile, junitFile, mdFile string
+
 	minScoreSet bool
 	gateFlag    string // the first flag given that gates on regressions; "" if none was
 }
@@ -41,6 +44,9 @@ func (f *reportFlags) register(cmd *cobra.Command) {
 	fs.Float64Var(&f.minScore, "min-score", 0, "exit 1 when any verdict scores below `X` (0 to 1)")
 	fs.IntVar(&f.maxRegressions, "max-regressions", 0, "tolerate up to `N` regressed cases")
 	fs.IntVar(&f.maxErrors, "max-errors", 0, "tolerate up to `N` cases that could not be replayed or judged")
+	fs.StringVar(&f.jsonFile, "report-json", "", "also write the report to `FILE` as JSON (schema: llmtap report --schema)")
+	fs.StringVar(&f.junitFile, "report-junit", "", "also write the report to `FILE` as JUnit XML: a regression is a failure")
+	fs.StringVar(&f.mdFile, "report-md", "", "also write a Markdown summary to `FILE`, for a pull-request comment")
 }
 
 // read notes which gate flags were given, and refuses a policy that
@@ -74,6 +80,7 @@ func errBaselineGate(flag string) error {
 
 func (a *app) reportCmd() *cobra.Command {
 	var f reportFlags
+	printSchema := false
 	cmd := &cobra.Command{
 		Use:   "report [RUN_ID]",
 		Short: "Show the report of a past run again",
@@ -87,6 +94,10 @@ did not finish.
 The golden store is read for the cases the run replayed.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: runE(func(cmd *cobra.Command, args []string) error {
+			if printSchema {
+				_, err := a.stdout.Write(report.Schema())
+				return err
+			}
 			if err := f.read(cmd); err != nil {
 				return err
 			}
@@ -99,6 +110,7 @@ The golden store is read for the cases the run replayed.`,
 	}
 	bind(cmd.Flags(), "store", "store", "golden store the run replayed from")
 	f.register(cmd)
+	cmd.Flags().BoolVar(&printSchema, "schema", false, "print the JSON Schema of --report-json and do nothing else")
 	return cmd
 }
 
@@ -158,8 +170,45 @@ func (a *app) report(ctx context.Context, id string, f reportFlags) error {
 	if err != nil {
 		return err
 	}
-	a.printReport(rep, f)
-	return gateError(rep, "")
+	return a.deliver(rep, f, "")
+}
+
+// deliver prints a report, writes the report files that were asked for,
+// and returns the gate's decision. A file that cannot be written is an
+// error of its own, and it never hides a regression: the gate's exit
+// code stands and the message names both.
+func (a *app) deliver(rep report.Report, f reportFlags, lead string) error {
+	report.Text(a.stdout, rep, report.TextOptions{Color: report.UseColor(isTerminal(a.stdout), a.env), Verbose: f.verbose})
+	var failed []string
+	for _, out := range []struct {
+		flag, path string
+		write      func(io.Writer) error
+	}{
+		{"--report-json", f.jsonFile, func(w io.Writer) error { return report.JSON(w, rep) }},
+		{"--report-junit", f.junitFile, func(w io.Writer) error { return report.JUnit(w, rep) }},
+		{"--report-md", f.mdFile, func(w io.Writer) error { report.Markdown(w, rep); return nil }},
+	} {
+		if out.path == "" {
+			continue
+		}
+		var b bytes.Buffer
+		err := out.write(&b)
+		if err == nil {
+			err = os.WriteFile(out.path, b.Bytes(), 0o644) //nolint:gosec // a report is made to be read by other tools
+		}
+		if err != nil {
+			failed = append(failed, fmt.Sprintf("%s: %v", out.flag, err))
+		}
+	}
+	verdict := gateError(rep, lead)
+	switch {
+	case len(failed) == 0:
+		return verdict
+	case verdict == nil:
+		return exit.Runtimef("%s", strings.Join(failed, "; "))
+	}
+	kind, _ := exit.KindOf(verdict)
+	return exit.WithKind(kind, fmt.Errorf("%w; also, a report could not be written: %s", verdict, strings.Join(failed, "; ")))
 }
 
 // gateError is the gate's decision as the command's result: nil when the
@@ -228,11 +277,6 @@ func (a *app) buildReport(ctx context.Context, runs *store.Runs, id string, case
 		}
 	}
 	return report.Build(in), nil
-}
-
-// printReport writes a report to stdout, coloured only on a terminal.
-func (a *app) printReport(rep report.Report, f reportFlags) {
-	report.Text(a.stdout, rep, report.TextOptions{Color: report.UseColor(isTerminal(a.stdout), a.env), Verbose: f.verbose})
 }
 
 func isTerminal(w io.Writer) bool {

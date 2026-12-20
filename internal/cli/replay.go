@@ -630,8 +630,6 @@ func (a *app) execute(ctx context.Context, se session) error {
 	if err := runs.Close(); err != nil {
 		return err
 	}
-	a.printReport(rep, se.report)
-
 	// How the run came to stop is known only now; the store keeps only
 	// that it is incomplete.
 	lead := ""
@@ -641,7 +639,7 @@ func (a *app) execute(ctx context.Context, se session) error {
 	case replay.StoppedBudget:
 		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(a.cfg.Replay.MaxCostUSD), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
-	return gateError(rep, lead)
+	return a.deliver(rep, se.report, lead)
 }
 
 // progressLine reports progress on one rewritten line, and only to a

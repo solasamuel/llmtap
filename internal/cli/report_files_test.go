@@ -114,3 +114,16 @@ func TestReportsAreRedacted(t *testing.T) {
 		t.Errorf("an email address from a reply is in a report:\n%s", all)
 	}
 }
+
+// AC8.2.1: the schema of the JSON report is published by the binary
+// itself, with no store and no run needed.
+func TestReportPrintsItsSchema(t *testing.T) {
+	code, stdout, stderr := run(t, noEnv, "report", "--schema")
+	if code != exit.OK || stdout != string(report.Schema()) {
+		t.Errorf("exit %d\n%s", code, stderr)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(stdout), &doc); err != nil || doc["title"] != "llmtap run report" {
+		t.Errorf("schema: %v", err)
+	}
+}
