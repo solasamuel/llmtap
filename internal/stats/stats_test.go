@@ -51,12 +51,13 @@ func TestPercentile(t *testing.T) {
 func cost(v float64) *float64 { return &v }
 
 func TestSummarise(t *testing.T) {
-	groups := Summarise([]Sample{
+	samples := []Sample{
 		{Model: "b", LatencyMs: 300, Usage: model.Usage{InputTokens: 10, OutputTokens: 1}, CostUSD: cost(0.5)},
 		{Model: "a", LatencyMs: 100, Usage: model.Usage{InputTokens: 100, OutputTokens: 10, CacheReadTokens: 5}, CostUSD: cost(1)},
 		{Model: "a", LatencyMs: 900, Stream: true, TTFBMs: 90, Usage: model.Usage{InputTokens: 200, OutputTokens: 20}},
 		{Model: "a", LatencyMs: 500, Stream: true, TTFBMs: 50, Usage: model.Usage{InputTokens: 300, OutputTokens: 30, CacheWriteTokens: 7}, CostUSD: cost(2)},
-	})
+	}
+	groups := Summarise(samples)
 	if len(groups) != 2 || groups[0].Model != "a" || groups[1].Model != "b" {
 		t.Fatalf("groups: %+v", groups)
 	}
@@ -69,7 +70,7 @@ func TestSummarise(t *testing.T) {
 	if b := groups[1]; b.Cases != 1 || b.Streams != 0 || b.TTFBP50Ms != 0 || b.LatencyP95Ms != 300 || b.CostUSD != 0.5 {
 		t.Errorf("b = %+v", b)
 	}
-	total := Total(groups, []Sample{{LatencyMs: 300}, {LatencyMs: 100}, {LatencyMs: 900}, {LatencyMs: 500}})
+	total := Total(samples)
 	if total.Cases != 4 || total.InputTokens != 610 || total.CostUSD != 3.5 || total.UnknownCost != 1 || total.Streams != 2 || total.LatencyP50Ms != 300 || total.LatencyP95Ms != 900 {
 		t.Errorf("total = %+v", total)
 	}
