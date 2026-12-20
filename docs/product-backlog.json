@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 23,
-      "in_progress": 4,
-      "todo": 25
+      "done": 29,
+      "in_progress": 3,
+      "todo": 20
     },
-    "hours_done": 91.5
+    "hours_done": 108.0
   },
   "epics": [
     {
@@ -1739,7 +1739,7 @@
           "description": "Replaying real traffic costs real money; make the spend visible and capped.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "in_progress",
+          "status": "done",
           "depends_on": [
             "F6.2"
           ],
@@ -1778,7 +1778,7 @@
               "title": "Dry-run estimator",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "in_progress"
+              "status": "done"
             },
             {
               "id": "T6.4.4",
@@ -1794,7 +1794,7 @@
             "TC-097",
             "TC-098"
           ],
-          "status_note": "In progress for one reason: --dry-run estimates the replay only. It says that judging is not estimated, because there is no judge until E7. The embedded table holds Anthropic input and output rates as of 2026-11-03, and cache-read rates for three models; cache-write rates and every other provider's prices are absent, so those costs are unknown until set under pricing: (F11.6 completes the Claude table). A reply of unknown cost does not count towards --max-cost, which is why the cap is refused for unpriced models unless --allow-unknown-cost is given. The estimate assumes each case uses the tokens it used when captured, none from a cache."
+          "status_note": "Closed in E7: --dry-run now estimates the judge as well, one call per case and vote, as an upper bound on calls. The embedded table holds Anthropic input and output rates as of 2026-11-03, and cache-read rates for three models; cache-write rates and every other provider's prices are absent, so those costs are unknown until set under pricing: (F11.6 completes the Claude table). A reply of unknown cost does not count towards --max-cost, which is why the cap is refused for unpriced models unless --allow-unknown-cost is given. The estimate assumes each case uses the tokens it used when captured, none from a cache."
         },
         {
           "id": "F6.5",
@@ -1841,7 +1841,7 @@
           "status_note": "In progress for one reason: llmtap report RUN_ID needs the report renderer (F8.1). replay --resume and llmtap runs are done. Resume takes no override or selection flags: it uses the override and the case list stored with the run, replays cases with no result and retries failed ones. Verdicts are not considered yet (E7). A cost cap on a resumed run applies to what that invocation spends. Two processes resuming one run at once are not guarded against."
         }
       ],
-      "status_note": "llmtap replay works end to end against a provider or a gateway, without judging. F6.1 to F6.3 are done. F6.4 lacks the judge half of the dry-run estimate (E7) and F6.5 lacks llmtap report (E8)."
+      "status_note": "llmtap replay works end to end. F6.1 to F6.4 are done. F6.5 lacks llmtap report (E8)."
     },
     {
       "id": "E7",
@@ -1855,7 +1855,7 @@
           "description": "Ask a separate model whether NEW is equivalent-or-better than ORIGINAL for the same request.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.2"
           ],
@@ -1888,28 +1888,28 @@
               "title": "Judge prompt template and version hash",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.2",
               "title": "Judge client on top of the provider clients",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.3",
               "title": "Context truncation",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.4",
               "title": "Default judge model selection",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1920,7 +1920,8 @@
             "TC-105",
             "TC-106"
           ],
-          "superseded_note": "AC7.1.2 (forced tool call, temperature 0) does not hold for a Claude judge; see F11.5."
+          "superseded_note": "AC7.1.2 (forced tool call, temperature 0) does not hold for a Claude judge; see F11.5.",
+          "status_note": "The verdict's shape is asked for through each provider's structured output: output_config.format for Claude, response_format for OpenAI. No forced tool call, no prefill. Temperature 0 is sent to OpenAI judges only (judge.temperature_zero turns it off); Claude judges are never sent a sampling parameter. The default judge is claude-haiku-5-5 at low effort, then claude-sonnet-5-5, then claude-opus-5-5: the first that is not under test. --judge-model takes provider:model, or a claude*/gpt-*/o<digit> id alone. The prompt hash covers the instructions, the section names and the schema, and is stored on the run, not on each verdict: a run has one judge and one prompt. Token budgets are estimated at four bytes a token: 6,000 for the request, 4,000 for each answer. Captured text can open or close a section only as &lt;tag."
         },
         {
           "id": "F7.2",
@@ -1928,7 +1929,7 @@
           "description": "Treat judge output as untrusted input.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.1"
           ],
@@ -1953,21 +1954,21 @@
               "title": "Verdict parser and validator",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.2.2",
               "title": "Retry on invalid output",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.2.3",
               "title": "Outcome/score consistency flag",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1975,7 +1976,8 @@
             "TC-108",
             "TC-109",
             "TC-110"
-          ]
+          ],
+          "status_note": "The parser looks for the one JSON object with an outcome anywhere in the reply; two such objects are refused as ambiguous. Refusals and replies cut short at max_tokens are judge errors at once and are not asked again; a provider failure likewise, since the client has already retried what could pass. Inconsistent means regressed with a score above 0.7, or equivalent or improved with a score below 0.5."
         },
         {
           "id": "F7.3",
@@ -1983,7 +1985,7 @@
           "description": "Spend judge calls only where judgement is needed, and tell the user when the judge may be biased.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.2"
           ],
@@ -2012,21 +2014,21 @@
               "title": "Same-model guard and --strict-judge",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.3.2",
               "title": "Identical-output shortcut",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.3.3",
               "title": "Structural pre-checks: JSON validity and tool-call diff",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2035,7 +2037,8 @@
             "TC-113",
             "TC-114",
             "TC-115"
-          ]
+          ],
+          "status_note": "Judging happens inside replay, per case, as each answer arrives. replay --judge turns it on. A regression exits 1, and that wins over exit 3; judge errors exit 3. The other gate options (--fail-on, --min-score, --max-regressions, --max-errors) are F8.3. Whitespace is all the identical check forgives. The JSON check applies to objects and arrays only, with a code fence around the whole answer ignored. Reasons are shown for regressions and judge errors in the summary replay prints; every reason is in the run store. The report (F8.1) takes over the rendering."
         },
         {
           "id": "F7.4",
@@ -2043,7 +2046,7 @@
           "description": "Measure how much the judge and the model's own variance contribute to verdicts.",
           "priority": "P2",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.3"
           ],
@@ -2068,30 +2071,32 @@
               "title": "Baseline mode",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.4.2",
               "title": "Majority voting",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.4.3",
               "title": "Calibration set and judge-check command",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-116",
             "TC-117",
             "TC-118"
-          ]
+          ],
+          "status_note": "--judge-votes N (1 to 9) makes N separate calls; a verdict needs more than half of N to be valid. Split votes are listed in the summary whichever way they went. A judged --baseline run prints the noise floor and exits 0 even when it finds regressions: it is a measurement. llmtap judge-check runs 14 bundled pairs (one is settled without the judge) and counts agreement on regressed or not; it exits 3 only if pairs could not be judged. The pairs are plain cases written for llmtap, not a benchmark."
         }
-      ]
+      ],
+      "status_note": "Complete. replay --judge compares each answer with the captured one and exits 1 on a regression; llmtap judge-check and --baseline measure the judge itself."
     },
     {
       "id": "E8",
@@ -2269,7 +2274,8 @@
             "TC-126",
             "TC-127",
             "TC-128"
-          ]
+          ],
+          "status_note": "Not started as a feature, but replay --judge already exits 1 on any regression and 3 on errors, with 1 winning. The gate options and the gate as a pure function are still to do."
         },
         {
           "id": "F8.4",
@@ -3016,7 +3022,8 @@
             "TC-167",
             "TC-168",
             "TC-169"
-          ]
+          ],
+          "status_note": "Not started, except that thinking is already left out of what the judge is shown (part of T11.4.2). Refusal and stop-reason pre-checks are not built: a new refusal goes to the judge like any other answer."
         },
         {
           "id": "F11.5",
@@ -3024,7 +3031,7 @@
           "description": "The judge request has to obey the same model rules as any other call. The spec's forced JSON and temperature 0 are not accepted by current Claude models.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.1",
             "F11.3"
@@ -3050,28 +3057,29 @@
               "title": "Anthropic judge request builder using structured output",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.5.2",
               "title": "Default judge selection for Claude generation models",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T11.5.3",
               "title": "Judge stop_reason handling",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-170",
             "TC-171",
             "TC-172"
-          ]
+          ],
+          "status_note": "Built with E7, since the judge had to obey these rules from the start. The request shape was checked against the structured-outputs documentation on 2026-12-20. Low effort is sent only to the three default judges; a judge the user names is not sent a setting it may not accept."
         },
         {
           "id": "F11.6",
