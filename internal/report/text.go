@@ -9,7 +9,7 @@ import (
 )
 
 // PricingHint says how to give a model a price.
-const PricingHint = "add it under pricing in llmtap.yaml"
+const PricingHint = "add prices under pricing: in llmtap.yaml"
 
 // TextOptions shape the terminal report.
 type TextOptions struct {
@@ -115,10 +115,10 @@ func (r Report) Duration() string {
 		return ""
 	}
 	d := time.Duration(r.Run.DurationMs) * time.Millisecond
-	if d >= time.Second {
-		return d.Round(time.Second).String()
+	if d < time.Second {
+		return "under 1s"
 	}
-	return d.String()
+	return d.Round(time.Second).String()
 }
 
 // pick returns the cases with one of the statuses, the lowest score

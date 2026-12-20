@@ -1,7 +1,7 @@
 Run 20261220-101500-ab12cd: incomplete
   10 cases: 8 replayed, 1 failed, 1 not attempted
   verdicts: 2 equivalent, 1 improved, 3 regressed, 1 judge error, 1 not judged yet (judge anthropic:claude-haiku-5-5, prompt 792ded6a5b30d3cc)
-  cost: replay $1.75 for 7 replies; unknown for the other 1 (no complete price for claude-sonnet-5-5 (1); add it under pricing in llmtap.yaml), judge $0.0500, plus 1 verdict of unknown cost
+  cost: replay $1.75 for 7 replies; unknown for the other 1 (no complete price for claude-sonnet-5-5 (1); add prices under pricing: in llmtap.yaml), judge $0.0500, plus 1 verdict of unknown cost
   took 1m12s
   Warning: the judge is slow today.
 

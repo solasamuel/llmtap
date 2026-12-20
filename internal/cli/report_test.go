@@ -59,7 +59,6 @@ func TestReportUsageErrors(t *testing.T) {
 	if code, _, stderr := r.report(); code != exit.Usage || !strings.Contains(stderr, "no runs") {
 		t.Errorf("no run store: exit %d\n%s", code, stderr)
 	}
-	r.up.Respond(nil)
 	r.run("--baseline", "--ids", "1")
 	if code, _, stderr := r.report("20200101-000000-ffffff"); code != exit.Usage || !strings.Contains(stderr, "llmtap runs") {
 		t.Errorf("unknown run: exit %d\n%s", code, stderr)
