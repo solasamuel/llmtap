@@ -119,11 +119,11 @@
       }
     },
     "by_status": {
-      "done": 37,
-      "in_progress": 3,
-      "todo": 12
+      "done": 40,
+      "in_progress": 4,
+      "todo": 8
     },
-    "hours_done": 128.0
+    "hours_done": 140.0
   },
   "epics": [
     {
@@ -2549,7 +2549,7 @@
             "TC-141",
             "TC-142"
           ],
-          "status_note": "skills/llmtap/SKILL.md and docs/agents.md are written, and a test checks the frontmatter, that the skill names the tools and verdicts, and that the .mcp.json example parses. T9.4.3 is open: the skill has not been tried in a coding assistant, and the demo store it is to be tried against arrives with F10.1."
+          "status_note": "skills/llmtap/SKILL.md and docs/agents.md are written, and a test checks the frontmatter, that the skill names the tools and verdicts, and that the .mcp.json example parses. T9.4.3 is open: the skill has not been tried in a coding assistant, although make demo now leaves a store to try it against."
         }
       ]
     },
@@ -2565,7 +2565,7 @@
           "description": "The capture-to-regression story, runnable.",
           "priority": "P0",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.3"
           ],
@@ -2590,20 +2590,21 @@
               "title": "Demo script and sample app on top of internal/fakellm",
               "estimate_hours": 1.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.1.2",
               "title": "README",
               "estimate_hours": 2,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-143",
             "TC-144"
-          ]
+          ],
+          "status_note": "make demo builds llmtap and runs tools/demo, a Go program that starts the fake provider, records eight questions to a support bot through llmtap record, shows the stored cases and a redacted email address, replays with a prompt that lost its refund rule and shows the two regressions and exit status 1. It takes about a second, needs no API key and leaves its store and prompts behind to explore. The README leads with regression and covers the demo, install, quickstart for both providers, CI, the judge and its bias and noise, redaction, fixtures, agents, configuration and limitations. A test checks every llmtap command and flag shown in the README, SECURITY.md, CHANGELOG.md, docs/ci.md, docs/agents.md and the skill against the command tree."
         },
         {
           "id": "F10.2",
@@ -2611,7 +2612,7 @@
           "description": "Installable by go install and as prebuilt binaries.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F1.4"
           ],
@@ -2636,27 +2637,28 @@
               "title": "goreleaser configuration",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.2.2",
               "title": "Release workflow on tag",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.2.3",
               "title": "Install smoke test and changelog",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-145",
             "TC-146"
-          ]
+          ],
+          "status_note": "Done: .goreleaser.yaml (six targets, no cgo, checksums, a draft release), a release workflow that runs on a v* tag after the tests and govulncheck, CHANGELOG.md with an Unreleased section for 0.1.0, CI jobs for a clean-container install and a goreleaser snapshot, and llmtap version reading the module version and commit from Go's build information when the binary was not stamped. A local snapshot produced six archives and checksums.txt. Open: v0.1.0 is not tagged (AC10.2.3), nothing has been pushed so neither workflow has run, and go install module@version cannot work until the repository is public and tagged. There is no LICENSE file."
         },
         {
           "id": "F10.3",
@@ -2664,7 +2666,7 @@
           "description": "Prove the proxy is invisible.",
           "priority": "P1",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.5"
           ],
@@ -2689,28 +2691,29 @@
               "title": "Benchmark harness: direct versus proxied",
               "estimate_hours": 2,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.3.2",
               "title": "pprof pass and fixes",
               "estimate_hours": 1.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.3.3",
               "title": "CI performance smoke",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-147",
             "TC-148",
             "TC-149"
-          ]
+          ],
+          "status_note": "Three tests in internal/cli run llmtap record in process, with capture, redaction and the store, in front of the fake provider. They run at smoke size with loose thresholds in the ordinary suite, which is the CI check, and at the size of the test plan with make perf. Measured on the development machine at full size: 57 microseconds added at the median and 144 at the 99th percentile over 10,000 non-streaming calls, and 59 microseconds added to the first byte over 1,000 streams, against budgets of 1 ms, 5 ms and 1 ms. With 100 streams open, each holding 200 KB under a 256 KB cap, the heap grew by 30.8 MiB against a bound of 41 MiB; past the cap the copies are freed at once (8.6 MiB). A soak of 29,975 requests over ten minutes at 50 a second, a quarter of them streams, had every request answered and captured, counted no error and leaked no goroutines. A CPU profile of the proxied path is dominated by network and store system calls; nothing in llmtap's own code stood out, so the pprof pass changed nothing."
         },
         {
           "id": "F10.4",
@@ -2718,7 +2721,7 @@
           "description": "Say plainly what llmtap stores and what redaction cannot promise.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F4.2"
           ],
@@ -2743,28 +2746,29 @@
               "title": "SECURITY.md",
               "estimate_hours": 1,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.4.2",
               "title": "govulncheck CI job",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.4.3",
               "title": ".llmtap/ directory creation with .gitignore",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-150",
             "TC-151",
             "TC-152"
-          ]
+          ],
+          "status_note": "SECURITY.md says how to report a problem, what is stored where and whether it is redacted, what redaction does, what it cannot promise, and has a row for every threat in architecture section 15 plus one for replayed answers. govulncheck runs as a CI job and as make vuln. The state directory and its .gitignore have existed since F4.2; an end-to-end test now checks in a real git repository that nothing in it is offered for commit while the golden store is."
         }
       ]
     },

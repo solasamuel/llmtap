@@ -845,6 +845,27 @@ The full plan is in [test-plan.json](test-plan.json): 182 test cases, each linke
 
 Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% for `redact`, the verdict parser and `gate`; zero canary hits; performance budget met before a tagged release.
 
+
+### 16.1 Performance, as measured
+
+Three tests run `llmtap record` in process, with capture, redaction and the store, in front of the fake provider. In the ordinary suite they run small with loose thresholds, so a gross regression fails every CI run. `make perf` runs them at full size against the budgets of §3. On the development machine:
+
+| Measure | Budget | Measured |
+|---|---|---|
+| Added latency, non-streaming, median | 1 ms | 57 µs |
+| Added latency, non-streaming, 99th percentile | 5 ms | 144 µs |
+| Added time to first byte of a stream, median | 1 ms | 59 µs |
+| Heap growth, 100 open streams of 200 KB, cap 256 KB | in-flight × cap + 16 MiB (41 MiB) | 30.8 MiB |
+| Heap growth, 100 open streams of 1 MB, past the cap | 16 MiB | 8.6 MiB |
+
+A soak of 29,975 requests over ten minutes at 50 a second, a quarter of them streams, had every request answered and captured, counted no error and leaked no goroutines. Both ends are on loopback, so the figures are what llmtap adds, not what a network adds. A CPU profile of the proxied path is dominated by network and store system calls.
+
+### 16.2 Documentation and release checks
+
+- A test extracts every `llmtap` command and flag from the README, `SECURITY.md`, the changelog, the CI and agents guides and the skill, and checks them against the command tree.
+- `make demo` is run by a test: it must catch its regression, offline, in under 30 seconds.
+- CI builds a goreleaser snapshot, installs the module in a clean container, and runs `govulncheck`.
+- The opt-in live smoke test against real providers named above does not exist yet. Nothing in the suite calls a real provider.
 ---
 
 ## 17. Decision log
@@ -899,6 +920,11 @@ Gates: `go test -race` clean; coverage at least 80% across `internal/` and 95% f
 | D66 | A cancelled call leaves an incomplete run and returns nothing | Delete the run | Same as an interrupted `replay`: what was paid for is kept and can be resumed |
 | D67 | `cases` returns the newest cases, cut per field and then per case, dropping the earliest turns first | Paging, or the full case | The reply has to fit an agent's context. The last turn and the answer show how a prompt is used; `llmtap cases show` has the rest |
 | D68 | The server opens the store at start and exits 2 if it cannot | Start anyway and fail each call | A client shows the server's standard error at start; the same reason inside every tool result is harder to find |
+| D69 | The demo is a Go program in `tools/demo` that drives the built binary against `internal/fakellm` | A shell script with `curl`; or a `llmtap demo` command | A script needs a fake provider process from somewhere and differs across shells; a command would ship the fake provider inside every release binary. A Go program is run by a test, so the demo cannot rot |
+| D70 | `llmtap version` reads Go's build information when the binary was not stamped | Print `dev` | `go install` passes no `-ldflags`; the module version and commit are in the binary anyway |
+| D71 | Performance tests run small with loose thresholds in the ordinary suite, and at full size under `make perf` | Tight thresholds in CI; or a benchmark nobody runs | Shared CI runners are too noisy for a 1 ms budget, and a check that never runs catches nothing. The loose run catches a tenfold regression; the full run is for a release |
+| D72 | goreleaser makes a draft release on a tag; the notes come from `CHANGELOG.md` | Publish at once with notes generated from commit messages | A person reads the artefacts and the notes before they are public |
+| D73 | Commands shown in the documentation are checked against the command tree by a test | Review by eye | A renamed flag otherwise leaves the README wrong until a user finds it |
 
 ---
 

@@ -191,8 +191,8 @@
       "M3": 44
     },
     "by_status": {
-      "passed": 140,
-      "not_run": 42
+      "passed": 148,
+      "not_run": 34
     },
     "acceptance_criteria_total": 174,
     "acceptance_criteria_covered": 174
@@ -2528,7 +2528,7 @@
       "procedure": "Following the install notes, ask a coding assistant to shorten the demo prompt so that it drops the refund clause.",
       "expected": "The assistant calls replay_regression, reports the regression and does not propose the edit as-is.",
       "status": "not_run",
-      "status_note": "Not run. It is a manual test in a coding assistant against the demo store, which arrives with F10.1."
+      "status_note": "Not run. It is a manual test in a coding assistant. The demo store it needs now exists: make demo leaves one."
     },
     {
       "id": "TC-143",
@@ -2544,7 +2544,8 @@
       "automated": true,
       "procedure": "Run make demo in CI with no API keys set.",
       "expected": "Finishes under 30 s; output names the regressed case; replay step exits 1.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "tools/demo TestDemoCatchesTheRegression builds the binary and runs the demo with no API key set: about one second, two regressions named with reasons, exit status 1 from replay. Not yet run in CI."
     },
     {
       "id": "TC-144",
@@ -2561,7 +2562,8 @@
       "automated": true,
       "procedure": "Script extracts every `llmtap ...` command and flag from the README and checks them against --help.",
       "expected": "No unknown commands or flags.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestDocumentedCommandsExist over the README and five other pages, and TestReadmeCoversWhatItMust. It is a Go test in the ordinary suite, not a separate script."
     },
     {
       "id": "TC-145",
@@ -2577,7 +2579,8 @@
       "automated": true,
       "procedure": "Run go install against the commit in a fresh golang image.",
       "expected": "Binary builds and `llmtap version` runs.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not run as written: go install module@version needs the repository to be public. Locally, CGO_ENABLED=0 go install . into an empty GOBIN builds a binary whose version command works, and a CI job does the same in a clean golang container; CI has not run."
     },
     {
       "id": "TC-146",
@@ -2594,7 +2597,8 @@
       "automated": true,
       "procedure": "Run goreleaser in snapshot mode.",
       "expected": "Six archives and a checksum file produced; version output carries tag and commit.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Run locally: goreleaser release --snapshot --clean produced six archives and checksums.txt, and the snapshot binary prints its version and commit. The CI job for it has not run. v0.1.0 is not tagged, so AC10.2.3 is only half met."
     },
     {
       "id": "TC-147",
@@ -2610,7 +2614,8 @@
       "automated": true,
       "procedure": "Run 10,000 non-streaming and 1,000 streaming calls direct and proxied.",
       "expected": "Deltas within budget.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPerfLatencyOverhead with LLMTAP_PERF=full, without the race detector, on the development machine: added 57 microseconds at p50 and 144 at p99 over 10,000 calls; 59 microseconds added to the first byte over 1,000 streams."
     },
     {
       "id": "TC-148",
@@ -2626,7 +2631,8 @@
       "automated": true,
       "procedure": "Hold 100 concurrent streams and sample heap.",
       "expected": "Heap stays under in-flight times cap plus fixed overhead.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPerfMemoryUnderConcurrentStreams: 100 streams held open; heap growth 30.8 MiB under the cap and 8.6 MiB past it, against in-flight times the cap plus 16 MiB."
     },
     {
       "id": "TC-149",
@@ -2642,7 +2648,8 @@
       "automated": true,
       "procedure": "50 rps for 10 minutes, then goleak check after drain.",
       "expected": "No leaked goroutines; no error-counter growth.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestPerfSoakLeavesNoGoroutines. A soak of 29,975 requests over ten minutes at 50 a second, a quarter of them streams, had every request answered and captured, counted no error and leaked no goroutines. The goroutine check counts goroutines before and after; goleak is not used, to avoid a dependency."
     },
     {
       "id": "TC-150",
@@ -2658,7 +2665,8 @@
       "automated": false,
       "procedure": "Review against the threat model in the architecture document.",
       "expected": "Every listed threat and residual risk is addressed.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Not reviewed by a second person. SECURITY.md was written row by row from the threat table in architecture section 15."
     },
     {
       "id": "TC-151",
@@ -2674,7 +2682,8 @@
       "automated": true,
       "procedure": "Run govulncheck ./... in CI.",
       "expected": "No known vulnerabilities reachable.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "Clean with Go 1.27.5, which is what CI's stable toolchain resolves to. With the Go 1.27.3 installed on the development machine it reports six standard-library findings, all fixed in 1.27.4 or 1.27.5: build releases with a current toolchain."
     },
     {
       "id": "TC-152",
@@ -2690,7 +2699,8 @@
       "automated": true,
       "procedure": "Run record in an empty git repo, then git status.",
       "expected": ".llmtap/ contents do not appear as untracked files.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "e2e TestStateDirectoryIsIgnoredByGit: record in a new git repository, then git status."
     },
     {
       "id": "TC-153",
