@@ -56,8 +56,9 @@ func TestConversationGrouping(t *testing.T) {
 	if ids(groups[0]) != "1 2 3 4 " || ids(groups[1]) != "5 6 7 8 " || ids(groups[2]) != "9 " {
 		t.Errorf("groups: %q %q %q", ids(groups[0]), ids(groups[1]), ids(groups[2]))
 	}
-	if got := ids(LastTurns(cases)); got != "4 8 9 " {
-		t.Errorf("last turns %q, want 4 8 9", got)
+	// In the order they were given: session b was listed first.
+	if got := ids(LastTurns(cases)); got != "8 4 9 " {
+		t.Errorf("last turns %q, want 8 4 9", got)
 	}
 
 	// The same words under another system prompt, or from another

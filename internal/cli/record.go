@@ -42,6 +42,8 @@ func (a *app) recordCmd() *cobra.Command {
 	bind(cmd.Flags(), "store", "store", "golden store to write cases to")
 	bind(cmd.Flags(), "listen", "listen", "address to listen on (default 127.0.0.1:7070)")
 	bind(cmd.Flags(), "tag", "capture.tags", "label the cases this session stores (comma-separated)")
+	bind(cmd.Flags(), "capture-model", "capture.models", "store only cases for these `MODELS`: ids or patterns such as 'claude-opus-*' (comma-separated; default all)")
+	bind(cmd.Flags(), "capture-rate", "capture.rate", "store this share of requests, above 0 and up to 1 (default 1); everything is still proxied")
 	bindNot(cmd.Flags(), "no-dedup", "capture.dedup", "store every exchange, even when the same request is already stored")
 	return cmd
 }
@@ -163,7 +165,11 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 	for _, ad := range adapters {
 		providers[ad.Name()] = ad
 	}
-	process := capture.NewProcessor(providers, capture.Redact(engine, sink), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	filter := capture.Filter{Models: a.cfg.Capture.Models, Rate: a.cfg.Capture.Rate}
+	if err := filter.Validate(); err != nil {
+		return nil, proxy.Options{}, exit.Usagef("capture filter: %v", err)
+	}
+	process := capture.NewProcessor(providers, capture.Filtered(filter, capture.Redact(engine, sink)), maxDecodedFactor*a.cfg.Capture.MaxBytes)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 	return pipeline, proxy.Options{
 		Upstream:        upstream,

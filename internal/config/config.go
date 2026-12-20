@@ -64,6 +64,11 @@ type Capture struct {
 	// Tags label every case a record session stores.
 	Tags         []string      `yaml:"tags"`
 	DrainTimeout time.Duration `yaml:"drain_timeout"`
+	// Models and Rate limit what is stored: only these models (ids, or
+	// patterns with *), and only this share of requests. Everything is
+	// proxied either way.
+	Models []string `yaml:"models"`
+	Rate   float64  `yaml:"rate"`
 }
 
 type Redact struct {
@@ -142,7 +147,7 @@ func Default() *Config {
 		Listen:   "127.0.0.1:7070",
 		StateDir: ".llmtap",
 		Log:      Log{Level: "info", Format: "text"},
-		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second},
+		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second, Models: []string{}, Rate: 1},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
 		Judge:    Judge{TemperatureZero: true, Votes: 1},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
@@ -185,6 +190,19 @@ var setters = map[string]func(*Config, string) error{
 			}
 		}
 		return nil
+	},
+	"capture.models": func(c *Config, v string) error {
+		c.Capture.Models = []string{}
+		for _, m := range strings.Split(v, ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				c.Capture.Models = append(c.Capture.Models, m)
+			}
+		}
+		return nil
+	},
+	"capture.rate": func(c *Config, v string) (err error) {
+		c.Capture.Rate, err = strconv.ParseFloat(v, 64)
+		return
 	},
 	"capture.drain_timeout": func(c *Config, v string) (err error) {
 		c.Capture.DrainTimeout, err = time.ParseDuration(v)
@@ -355,6 +373,7 @@ func (c *Config) Validate() error {
 		{"capture.max_bytes", c.Capture.MaxBytes > 0, "greater than 0"},
 		{"capture.queue", c.Capture.Queue > 0, "greater than 0"},
 		{"capture.drain_timeout", c.Capture.DrainTimeout >= 0, "0 or more"},
+		{"capture.rate", c.Capture.Rate > 0 && c.Capture.Rate <= 1, "above 0 and at most 1"},
 		{"replay.concurrency", c.Replay.Concurrency > 0, "greater than 0"},
 		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
 		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
