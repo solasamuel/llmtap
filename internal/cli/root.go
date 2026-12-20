@@ -106,7 +106,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.replayCmd(),
 		a.casesCmd(),
 		a.promptsCmd(),
-		stub("stats", "Show cost and latency statistics", "M4"),
+		a.statsCmd(),
 		a.exportCmd(),
 		a.importCmd(),
 		stub("scan", "Re-check a store against the current redaction rules", "M4"),

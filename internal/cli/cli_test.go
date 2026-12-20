@@ -110,7 +110,7 @@ func TestVersion(t *testing.T) {
 }
 
 func TestUnimplementedCommandIsARuntimeFailure(t *testing.T) {
-	code, _, stderr := run(t, noEnv, "stats")
+	code, _, stderr := run(t, noEnv, "scan")
 	if code != exit.Runtime {
 		t.Fatalf("exit = %d, want 3", code)
 	}
