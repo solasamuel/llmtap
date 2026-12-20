@@ -35,6 +35,12 @@ type recording struct {
 	cancel context.CancelFunc
 	done   chan int
 	stderr *syncBuffer
+	store  string // the golden store the session writes
+}
+
+func storeOf(t *testing.T, r *recording) string {
+	t.Helper()
+	return r.store
 }
 
 func startRecording(t *testing.T, env map[string]string, args ...string) *recording {
@@ -43,6 +49,7 @@ func startRecording(t *testing.T, env map[string]string, args ...string) *record
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &recording{t: t, up: up, cancel: cancel, done: make(chan int, 1), stderr: &syncBuffer{}}
 	dir := t.TempDir()
+	r.store = dir + "/cases.db"
 	args = append([]string{"record", "--upstream", up.URL, "--store", dir + "/cases.db", "--state-dir", dir + "/state",
 		"--listen", "127.0.0.1:0", "--log-format", "json"}, args...)
 	go func() { r.done <- Run(ctx, args, io.Discard, r.stderr, envOf(env)) }()
