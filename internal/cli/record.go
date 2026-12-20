@@ -18,6 +18,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/platform"
 	"github.com/solasamuel/llmtap/internal/proxy"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -170,6 +171,7 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 		return nil, proxy.Options{}, exit.Usagef("capture filter: %v", err)
 	}
 	process := capture.NewProcessor(providers, capture.Filtered(filter, capture.Redact(engine, sink)), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	process = capture.Platformed(upstream.Host, process)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 	return pipeline, proxy.Options{
 		Upstream:        upstream,
@@ -179,6 +181,9 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 		Counters:        counters,
 		Headers:         engine.Headers().Filter,
 		Match: func(method, path string) (string, bool) {
+			if platform.Matches(method, path) {
+				return "anthropic", true // Claude, in a cloud platform's URL shape
+			}
 			ad, err := adapters.Detect(method, path, upstream.Host)
 			if err != nil {
 				return "", false

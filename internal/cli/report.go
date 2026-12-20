@@ -154,6 +154,7 @@ func (a *app) report(ctx context.Context, id string, f reportFlags) error {
 	var cases []model.Case
 	if len(run.CaseIDs) > 0 {
 		cases, err = golden.Cases(ctx, store.Filter{IDs: run.CaseIDs})
+		cases = replay.MapModels(cases, run.Compat.ModelMap)
 	}
 	if cerr := golden.Close(); err == nil {
 		err = cerr

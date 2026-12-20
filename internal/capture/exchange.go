@@ -22,6 +22,10 @@ type Exchange struct {
 	Status          int
 	ContentEncoding string // of ResponseBody, as sent by the upstream
 	Stream          bool   // the response was a server-sent event stream
+	ContentType     string // of the response, as sent by the upstream
+	// Platform is the cloud platform the exchange went through, or "" for
+	// the provider's own API.
+	Platform string
 
 	RequestBody  []byte // as sent by the client
 	ResponseBody []byte // as sent by the upstream, still encoded

@@ -46,7 +46,24 @@ func (a *app) preflight(cases []model.Case, o model.Override, compat store.Compa
 	accepts := a.accepts()
 	var kept []model.Case
 	unpinned, unknown, thinking := map[string]int{}, map[string]bool{}, 0
+	sentAs := map[string]int{}
 	for _, c := range cases {
+		if replay.NeedsModelMap(c) {
+			captured := c.Canonical.Platform
+			switch to, mapped := compat.ModelMap[c.Model]; {
+			case o.Model != nil:
+				sentAs[captured+" → "+*o.Model]++
+			case mapped:
+				if m, err := replay.MapModel(c, to); err == nil {
+					c = m
+				}
+				sentAs[captured+" → "+to]++
+			default:
+				compat.Skipped = append(compat.Skipped, store.Skipped{CaseID: c.ID, Model: "the Claude API", Issues: []store.Issue{{Code: "platform_model",
+					Reason: fmt.Sprintf("was captured on %s as %s and has no model mapping (pass --model-map '%s=CLAUDE_MODEL', or --model)", captured, c.Model, c.Model)}}})
+				continue
+			}
+		}
 		name := replay.ReplayModel(c, o)
 		p, err := replay.Prepare(adapters(), accepts, c, o, compat)
 		if err != nil {
@@ -91,6 +108,10 @@ func (a *app) preflight(cases []model.Case, o model.Override, compat store.Compa
 	for _, name := range sortedNames(unknown) {
 		a.log.Warn("the model is not in llmtap's model table, so its requests were not checked", "model", name, "table_checked", capability.AsOf)
 		compat.Notes = append(compat.Notes, fmt.Sprintf("%s is not in llmtap's model table (checked %s): requests were sent to it unchecked. Describe it under models: in llmtap.yaml", name, capability.AsOf))
+	}
+	for _, key := range sortedNames(sentAs) {
+		from, to, _ := strings.Cut(key, " → ")
+		compat.Notes = append(compat.Notes, fmt.Sprintf("%s captured on %s: replayed against the Claude API as %s, not on %s", verbPlural(sentAs[key], "case was", "cases were"), from, to, from))
 	}
 	if thinking > 0 {
 		compat.Notes = append(compat.Notes, fmt.Sprintf("%s thinking blocks in the conversation history: they were sent as stored. A model that cannot read a block ignores it", verbPlural(thinking, "case has", "cases have")))

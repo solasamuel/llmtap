@@ -78,9 +78,9 @@ func TestFirstPartyRequest(t *testing.T) {
 // and anything else is refused whole (AC11.8.2).
 func TestEventStream(t *testing.T) {
 	events := []sse.Event{
-		{Event: "message_start", Data: `{"type":"message_start","message":{"id":"msg_1"}}`},
-		{Event: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`},
-		{Event: "message_stop", Data: `{"type":"message_stop"}`},
+		{Type: "message_start", Data: `{"type":"message_start","message":{"id":"msg_1"}}`},
+		{Type: "content_block_delta", Data: `{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}`},
+		{Type: "message_stop", Data: `{"type":"message_stop"}`},
 	}
 	wire := EncodeEventStream(events)
 	got, err := DecodeEventStream(wire)
