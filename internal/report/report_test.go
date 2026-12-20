@@ -31,6 +31,7 @@ func fixture() Input {
 		},
 		Changes:  []string{"system prompt replaced (10 cases, was aaaa, now bbbb)"},
 		Warnings: []string{"the judge is slow today"},
+		Original: func(c model.Case) string { return c.Output.Text() },
 		Answer:   func(c model.Case, _ store.Result) string { return "new answer   for case " + string(rune('0'+c.ID%10)) },
 	}
 	for id := int64(1); id <= 10; id++ {
@@ -45,7 +46,7 @@ func fixture() Input {
 		in.Results = append(in.Results, ok(id, usd(0.25)))
 	}
 	in.Results[7].CostUSD = nil
-	in.Results = append(in.Results, store.Result{CaseID: 9, Status: store.ResultError, ErrorKind: "timeout", Error: "no answer within 2m0s"})
+	in.Results = append(in.Results, store.Result{CaseID: 9, Status: store.ResultReplayError, ErrorKind: "timeout", Error: "no answer within 2m0s"})
 	verdict := func(id int64, outcome string, score float64, reason string) store.Verdict {
 		return store.Verdict{CaseID: id, Status: store.VerdictOK, Outcome: outcome, Score: score, Reason: reason,
 			Source: store.SourceJudge, JudgeCostUSD: usd(0.01)}

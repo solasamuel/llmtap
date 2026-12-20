@@ -1,0 +1,26 @@
+Run 20261220-101500-ab12cd: incomplete
+  10 cases: 8 replayed, 1 failed, 1 not attempted
+  verdicts: 2 equivalent, 1 improved, 3 regressed, 1 judge error, 1 not judged yet (judge anthropic:claude-haiku-5-5, prompt 792ded6a5b30d3cc)
+  cost: replay $1.75 for 7 replies; unknown for the other 1 (no complete price for claude-sonnet-5-5 (1); add it under pricing in llmtap.yaml), judge $0.0500, plus 1 verdict of unknown cost
+  took 1m12s
+  Warning: the judge is slow today.
+
+Changed from the captured requests:
+  system prompt replaced (10 cases, was aaaa, now bbbb)
+
+Failed, by kind:
+  timeout          1
+
+Failed cases:
+  case 9      no answer within 2m0s
+
+Regressed:
+  case 2      score 0.10  answers a different question
+  case 3      score 0.30  loses the second step (inconsistent: the outcome and the score disagree)
+  case 1      score 0.40  drops the refund clause
+
+Judge errors:
+  case 7      the judge refused
+
+Split votes:
+  case 5      equivalent  equivalent, regressed, equivalent
