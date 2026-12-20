@@ -1,0 +1,60 @@
+{
+  "model": "claude-test-1",
+  "params": {
+    "container": "container_01Abc",
+    "max_tokens": 512
+  },
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "document"
+          },
+          {
+            "type": "container_upload",
+            "raw": {
+              "type": "container_upload",
+              "file_id": "file_01Data"
+            }
+          },
+          {
+            "type": "text",
+            "text": "Summarise the report against the data."
+          }
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "type": "code_execution_20250825",
+        "name": "code_execution",
+        "raw": {
+          "type": "code_execution_20250825",
+          "name": "code_execution"
+        }
+      }
+    ],
+    "provider_features": [
+      "external_reference"
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "The report matches the data."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "end_turn"
+  },
+  "usage": {
+    "input_tokens": 900,
+    "output_tokens": 12,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}

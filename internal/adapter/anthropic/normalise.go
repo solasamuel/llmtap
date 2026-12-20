@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
+	"github.com/solasamuel/llmtap/internal/adapter"
 	"github.com/solasamuel/llmtap/internal/jsonx"
 	"github.com/solasamuel/llmtap/internal/model"
 )
@@ -28,6 +30,11 @@ func (a Adapter) Normalise(req, resp []byte) (model.Case, error) {
 	top, err := jsonx.Object(req)
 	if err != nil {
 		return c, fail("request: %w", err)
+	}
+	if !jsonx.Absent(top["thread"]) {
+		// The API holds the earlier turns; the request has only the new
+		// ones, so replaying it would ask a different question.
+		return c, adapter.Unsupported("thread")
 	}
 	if c.Model, err = jsonx.String(top["model"]); err != nil || c.Model == "" {
 		return c, fail("request: model is missing or not a string")
@@ -53,6 +60,7 @@ func (a Adapter) Normalise(req, resp []byte) (model.Case, error) {
 		return c, fail("request: messages: %w", err)
 	}
 	conv.Messages = make([]model.Message, 0, len(msgs))
+	systemInside := false
 	for i, raw := range msgs {
 		m, err := jsonx.Object(raw)
 		if err != nil {
@@ -70,6 +78,7 @@ func (a Adapter) Normalise(req, resp []byte) (model.Case, error) {
 			blocks = []model.Block{}
 		}
 		conv.Messages = append(conv.Messages, model.Message{Role: role, Content: blocks})
+		systemInside = systemInside || role == model.RoleSystem
 	}
 	if conv.Tools, err = tools(top["tools"]); err != nil {
 		return c, fail("request: tools: %w", err)
@@ -78,7 +87,13 @@ func (a Adapter) Normalise(req, resp []byte) (model.Case, error) {
 		conv.ToolChoice = jsonx.Compact(top["tool_choice"])
 	}
 	if jsonx.HasKey(req, "cache_control") {
-		conv.ProviderFeatures = append(conv.ProviderFeatures, "cache_control")
+		conv.ProviderFeatures = append(conv.ProviderFeatures, model.FeatureCacheControl)
+	}
+	if systemInside {
+		conv.ProviderFeatures = append(conv.ProviderFeatures, model.FeatureSystemInConversation)
+	}
+	if !jsonx.Absent(top["container"]) || refersToFile(top["messages"]) || refersToFile(top["system"]) {
+		conv.ProviderFeatures = append(conv.ProviderFeatures, model.FeatureExternalReference)
 	}
 
 	if c.Output, c.Usage, err = a.ParseResponse(resp); err != nil {
@@ -129,6 +144,31 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 		}
 	}
 	return out, usage, nil
+}
+
+// refersToFile reports whether content, at any depth, has a block that
+// names a file by id: {"source": {"type": "file", "file_id": ...}} on a
+// document or an image, or a container_upload block. Text that merely
+// mentions file_id is a string, not a key, and does not count.
+func refersToFile(raw json.RawMessage) bool {
+	switch jsonx.Kind(raw) {
+	case '[':
+		items, err := jsonx.Array(raw)
+		if err != nil {
+			return false
+		}
+		return slices.ContainsFunc(items, refersToFile)
+	case '{':
+		m, err := jsonx.Object(raw)
+		if err != nil {
+			return false
+		}
+		if id, _ := jsonx.String(m["file_id"]); id != "" {
+			return true
+		}
+		return refersToFile(m["source"]) || refersToFile(m["content"])
+	}
+	return false
 }
 
 func stopReason(s string) string {

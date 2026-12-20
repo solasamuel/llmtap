@@ -1,0 +1,28 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 16000,
+  "stream": true,
+  "thinking": {"type": "adaptive", "display": "summarized"},
+  "output_config": {
+    "effort": "xhigh",
+    "format": {"type": "json_schema", "schema": {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"], "additionalProperties": false}},
+    "task_budget": {"type": "tokens", "total": 50000}
+  },
+  "speed": "fast",
+  "fallbacks": [{"model": "claude-test-0"}],
+  "context_management": {"edits": [{"type": "clear_tool_uses_20250919", "trigger": {"type": "input_tokens", "value": 30000}}]},
+  "diagnostics": {"previous_message_id": "msg_01Prev"},
+  "betas": ["server-side-fallback-2026-07-01"],
+  "cache_control": {"type": "ephemeral"},
+  "system": [{"type": "text", "text": "You look things up.", "cache_control": {"type": "ephemeral", "ttl": "1h"}}],
+  "tools": [
+    {"name": "get_order", "description": "Look an order up.", "strict": true, "eager_input_streaming": true,
+     "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"], "additionalProperties": false}},
+    {"type": "web_search_20260318", "name": "web_search", "max_uses": 3, "allowed_domains": ["example.com"]},
+    {"type": "code_execution_20250825", "name": "code_execution"}
+  ],
+  "tool_choice": {"type": "auto", "disable_parallel_tool_use": true},
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Where is order 7?"}]}
+  ]
+}
