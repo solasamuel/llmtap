@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime/debug"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -199,7 +200,9 @@ func (a *app) versionCmd() *cobra.Command {
 		Args:        cobra.NoArgs,
 		Annotations: map[string]string{noConfig: ""},
 		RunE: runE(func(*cobra.Command, []string) error {
-			fmt.Fprintf(a.stdout, "llmtap %s (commit %s, built %s)\n", Version, Commit, Date)
+			info, _ := debug.ReadBuildInfo()
+			version, commit, date := buildIdentity(Version, Commit, Date, info)
+			fmt.Fprintf(a.stdout, "llmtap %s (commit %s, built %s)\n", version, commit, date)
 			return nil
 		}),
 	}
@@ -208,4 +211,32 @@ func (a *app) versionCmd() *cobra.Command {
 // errRequired reports a setting that the command needs and no layer supplied.
 func errRequired(key string) error {
 	return exit.Usagef("--%s is required (or set %s, or %s: in llmtap.yaml)", key, config.EnvName(key), key)
+}
+
+// buildIdentity is what `llmtap version` prints. A release build is
+// stamped with -ldflags and keeps those values. A binary from `go install`
+// or a plain `go build` is not, so the module version and the commit are
+// read from the build information Go embeds.
+func buildIdentity(version, commit, date string, info *debug.BuildInfo) (string, string, string) {
+	if version != "dev" || info == nil {
+		return version, commit, date
+	}
+	if v := info.Main.Version; v != "" && v != "(devel)" {
+		version = v
+	}
+	dirty := false
+	for _, s := range info.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			commit = s.Value[:min(7, len(s.Value))]
+		case "vcs.time":
+			date = s.Value
+		case "vcs.modified":
+			dirty = s.Value == "true"
+		}
+	}
+	if dirty && commit != "none" {
+		commit += "-dirty"
+	}
+	return version, commit, date
 }
