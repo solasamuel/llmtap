@@ -119,3 +119,43 @@ func FuzzReassembleStream(f *testing.F) {
 		}
 	})
 }
+
+// TC-280: top-level fields the adapter does not model are kept from every
+// chunk, the last value winning; choices and usage are handled as before
+// (AC3.6.1). Servers put per-request figures on the closing chunk.
+func TestUnknownTopLevelFieldsLastChunkWins(t *testing.T) {
+	chunk := func(extra, delta, finish string) string {
+		return `data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m"` + extra +
+			`,"choices":[{"index":0,"delta":` + delta + `,"finish_reason":` + finish + `}]}` + "\n\n"
+	}
+	const usage = `data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}` + "\n\n"
+	for _, tc := range []struct {
+		name, first, last string
+		want              any
+	}{
+		{"first chunk only", `,"x_field":{"n":1}`, ``, map[string]any{"n": json.Number("1")}},
+		{"last chunk only", ``, `,"x_field":{"n":2}`, map[string]any{"n": json.Number("2")}},
+		{"both: the last wins", `,"x_field":{"n":1}`, `,"x_field":{"n":2}`, map[string]any{"n": json.Number("2")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stream := chunk(tc.first, `{"role":"assistant","content":"Hel"}`, "null") +
+				chunk("", `{"content":"lo"}`, "null") +
+				chunk(tc.last, `{}`, `"stop"`) + usage + "data: [DONE]\n\n"
+			raw, err := Adapter{}.ReassembleStream(events(t, stream))
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := decode(t, raw).(map[string]any)
+			if !reflect.DeepEqual(got["x_field"], tc.want) {
+				t.Errorf("x_field = %v, want %v", got["x_field"], tc.want)
+			}
+			want := decode(t, []byte(`{"id":"c1","object":"chat.completion","created":1,"model":"m",
+				"choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"stop"}],
+				"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`)).(map[string]any)
+			delete(got, "x_field")
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("the rest changed:\n%v\nwant:\n%v", got, want)
+			}
+		})
+	}
+}
