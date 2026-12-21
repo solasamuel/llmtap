@@ -1,0 +1,14 @@
+{
+  "id": "chatcmpl-A2",
+  "object": "chat.completion",
+  "created": 1790000001,
+  "model": "gpt-test-1-2026-01-01",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": null, "tool_calls": [
+      {"id": "call_1", "type": "function", "function": {"name": "get_weather", "arguments": "{\"location\": \"Paris\"}"}},
+      {"id": "call_2", "type": "function", "function": {"name": "get_time", "arguments": ""}},
+      {"id": "call_3", "type": "custom", "custom": {"name": "run_sql", "input": "SELECT 1"}}
+    ], "refusal": null}, "finish_reason": "tool_calls"}
+  ],
+  "usage": {"prompt_tokens": 82, "completion_tokens": 37, "total_tokens": 119}
+}

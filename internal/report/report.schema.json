@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "llmtap run report",
+  "description": "What `llmtap replay --report-json FILE` and `llmtap report --report-json FILE` write. schema_version changes when a field is removed or changes meaning; fields may be added without a new version, so readers should ignore fields they do not know.",
+  "type": "object",
+  "required": ["schema_version", "run", "counts", "cost", "changes", "warnings", "gate", "cases"],
+  "properties": {
+    "schema_version": {"type": "integer", "enum": [1]},
+    "run": {
+      "type": "object",
+      "required": ["id", "status", "started_at", "duration_ms", "llmtap_version", "override", "baseline", "judged"],
+      "properties": {
+        "id": {"type": "string"},
+        "status": {"type": "string", "enum": ["complete", "incomplete", "running"]},
+        "started_at": {"type": "string", "description": "RFC 3339"},
+        "finished_at": {"type": "string", "description": "RFC 3339; absent while the run has not finished"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "llmtap_version": {"type": "string"},
+        "override": {"type": "object", "description": "What the run changed: prompt, prompt_patch, model, params. Empty for a baseline run."},
+        "baseline": {"type": "boolean"},
+        "judged": {"type": "boolean"},
+        "judge_model": {"type": "string"},
+        "judge_prompt_hash": {"type": "string"}
+      }
+    },
+    "counts": {
+      "type": "object",
+      "description": "cases = replayed + replay_errors + not_attempted. replayed = equivalent + improved + regressed + judge_errors + not_judged.",
+      "required": ["cases", "replayed", "replay_errors", "not_attempted", "equivalent", "improved", "regressed", "judge_errors", "not_judged"],
+      "properties": {
+        "cases": {"type": "integer", "minimum": 0},
+        "replayed": {"type": "integer", "minimum": 0},
+        "replay_errors": {"type": "integer", "minimum": 0},
+        "not_attempted": {"type": "integer", "minimum": 0},
+        "equivalent": {"type": "integer", "minimum": 0},
+        "improved": {"type": "integer", "minimum": 0},
+        "regressed": {"type": "integer", "minimum": 0},
+        "judge_errors": {"type": "integer", "minimum": 0},
+        "not_judged": {"type": "integer", "minimum": 0}
+      }
+    },
+    "cost": {
+      "type": "object",
+      "description": "Sums cover only what has a price. The unknown_* counts say how much is left out; it is never counted as zero.",
+      "required": ["replay_usd", "judge_usd", "unknown_replies", "unknown_verdicts"],
+      "properties": {
+        "replay_usd": {"type": "number", "minimum": 0},
+        "judge_usd": {"type": "number", "minimum": 0},
+        "unknown_replies": {"type": "integer", "minimum": 0},
+        "unknown_models": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+        "unknown_verdicts": {"type": "integer", "minimum": 0}
+      }
+    },
+    "noise_floor": {"type": "number", "minimum": 0, "maximum": 1, "description": "Judged baseline runs only: the share of judged cases called regressed although nothing was changed."},
+    "changes": {"type": "array", "items": {"type": "string"}, "description": "How the requests differed from the captured ones, for people."},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "notes": {"type": "array", "items": {"type": "string"}, "description": "How the run was sent where that differs from what was asked for: sampling that could not be pinned, what was done with thinking blocks."},
+    "skipped": {
+      "type": "array",
+      "description": "Selected cases left out of the run because the model would have rejected their request. They are not in cases and not in counts.",
+      "items": {
+        "type": "object",
+        "required": ["id", "model", "issues"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "model": {"type": "string", "description": "The model the case would have been replayed on."},
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["code", "reason"],
+              "properties": {
+                "code": {"type": "string", "enum": ["sampling", "thinking_budget", "thinking_adaptive", "thinking_disabled", "forced_tool_choice", "prefill", "platform_model"]},
+                "reason": {"type": "string"}
+              }
+            }
+          }
+        }
+      }
+    },
+    "gate": {
+      "type": "object",
+      "required": ["exit", "passed", "summary", "reasons", "policy"],
+      "properties": {
+        "exit": {"type": "integer", "enum": [0, 1, 3], "description": "0 passed, 1 regression, 3 errors or an incomplete run"},
+        "passed": {"type": "boolean"},
+        "summary": {"type": "string"},
+        "reasons": {"type": "array", "items": {"type": "string"}},
+        "policy": {
+          "type": "object",
+          "required": ["fail_on", "max_regressions", "max_errors"],
+          "properties": {
+            "fail_on": {"type": "string", "enum": ["regressed", "none"]},
+            "min_score": {"type": "number", "minimum": 0, "maximum": 1},
+            "max_regressions": {"type": "integer", "minimum": 0},
+            "max_errors": {"type": "integer", "minimum": 0}
+          }
+        }
+      }
+    },
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status"],
+        "properties": {
+          "id": {"type": "integer", "minimum": 1},
+          "model": {"type": "string", "description": "As captured. Absent when the case is no longer in the golden store."},
+          "replay_model": {"type": "string"},
+          "status": {"type": "string", "enum": ["equivalent", "improved", "regressed", "replay_error", "judge_error", "not_judged", "not_attempted"]},
+          "score": {"type": "number", "minimum": 0, "maximum": 1},
+          "reason": {"type": "string"},
+          "source": {"type": "string", "enum": ["judge", "identical", "structural"]},
+          "inconsistent": {"type": "boolean", "description": "The outcome and the score disagree."},
+          "votes": {"type": "array", "items": {"type": "string"}},
+          "error_kind": {"type": "string"},
+          "stop_change": {"type": "string", "description": "Why the captured answer stopped and why the new one did, when they differ: \"end_turn → max_tokens\"."},
+          "server_tools": {"type": "boolean", "description": "The request offers tools the provider runs. Their results are live, so the answer can differ with no change under test."},
+          "adapted": {"type": "array", "items": {"type": "string"}, "description": "What was rewritten in the request so that the model would accept it (replay --adapt)."},
+          "error": {"type": "string"},
+          "latency_ms": {"type": "integer", "minimum": 0},
+          "cost_usd": {"type": "number", "minimum": 0},
+          "judge_cost_usd": {"type": "number", "minimum": 0},
+          "original": {"type": "string", "description": "Excerpt of the captured answer; regressed cases only."},
+          "new": {"type": "string", "description": "Excerpt of the new answer; regressed cases only."}
+        }
+      }
+    }
+  }
+}

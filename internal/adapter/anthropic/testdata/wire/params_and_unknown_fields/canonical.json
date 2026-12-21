@@ -1,0 +1,102 @@
+{
+  "model": "claude-legacy-1",
+  "params": {
+    "a_field_from_the_future": {
+      "nested": [
+        1,
+        2.50,
+        "three"
+      ],
+      "big": 12345678901234567890
+    },
+    "max_tokens": 256,
+    "service_tier": "auto",
+    "stop_sequences": [
+      "END",
+      "\n\nHuman:"
+    ],
+    "temperature": 0.10,
+    "thinking": {
+      "type": "enabled",
+      "budget_tokens": 2048
+    },
+    "top_k": 40,
+    "top_p": 0.9
+  },
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Count to three."
+          }
+        ]
+      },
+      {
+        "role": "system",
+        "content": [
+          {
+            "type": "text",
+            "text": "The user has switched to French."
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "a_block_from_the_future",
+            "raw": {
+              "type": "a_block_from_the_future",
+              "payload": {
+                "k": "v"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Continuez."
+          }
+        ]
+      }
+    ],
+    "provider_features": [
+      "system_in_conversation"
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "server_tool_use",
+        "raw": {
+          "type": "server_tool_use",
+          "id": "srvtoolu_01",
+          "name": "web_search",
+          "input": {
+            "query": "compter"
+          }
+        }
+      },
+      {
+        "type": "text",
+        "text": "Un, deux, trois. END"
+      }
+    ],
+    "stop_reason": "stop_sequence",
+    "provider_stop_reason": "stop_sequence"
+  },
+  "usage": {
+    "input_tokens": 30,
+    "output_tokens": 9,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}

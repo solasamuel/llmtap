@@ -1,0 +1,15 @@
+{
+  "model": "gpt-test-1",
+  "stream": true,
+  "stream_options": {"include_usage": true},
+  "parallel_tool_calls": true,
+  "tool_choice": "auto",
+  "tools": [
+    {"type": "function", "function": {"name": "get_weather", "description": "Get the current weather for a location.", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}, "strict": true}},
+    {"type": "function", "function": {"name": "get_time"}},
+    {"type": "custom", "custom": {"name": "run_sql", "description": "Run a SQL query."}}
+  ],
+  "messages": [
+    {"role": "user", "content": "Weather and time in Paris?"}
+  ]
+}

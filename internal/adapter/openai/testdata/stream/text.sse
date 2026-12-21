@@ -1,0 +1,14 @@
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[{"index":0,"delta":{"role":"assistant","content":"","refusal":null},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[{"index":0,"delta":{"content":"Hello"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[{"index":0,"delta":{"content":" there, how can I"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[{"index":0,"delta":{"content":" help? \u2603"},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"stop"}]}
+
+data: {"id":"chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU","object":"chat.completion.chunk","created":1721075653,"model":"gpt-test-1","system_fingerprint":"fp_a2ff031fb5","choices":[],"usage":{"prompt_tokens":19,"completion_tokens":10,"total_tokens":29,"prompt_tokens_details":{"cached_tokens":0}}}
+
+data: [DONE]
+

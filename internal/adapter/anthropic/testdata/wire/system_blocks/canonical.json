@@ -1,0 +1,67 @@
+{
+  "model": "claude-test-1",
+  "params": {
+    "max_tokens": 512
+  },
+  "stream": true,
+  "canonical": {
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a support agent for Acme."
+      },
+      {
+        "type": "text",
+        "text": "Policy: refunds within 30 days."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Can I get a refund?"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "When did you buy it?"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Last week."
+          }
+        ]
+      }
+    ],
+    "provider_features": [
+      "cache_control"
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Yes, you are within the 30-day window."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "end_turn"
+  },
+  "usage": {
+    "input_tokens": 12,
+    "output_tokens": 14,
+    "cache_read_tokens": 2048,
+    "cache_write_tokens": 0
+  }
+}

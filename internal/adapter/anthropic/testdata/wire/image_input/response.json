@@ -1,0 +1,10 @@
+{
+  "id": "msg_01E",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [{"type": "text", "text": "A single red pixel. The document is a two-page spec."}],
+  "stop_reason": "max_tokens",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 1580, "output_tokens": 300}
+}

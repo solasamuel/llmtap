@@ -1,0 +1,111 @@
+{
+  "model": "gpt-test-1",
+  "params": null,
+  "stream": false,
+  "canonical": {
+    "system": [
+      {
+        "type": "text",
+        "text": "Use the tools."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Weather and time in Paris?"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Checking both."
+          },
+          {
+            "type": "tool_use",
+            "id": "call_1",
+            "name": "get_weather",
+            "input": {
+              "location": "Paris"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "call_2",
+            "name": "get_time",
+            "input": {}
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_1",
+            "content": [
+              {
+                "type": "text",
+                "text": "18C, cloudy"
+              }
+            ]
+          },
+          {
+            "type": "tool_result",
+            "tool_use_id": "call_2",
+            "content": [
+              {
+                "type": "text",
+                "text": "clock service timed out"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Use what you have."
+          }
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "name": "get_weather",
+        "schema": {
+          "type": "object"
+        }
+      },
+      {
+        "name": "get_time",
+        "schema": {
+          "type": "object"
+        }
+      }
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "It is 18C and cloudy in Paris. I could not get the time."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "stop"
+  },
+  "usage": {
+    "input_tokens": 280,
+    "output_tokens": 18,
+    "cache_read_tokens": 1920,
+    "cache_write_tokens": 0
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "id": "chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU",
+  "object": "chat.completion",
+  "created": 1721075653,
+  "model": "gpt-test-1",
+  "system_fingerprint": "fp_a2ff031fb5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "Hello there, how can I help? \u2603"
+      },
+      "finish_reason": "stop"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 19,
+    "completion_tokens": 10,
+    "total_tokens": 29,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": "chatcmpl-A3",
+  "object": "chat.completion",
+  "created": 1790000002,
+  "model": "gpt-test-1-2026-01-01",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "It is 18C and cloudy in Paris. I could not get the time."}, "finish_reason": "stop"}
+  ],
+  "usage": {"prompt_tokens": 2200, "completion_tokens": 18, "total_tokens": 2218, "prompt_tokens_details": {"cached_tokens": 1920}}
+}

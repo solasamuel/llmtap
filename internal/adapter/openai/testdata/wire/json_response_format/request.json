@@ -1,0 +1,17 @@
+{
+  "model": "gpt-test-1",
+  "temperature": 0,
+  "seed": 42,
+  "top_p": 1.0,
+  "stop": ["\n\n"],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {"name": "city", "strict": true, "schema": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"], "additionalProperties": false}}
+  },
+  "user": "user-123",
+  "metadata": {"trace": "abc"},
+  "messages": [
+    {"role": "system", "content": [{"type": "text", "text": "Answer in JSON."}]},
+    {"role": "user", "content": "Capital of France?"}
+  ]
+}

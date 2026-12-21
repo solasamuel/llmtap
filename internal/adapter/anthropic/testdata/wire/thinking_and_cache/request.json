@@ -1,0 +1,10 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 16000,
+  "thinking": {"type": "adaptive", "display": "summarized"},
+  "output_config": {"effort": "high"},
+  "system": "You solve puzzles.",
+  "messages": [
+    {"role": "user", "content": [{"type": "text", "text": "Is 221 prime?", "cache_control": {"type": "ephemeral", "ttl": "1h"}}]}
+  ]
+}

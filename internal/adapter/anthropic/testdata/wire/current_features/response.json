@@ -1,0 +1,15 @@
+{
+  "id": "msg_01G",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [
+    {"type": "thinking", "thinking": "", "signature": "EqQBCgIYAhIM1gbcDa9GJwZA2b3hGgxBdjrkzLoky3dl1pkiMOYds"},
+    {"type": "server_tool_use", "id": "srvtoolu_01A", "name": "web_search", "input": {"query": "order 7"}},
+    {"type": "web_search_tool_result", "tool_use_id": "srvtoolu_01A", "content": [{"type": "web_search_result", "url": "https://example.com/orders/7", "title": "Order 7", "encrypted_content": "EqgfCioIARgBIiQ3YTAwMjY1Mi1mZjM5"}]},
+    {"type": "text", "text": "{\"answer\":\"Order 7 has shipped.\"}"}
+  ],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 120, "output_tokens": 88, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 2048, "speed": "fast", "server_tool_use": {"web_search_requests": 1}}
+}

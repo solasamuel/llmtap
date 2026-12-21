@@ -1,0 +1,10 @@
+{
+  "id": "msg_01H",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-test-1",
+  "content": [{"type": "text", "text": "Order 7 is out for delivery."}],
+  "stop_reason": "end_turn",
+  "stop_sequence": null,
+  "usage": {"input_tokens": 48, "output_tokens": 9}
+}

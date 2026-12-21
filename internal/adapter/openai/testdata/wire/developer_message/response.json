@@ -1,0 +1,10 @@
+{
+  "id": "chatcmpl-A5",
+  "object": "chat.completion",
+  "created": 1790000004,
+  "model": "o-test-1",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "221 = 13 x 17."}, "finish_reason": "length"}
+  ],
+  "usage": {"prompt_tokens": 48, "completion_tokens": 4000, "total_tokens": 4048, "completion_tokens_details": {"reasoning_tokens": 3990}}
+}

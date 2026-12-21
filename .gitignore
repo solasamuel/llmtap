@@ -1,0 +1,7 @@
+/llmtap
+/dist/
+/coverage.out
+.llmtap/
+*.db
+*.db-wal
+*.db-shm

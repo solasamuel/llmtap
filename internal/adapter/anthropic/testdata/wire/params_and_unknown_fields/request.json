@@ -1,0 +1,18 @@
+{
+  "model": "claude-legacy-1",
+  "max_tokens": 256,
+  "temperature": 0.10,
+  "top_p": 0.9,
+  "top_k": 40,
+  "stop_sequences": ["END", "\n\nHuman:"],
+  "thinking": {"type": "enabled", "budget_tokens": 2048},
+  "metadata": {"user_id": "u_123"},
+  "service_tier": "auto",
+  "a_field_from_the_future": {"nested": [1, 2.50, "three"], "big": 12345678901234567890},
+  "messages": [
+    {"role": "user", "content": "Count to three."},
+    {"role": "system", "content": "The user has switched to French."},
+    {"role": "assistant", "content": [{"type": "a_block_from_the_future", "payload": {"k": "v"}}]},
+    {"role": "user", "content": "Continuez."}
+  ]
+}

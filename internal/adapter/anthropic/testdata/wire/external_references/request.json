@@ -1,0 +1,13 @@
+{
+  "model": "claude-test-1",
+  "max_tokens": 512,
+  "container": "container_01Abc",
+  "tools": [{"type": "code_execution_20250825", "name": "code_execution"}],
+  "messages": [
+    {"role": "user", "content": [
+      {"type": "document", "source": {"type": "file", "file_id": "file_01Report"}},
+      {"type": "container_upload", "file_id": "file_01Data"},
+      {"type": "text", "text": "Summarise the report against the data."}
+    ]}
+  ]
+}

@@ -76,24 +76,24 @@
     }
   ],
   "summary": {
-    "epics": 10,
-    "features": 44,
-    "tasks": 142,
-    "acceptance_criteria": 145,
-    "test_cases": 152,
-    "estimate_hours": 140.5,
+    "epics": 11,
+    "features": 52,
+    "tasks": 168,
+    "acceptance_criteria": 174,
+    "test_cases": 182,
+    "estimate_hours": 174.0,
     "by_priority": {
       "P0": {
-        "features": 33,
-        "estimate_hours": 108.0
+        "features": 38,
+        "estimate_hours": 128.5
       },
       "P1": {
-        "features": 9,
-        "estimate_hours": 23.0
+        "features": 11,
+        "estimate_hours": 30.0
       },
       "P2": {
-        "features": 2,
-        "estimate_hours": 9.5
+        "features": 3,
+        "estimate_hours": 15.5
       }
     },
     "by_milestone": {
@@ -102,22 +102,28 @@
         "estimate_hours": 57.0
       },
       "M2": {
-        "features": 7,
-        "estimate_hours": 23.0
+        "features": 9,
+        "estimate_hours": 31.0
       },
       "M3": {
-        "features": 7,
-        "estimate_hours": 20.0
+        "features": 11,
+        "estimate_hours": 35.0
       },
       "M4": {
-        "features": 10,
-        "estimate_hours": 24.5
+        "features": 11,
+        "estimate_hours": 29.0
       },
       "M5": {
-        "features": 4,
-        "estimate_hours": 16.0
+        "features": 5,
+        "estimate_hours": 22.0
       }
-    }
+    },
+    "by_status": {
+      "done": 47,
+      "in_progress": 4,
+      "todo": 1
+    },
+    "hours_done": 171.0
   },
   "epics": [
     {
@@ -132,7 +138,7 @@
           "description": "Cobra root command with subcommand stubs and a single place that maps errors to process exit codes.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 4.0,
           "acceptance_criteria": [
@@ -159,28 +165,28 @@
               "title": "Initialise module github.com/solasamuel/llmtap: main.go at the module root, everything else under internal/",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.2",
               "title": "Cobra root command, subcommand stubs, version command with ldflags build info",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.3",
               "title": "Typed error kinds and central exit-code mapping in main",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.1.4",
               "title": "Signal handling wired to a root context",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -196,7 +202,7 @@
           "description": "One Config struct loaded from flags, environment and an optional llmtap.yaml.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.1"
           ],
@@ -221,21 +227,21 @@
               "title": "Config struct and layered loader with strict YAML decoding",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.2.2",
               "title": "Validation with field-named errors",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.2.3",
               "title": "--print-config showing effective config with secrets masked",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -250,7 +256,7 @@
           "description": "Structured logs on stderr and atomic counters that explain what the proxy did and did not capture.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F1.1"
           ],
@@ -275,28 +281,29 @@
               "title": "slog setup with --log-level and --log-format",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.3.2",
               "title": "Atomic counters struct and shutdown summary",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.3.3",
               "title": "Request LogValuer that emits only method, path, status, sizes and timings",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-008",
             "TC-009",
             "TC-010"
-          ]
+          ],
+          "status_note": "All tasks done. Stays in progress until TC-010 can check the deduplicated count, which needs the store (E5)."
         },
         {
           "id": "F1.4",
@@ -304,7 +311,7 @@
           "description": "A CI pipeline that makes the quality gates in the test plan automatic.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [],
           "estimate_hours": 2.5,
           "acceptance_criteria": [
@@ -327,34 +334,35 @@
               "title": "GitHub Actions workflow: lint, race tests, build matrix",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.2",
               "title": "golangci-lint configuration",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.3",
               "title": "Makefile targets: build, test, lint, cover, demo",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T1.4.4",
               "title": "Coverage gate script with per-package thresholds",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-011",
             "TC-012"
-          ]
+          ],
+          "status_note": "All tasks done. Stays in progress until TC-011 has run: the workflow needs a pushed branch."
         }
       ]
     },
@@ -370,7 +378,7 @@
           "description": "httputil.ReverseProxy with a fixed upstream, using Rewrite rather than the legacy Director.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.2",
             "F1.3"
@@ -408,42 +416,42 @@
               "title": "internal/fakellm: scriptable fake Anthropic and OpenAI server (build first; every later test and the demo use it)",
               "estimate_hours": 2,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.2",
               "title": "ReverseProxy with Rewrite/SetURL and a tuned http.Transport",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.3",
               "title": "Listener binding and non-loopback warning",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.4",
               "title": "ErrorHandler producing 502 JSON errors",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.5",
               "title": "Accept-Encoding narrowing",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.1.6",
               "title": "record command wiring and graceful http.Server shutdown",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -461,7 +469,7 @@
           "description": "Capture by teeing bodies as they flow. The spec's io.ReadAll in ModifyResponse would buffer whole SSE streams and is replaced.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.1"
           ],
@@ -486,28 +494,28 @@
               "title": "teeBody ReadCloser with capped buffer and completion callback on EOF or Close",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.2",
               "title": "Request-body tee installed in the handler before proxying",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.3",
               "title": "FlushInterval -1 and SSE flush verification",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.2.4",
               "title": "Over-cap handling: stop copying, mark oversized",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -523,7 +531,7 @@
           "description": "Completed captures are handed to a bounded queue and processed by workers off the request path.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.2"
           ],
@@ -552,21 +560,21 @@
               "title": "capture.Pipeline: bounded channel, workers, non-blocking enqueue",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.3.2",
               "title": "Drain-on-shutdown with timeout",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.3.3",
               "title": "recover() in workers and callbacks, with error counters",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -582,7 +590,7 @@
           "description": "Turn the captured wire bytes into the same JSON a non-streaming call would have returned.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.2"
           ],
@@ -611,28 +619,28 @@
               "title": "SSE parser: event/data fields, multi-line data, comments, CRLF, split chunks",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.2",
               "title": "Anthropic stream accumulator",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.3",
               "title": "OpenAI stream accumulator",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.4.4",
               "title": "Content-Encoding decode on the capture copy",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -650,7 +658,7 @@
           "description": "Decide which exchanges are golden cases; everything else is proxied but not stored.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.3",
             "F2.4"
@@ -676,21 +684,21 @@
               "title": "Eligibility predicate on method, path and status",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.5.2",
               "title": "Abort detection from request context and missing terminal event",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T2.5.3",
               "title": "Per-reason skip counters",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -699,7 +707,8 @@
             "TC-035"
           ]
         }
-      ]
+      ],
+      "status_note": "Exchanges are captured, decoded and reassembled, then discarded: persistence needs redaction (E4) and the store (E5). The adapter registry and Match from F3.1 were built here because eligibility depends on them. An endpoint no adapter matches is counted under skip reason 'endpoint'; 'unsupported' is reserved for a matched request the adapter cannot handle. The latency budget is not yet measured (F10.3)."
     },
     {
       "id": "E3",
@@ -713,7 +722,7 @@
           "description": "The seam between wire formats and everything else.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 3.5,
           "acceptance_criteria": [
@@ -736,28 +745,29 @@
               "title": "Canonical types in internal/model",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.1.2",
               "title": "Adapter interface, registry and detection",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.1.3",
               "title": "Wire-fixture harness under testdata/wire with an -update flag",
               "estimate_hours": 1,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-036",
             "TC-037",
             "TC-038"
-          ]
+          ],
+          "status_note": "Detection returns ErrUnsupported for an endpoint no adapter matches; on the record path that is counted under skip reason 'endpoint', and 'unsupported' counts matched requests an adapter cannot represent (decided in E2)."
         },
         {
           "id": "F3.2",
@@ -765,7 +775,7 @@
           "description": "Messages API request and response into the canonical model.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.1"
           ],
@@ -790,21 +800,21 @@
               "title": "Request normalisation",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.2.2",
               "title": "Response normalisation and usage extraction",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.2.3",
               "title": "Fixtures: plain text, system-as-blocks, tool use, multi-turn with tool_result, image input",
               "estimate_hours": 1,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -819,7 +829,7 @@
           "description": "Chat Completions request and response into the canonical model.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.1"
           ],
@@ -844,28 +854,29 @@
               "title": "Request normalisation",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.3.2",
               "title": "Response normalisation and usage extraction",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.3.3",
               "title": "Fixtures: plain text, tool calls, JSON response_format, developer message",
               "estimate_hours": 1,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-042",
             "TC-043",
             "TC-044"
-          ]
+          ],
+          "status_note": "The legacy `functions` request field is kept as a parameter and not mapped to canonical tools; a legacy function_call in a response is read as a tool call."
         },
         {
           "id": "F3.4",
@@ -873,7 +884,7 @@
           "description": "Rebuild a provider request from a case, applying the change under test and nothing else.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.2",
             "F3.3"
@@ -903,28 +914,28 @@
               "title": "Override type and validation",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.4.2",
               "title": "Anthropic BuildRequest",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.4.3",
               "title": "OpenAI BuildRequest",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.4.4",
               "title": "PromptPatch with no-match reporting",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -940,7 +951,7 @@
           "description": "Replay a case captured on one provider against the other, through the canonical model.",
           "priority": "P2",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.4"
           ],
@@ -961,29 +972,31 @@
               "title": "Canonical-to-Anthropic builder",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.5.2",
               "title": "Canonical-to-OpenAI builder",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T3.5.3",
               "title": "Translatability check with reasons",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-049",
             "TC-050"
-          ]
+          ],
+          "status_note": "Text-only, as the acceptance criteria say: a case with tools, tool calls, images, thinking blocks, cache control or a mid-conversation system message is refused with the feature named. A parameter with no equivalent also refuses the case unless the override removes it. A cross-provider replay must name a model. The token cap goes to OpenAI as max_completion_tokens."
         }
-      ]
+      ],
+      "status_note": "Record now normalises every captured exchange into a case before discarding it (persistence still needs E4 and E5). Every top-level request field that is not part of the conversation is kept as a parameter, so new API features appear in a case without a code change. Canonical usage counts do not overlap: OpenAI cached tokens are taken out of the input count. The wire fixtures are hand-written from the providers' documented shapes, not recorded from the live APIs. The adapter interface does not yet have Endpoint and Auth; they arrive with the replay executor (F6.2)."
     },
     {
       "id": "E4",
@@ -997,7 +1010,7 @@
           "description": "Store only headers known to be safe and useful. The spec drops Authorization only; Anthropic keys travel in x-api-key, so a denylist is not enough.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 1.5,
           "acceptance_criteria": [
@@ -1016,20 +1029,21 @@
               "title": "Header allowlist filter with hard denylist",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.1.2",
               "title": "Config surface for extra allowed headers",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-051",
             "TC-052"
-          ]
+          ],
+          "status_note": "Beyond the listed credential headers, any header whose name contains authorization, api-key, token, secret, cookie, credential, password or signature is refused."
         },
         {
           "id": "F4.2",
@@ -1037,7 +1051,7 @@
           "description": "A JSON-aware scrubber applied to every string leaf of request and response.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.2"
           ],
@@ -1070,35 +1084,35 @@
               "title": "JSON walker applying rules to string leaves",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.2",
               "title": "Built-in detectors with tests for near misses",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.3",
               "title": "Key-name and regex rules from config",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.4",
               "title": "Deterministic placeholders with out-of-store salt",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.2.5",
               "title": "Benchmark",
               "estimate_hours": 0.5,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1108,7 +1122,8 @@
             "TC-056",
             "TC-057",
             "TC-058"
-          ]
+          ],
+          "status_note": "Credentials (API keys, bearer tokens, JWTs, AWS keys, private keys) get a placeholder with no suffix, e.g. [REDACTED:api_key]; values that identify someone (emails, cards, key-rule and regex matches) get the salted suffix. That is what lets two requests differing only in a key hash the same (TC-062). The suffix is 8 hex characters, not 6. Key rules replace strings, numbers and booleans; an object under a matching key is walked, not wiped, so a tool schema with a property of that name survives. A card number must start with 2 to 6 and pass Luhn. Measured at about 11 ms for a 1.16 MB body on the development machine; the 20 ms budget has not been measured on CI hardware."
         },
         {
           "id": "F4.3",
@@ -1116,7 +1131,7 @@
           "description": "Make it impossible, not merely unlikely, to store an unredacted case.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F4.1",
             "F4.2"
@@ -1146,21 +1161,21 @@
               "title": "Redacted wrapper type with unexported constructor",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.3.2",
               "title": "Pipeline ordering: reassemble, normalise, redact, hash, save",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T4.3.3",
               "title": "Canary harness that scans raw store files",
               "estimate_hours": 1.5,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1168,7 +1183,8 @@
             "TC-060",
             "TC-061",
             "TC-062"
-          ]
+          ],
+          "status_note": "Closed in E5: store.SaveCases and store.ImportCases take redact.Redacted only, and a program handing them a raw case does not compile; the canary test now scans the bytes of the database, its write-ahead log and its shared-memory file, while open and after close."
         },
         {
           "id": "F4.4",
@@ -1211,9 +1227,11 @@
           "test_case_ids": [
             "TC-063",
             "TC-064"
-          ]
+          ],
+          "status_note": "Not started. It is no longer blocked: the golden store (F5.2) exists."
         }
-      ]
+      ],
+      "status_note": "Redaction is complete up to the store audit: F4.1 to F4.3 are done. F4.4 (llmtap scan) is not started and is no longer blocked."
     },
     {
       "id": "E5",
@@ -1227,7 +1245,7 @@
           "description": "Pure-Go SQLite with versioned, automatic migrations.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [],
           "estimate_hours": 3.5,
           "acceptance_criteria": [
@@ -1250,21 +1268,21 @@
               "title": "store.Open with pragmas and writer/reader pools",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.1.2",
               "title": "Embedded migrations and runner",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.1.3",
               "title": "Schema v1 DDL for cases and meta",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1272,7 +1290,8 @@
             "TC-066",
             "TC-067",
             "TC-068"
-          ]
+          ],
+          "status_note": "A store is in write-ahead-log mode while open for writing and is switched back to a single file when closed, so a store at rest has no -wal or -shm beside it and reading it creates neither. synchronous is NORMAL: a power cut can lose the last commits but cannot corrupt the store. Each kind of store carries a SQLite application id; a file that is not that kind of store, or comes from a newer llmtap, is refused (exit 2) without being changed. go.mod now says go 1.26, which the SQLite driver requires."
         },
         {
           "id": "F5.2",
@@ -1280,7 +1299,7 @@
           "description": "Save cases with the metadata replay needs to target them.",
           "priority": "P0",
           "milestone": "M1",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.1",
             "F4.3"
@@ -1310,28 +1329,28 @@
               "title": "SaveCase with upsert on request_hash",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.2",
               "title": "Canonical JSON encoding and request hash",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.3",
               "title": "Prompt fingerprint",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.2.4",
               "title": "Write batching in transactions",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1339,7 +1358,8 @@
             "TC-070",
             "TC-071",
             "TC-072"
-          ]
+          ],
+          "status_note": "Deduplication off does not salt the hash, as the architecture first said: copies keep the true request hash and get a copy number (0, 1, 2, ...), unique together. T5.2.2 was already done in E4 (the hash is computed by redact.Apply). Cost is stored as given and is always unknown until the price table exists (E9). Measured on the development machine: about 24,000 cases/s in batches of 100, about 7,700/s one at a time, which is how record saves. Adds record --no-dedup, record --tag and the config key capture.tags; tags are how the tag filter of F5.3 gets its data."
         },
         {
           "id": "F5.3",
@@ -1347,7 +1367,7 @@
           "description": "Find and inspect cases; list the prompts the store actually contains.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.2"
           ],
@@ -1372,21 +1392,21 @@
               "title": "Filter type compiled to parameterised SQL",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.3.2",
               "title": "cases command with table and JSON output",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.3.3",
               "title": "prompts command",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1394,7 +1414,8 @@
             "TC-074",
             "TC-075",
             "TC-076"
-          ]
+          ],
+          "status_note": "The text filter searches what was said (system prompt, messages, tool inputs and results, output), ignoring ASCII case; it does not match JSON structure, field names or tool names. cases, cases show and prompts open the store read-only and refuse a missing one (exit 2). cases lists 50 by default. --since and --until take an RFC 3339 time, a date, or how long ago (36h, 7d)."
         },
         {
           "id": "F5.4",
@@ -1402,7 +1423,7 @@
           "description": "A text form of the store for code review and merge-friendly diffs.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.3"
           ],
@@ -1427,27 +1448,28 @@
               "title": "export command",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.4.2",
               "title": "import command with re-redaction",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.4.3",
               "title": "Document the fixtures workflow",
               "estimate_hours": 0.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-077",
             "TC-078"
-          ]
+          ],
+          "status_note": "Lines leave out the store's row id. Import keeps hit count, copy number, tags and capture time, never raises a hit count, and is all or nothing. Tags now go through redaction too, since a fixture file can be edited by hand. Headers are filtered by the importing configuration's allowlist. Workflow in docs/fixtures.md."
         },
         {
           "id": "F5.5",
@@ -1455,7 +1477,7 @@
           "description": "Replay results and verdicts live apart from golden cases.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.1"
           ],
@@ -1480,30 +1502,32 @@
               "title": "Run store DDL and API",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.5.2",
               "title": "Read-only open mode for the golden store",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T5.5.3",
               "title": "Incremental result writes",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-079",
             "TC-080",
             "TC-081"
-          ]
+          ],
+          "status_note": "Closed in E6: replay opens the golden store read-only, reads the selected cases and closes it before anything is sent; the run store is <state_dir>/runs.db. TC-079 and TC-080 now run as written, against the built binary."
         }
-      ]
+      ],
+      "status_note": "Complete. record stores what it captures; F5.5 closed in E6 when replay ran its two end-to-end tests."
     },
     {
       "id": "E6",
@@ -1517,7 +1541,7 @@
           "description": "Turn flags into an Override and a set of cases, refusing ambiguous requests.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F3.4",
             "F5.3"
@@ -1547,21 +1571,21 @@
               "title": "Flag parsing into Override, with JSON-typed params",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.1.2",
               "title": "Prompt ambiguity guard",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.1.3",
               "title": "Case selection and seeded sampling",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1569,7 +1593,8 @@
             "TC-083",
             "TC-084",
             "TC-085"
-          ]
+          ],
+          "status_note": "--filter takes key=value with key provider, model, tag, text, since or until, and repeats. --sample uses --seed (default 1), so a sample is repeatable without naming a seed. A selection that matches nothing is a usage error. --baseline cannot be combined with an override."
         },
         {
           "id": "F6.2",
@@ -1577,7 +1602,7 @@
           "description": "A worker pool that re-issues requests and survives a misbehaving provider.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.1",
             "F5.5"
@@ -1611,35 +1636,35 @@
               "title": "Provider HTTP client with auth and version headers",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.2.2",
               "title": "Worker pool and rate limiter",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.2.3",
               "title": "Retry policy with Retry-After",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.2.4",
               "title": "Cancellation and partial-result handling",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.2.5",
               "title": "Progress line on stderr when attached to a TTY",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1649,7 +1674,8 @@
             "TC-089",
             "TC-090",
             "TC-091"
-          ]
+          ],
+          "status_note": "New package internal/provider: per-provider credential header, the case's anthropic-version and anthropic-beta sent again and no other stored header, redirects refused, error messages stripped of the key and cut to 300 characters. Up to 4 retries; a wait the provider asks for is honoured up to 60 s and beyond that the case fails at once. A timeout is not retried: each attempt may be billed. A request abandoned on interrupt is not stored as a failure; the case simply has no result. Replay errors exit 3, as does an incomplete run. New config keys replay.rps and replay.upstream. Without a judge the summary says in words that nothing was judged."
         },
         {
           "id": "F6.3",
@@ -1657,7 +1683,7 @@
           "description": "Pin what can be pinned and say what was changed.",
           "priority": "P0",
           "milestone": "M2",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.1"
           ],
@@ -1682,28 +1708,30 @@
               "title": "Force non-streaming on replay",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.3.2",
               "title": "--temperature-zero with precedence rules",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.3.3",
               "title": "Param diff summary for the report",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-092",
             "TC-093",
             "TC-094"
-          ]
+          ],
+          "superseded_note": "AC6.3.2 (--temperature-zero) holds only for models that accept sampling parameters; see F11.3.",
+          "status_note": "The summary of a run lists prompt, model and parameter changes against the captured requests, counted over the cases; a parameter set to the value a case already had is not listed. It is printed by replay itself for now and moves into the report with E8. Whether a model rejects temperature (F11.2) is not handled here: such a case fails with the provider's own message."
         },
         {
           "id": "F6.4",
@@ -1711,7 +1739,7 @@
           "description": "Replaying real traffic costs real money; make the spend visible and capped.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.2"
           ],
@@ -1736,28 +1764,28 @@
               "title": "Pricing table with config override",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.4.2",
               "title": "Cost from usage including cache tokens",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.4.3",
               "title": "Dry-run estimator",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.4.4",
               "title": "Budget enforcement in the executor",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1765,7 +1793,8 @@
             "TC-096",
             "TC-097",
             "TC-098"
-          ]
+          ],
+          "status_note": "Closed in E7: --dry-run now estimates the judge as well, one call per case and vote, as an upper bound on calls. The embedded table holds Anthropic input and output rates as of 2026-11-03, and cache-read rates for three models; cache-write rates and every other provider's prices are absent, so those costs are unknown until set under pricing: (F11.6 completes the Claude table). A reply of unknown cost does not count towards --max-cost, which is why the cap is refused for unpriced models unless --allow-unknown-cost is given. The estimate assumes each case uses the tokens it used when captured, none from a cache."
         },
         {
           "id": "F6.5",
@@ -1773,7 +1802,7 @@
           "description": "Pick up an interrupted run and revisit past ones.",
           "priority": "P1",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.2",
             "F8.1"
@@ -1795,22 +1824,24 @@
               "title": "Resume logic",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T6.5.2",
               "title": "runs and report commands",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-099",
             "TC-100"
-          ]
+          ],
+          "status_note": "Done with E8: llmtap report renders a stored run again and sends nothing. replay --resume and llmtap runs were done in E6; resume considers verdicts since E7. Resume takes no override or selection flags. A cost cap on a resumed run applies to what that invocation spends. Two processes resuming one run at once are not guarded against."
         }
-      ]
+      ],
+      "status_note": "Complete."
     },
     {
       "id": "E7",
@@ -1824,7 +1855,7 @@
           "description": "Ask a separate model whether NEW is equivalent-or-better than ORIGINAL for the same request.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F6.2"
           ],
@@ -1857,28 +1888,28 @@
               "title": "Judge prompt template and version hash",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.2",
               "title": "Judge client on top of the provider clients",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.3",
               "title": "Context truncation",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.1.4",
               "title": "Default judge model selection",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1888,7 +1919,9 @@
             "TC-104",
             "TC-105",
             "TC-106"
-          ]
+          ],
+          "superseded_note": "AC7.1.2 (forced tool call, temperature 0) does not hold for a Claude judge; see F11.5.",
+          "status_note": "The verdict's shape is asked for through each provider's structured output: output_config.format for Claude, response_format for OpenAI. No forced tool call, no prefill. Temperature 0 is sent to OpenAI judges only (judge.temperature_zero turns it off); Claude judges are never sent a sampling parameter. The default judge is claude-haiku-5-5 at low effort, then claude-sonnet-5-5, then claude-opus-5-5: the first that is not under test. --judge-model takes provider:model, or a claude*/gpt-*/o<digit> id alone. The prompt hash covers the instructions, the section names and the schema, and is stored on the run, not on each verdict: a run has one judge and one prompt. Token budgets are estimated at four bytes a token: 6,000 for the request, 4,000 for each answer. Captured text can open or close a section only as &lt;tag."
         },
         {
           "id": "F7.2",
@@ -1896,7 +1929,7 @@
           "description": "Treat judge output as untrusted input.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.1"
           ],
@@ -1921,21 +1954,21 @@
               "title": "Verdict parser and validator",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.2.2",
               "title": "Retry on invalid output",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.2.3",
               "title": "Outcome/score consistency flag",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -1943,7 +1976,8 @@
             "TC-108",
             "TC-109",
             "TC-110"
-          ]
+          ],
+          "status_note": "The parser looks for the one JSON object with an outcome anywhere in the reply; two such objects are refused as ambiguous. Refusals and replies cut short at max_tokens are judge errors at once and are not asked again; a provider failure likewise, since the client has already retried what could pass. Inconsistent means regressed with a score above 0.7, or equivalent or improved with a score below 0.5."
         },
         {
           "id": "F7.3",
@@ -1951,7 +1985,7 @@
           "description": "Spend judge calls only where judgement is needed, and tell the user when the judge may be biased.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.2"
           ],
@@ -1980,21 +2014,21 @@
               "title": "Same-model guard and --strict-judge",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.3.2",
               "title": "Identical-output shortcut",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.3.3",
               "title": "Structural pre-checks: JSON validity and tool-call diff",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2003,7 +2037,8 @@
             "TC-113",
             "TC-114",
             "TC-115"
-          ]
+          ],
+          "status_note": "Judging happens inside replay, per case, as each answer arrives. replay --judge turns it on. A regression exits 1, and that wins over exit 3; judge errors exit 3. The other gate options (--fail-on, --min-score, --max-regressions, --max-errors) are F8.3. Whitespace is all the identical check forgives. The JSON check applies to objects and arrays only, with a code fence around the whole answer ignored. Reasons are shown for regressions and judge errors in the summary replay prints; every reason is in the run store. The report (F8.1) takes over the rendering."
         },
         {
           "id": "F7.4",
@@ -2011,7 +2046,7 @@
           "description": "Measure how much the judge and the model's own variance contribute to verdicts.",
           "priority": "P2",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F7.3"
           ],
@@ -2036,30 +2071,32 @@
               "title": "Baseline mode",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.4.2",
               "title": "Majority voting",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T7.4.3",
               "title": "Calibration set and judge-check command",
               "estimate_hours": 2,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-116",
             "TC-117",
             "TC-118"
-          ]
+          ],
+          "status_note": "--judge-votes N (1 to 9) makes N separate calls; a verdict needs more than half of N to be valid. Split votes are listed in the summary whichever way they went. A judged --baseline run prints the noise floor and exits 0 even when it finds regressions: it is a measurement. llmtap judge-check runs 14 bundled pairs (one is settled without the judge) and counts agreement on regressed or not; it exits 3 only if pairs could not be judged. The pairs are plain cases written for llmtap, not a benchmark."
         }
-      ]
+      ],
+      "status_note": "Complete. replay --judge compares each answer with the captured one and exits 1 on a regression; llmtap judge-check and --baseline measure the judge itself."
     },
     {
       "id": "E8",
@@ -2073,7 +2110,7 @@
           "description": "The human-facing result of a replay.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.5"
           ],
@@ -2102,28 +2139,29 @@
               "title": "Report aggregation model",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.1.2",
               "title": "Text renderer",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.1.3",
               "title": "TTY and NO_COLOR handling",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-119",
             "TC-120",
             "TC-121"
-          ]
+          ],
+          "status_note": "replay prints the report, and llmtap report [RUN_ID] prints it again from the stores; both go through one function, so they cannot differ. The report is built from the stored results and verdicts, not from the run's saved totals. Regressions are listed worst score first, ten at most, each with its reason; --verbose quotes up to 300 characters of the captured and the new answer under each. Colour is used only when stdout is a terminal, NO_COLOR is unset or empty and TERM is not dumb. Everything a report quotes from a reply, a judge reason or a provider error goes through the redaction rules first. Why a run stopped (interrupted, cost cap) is said on stderr when it happens and is not stored: a later report says only that the run is incomplete."
         },
         {
           "id": "F8.2",
@@ -2131,7 +2169,7 @@
           "description": "Outputs for CI systems and pull requests.",
           "priority": "P1",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.1"
           ],
@@ -2156,28 +2194,29 @@
               "title": "JSON report and schema file",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.2.2",
               "title": "JUnit XML report",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.2.3",
               "title": "Markdown report",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-122",
             "TC-123",
             "TC-124"
-          ]
+          ],
+          "status_note": "--report-json, --report-junit and --report-md work on replay and on report, and are written whether or not the gate passes. The JSON schema is internal/report/report.schema.json, printed by llmtap report --schema; schema_version is 1 and fields may be added without a new version. JUnit follows the verdicts, not the gate: a regression is a failure even when --max-regressions or --fail-on none lets the run pass, and a case with no answer or no verdict is skipped, not passed. Markdown names 25 cases per table at most. A report file that cannot be written exits 3, unless the gate already exits 1, which stands."
         },
         {
           "id": "F8.3",
@@ -2185,7 +2224,7 @@
           "description": "Translate a run into an exit code.",
           "priority": "P0",
           "milestone": "M3",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.1",
             "F7.3"
@@ -2215,21 +2254,21 @@
               "title": "Gate policy as a pure function",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.3.2",
               "title": "Flag wiring",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.3.3",
               "title": "CI usage snippet",
               "estimate_hours": 0.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2237,7 +2276,8 @@
             "TC-126",
             "TC-127",
             "TC-128"
-          ]
+          ],
+          "status_note": "internal/gate is a pure function with its truth table as a test. --fail-on, --min-score, --max-regressions and --max-errors work on replay, on replay --resume and on report, so a stored run can be gated again under another policy. --min-score looks at every valid verdict and is not subject to --max-regressions. --max-errors counts replay errors and judge errors together. An incomplete run exits 3 whatever --max-errors says. The regression flags are refused without a judge and on a baseline run. The CI snippet is docs/ci.md."
         },
         {
           "id": "F8.4",
@@ -2245,7 +2285,7 @@
           "description": "What the captured traffic and each replay cost.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F5.3",
             "F6.4"
@@ -2267,30 +2307,32 @@
               "title": "Aggregation queries",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.4.2",
               "title": "Percentile calculation",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T8.4.3",
               "title": "stats command",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-129",
             "TC-130",
             "TC-131"
-          ]
+          ],
+          "status_note": "llmtap stats reads only the figures of each case, never a request or a response. Percentiles are nearest-rank. Captured cases store token counts and no cost, so cost is worked out at the prices llmtap has today; the output says so. --run compares only the cases the run has an answer for, grouped by captured model and replayed model."
         }
-      ]
+      ],
+      "status_note": "Complete. replay ends with a report and a gate decision; report, the three report files and stats work from the stores alone."
     },
     {
       "id": "E9",
@@ -2304,7 +2346,7 @@
           "description": "`llmtap mcp` built on the official Go MCP SDK.",
           "priority": "P0",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F1.3"
           ],
@@ -2329,28 +2371,29 @@
               "title": "Server bootstrap with the SDK",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.1.2",
               "title": "Tool input and output schemas",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.1.3",
               "title": "Error mapping to tool results",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-132",
             "TC-133",
             "TC-134"
-          ]
+          ],
+          "status_note": "llmtap mcp serves two tools over standard input and output with the official Go SDK (v1.9.1). internal/mcpserver owns the protocol side: schemas inferred from the argument types, argument checks, limits, progress and the shape of results. The work is done through a Backend interface that the command line implements with the same engine as replay and report. Unknown or wrongly typed arguments, failed checks, backend errors and panics all come back as isError results, and the server carries on. Standard output carries protocol frames only at every log level. The server opens the store once at start and exits 2 if it cannot; it exits 0 when its input closes or on SIGINT or SIGTERM."
         },
         {
           "id": "F9.2",
@@ -2358,7 +2401,7 @@
           "description": "Run a judged replay from an agent.",
           "priority": "P0",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F9.1",
             "F8.3"
@@ -2388,21 +2431,21 @@
               "title": "Tool handler reusing the replay and judge engine",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.2.2",
               "title": "Per-call caps",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.2.3",
               "title": "Progress and cancellation",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -2410,7 +2453,8 @@
             "TC-136",
             "TC-137",
             "TC-138"
-          ]
+          ],
+          "status_note": "replay_regression always judges, under the default gate, and returns verdict (pass, regressed or inconclusive), a one-line summary, counts, the regressed cases worst first with the judge's reason and redacted excerpts, up to five failures, cost and run_id, as structured content and as text. The run is stored like any other, so llmtap report RUN_ID shows it. A limit above mcp.max_cases is lowered and the result says so. mcp.max_cost_usd (or replay.max_cost_usd if lower) stops the run, which is then incomplete and inconclusive. With a cost cap, a model with no price is refused before anything is sent; there is no argument to accept unknown cost. filter takes provider, model, tag and text; since, until, ids and sampling are not offered. One replay runs at a time. A cancelled call stops sending, keeps what finished as an incomplete run and returns nothing."
         },
         {
           "id": "F9.3",
@@ -2418,7 +2462,7 @@
           "description": "Give an agent real examples of how a prompt is exercised.",
           "priority": "P0",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F9.1",
             "F5.3"
@@ -2440,20 +2484,21 @@
               "title": "Tool handler",
               "estimate_hours": 1,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.3.2",
               "title": "Field truncation to a budget",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-139",
             "TC-140"
-          ]
+          ],
+          "status_note": "cases returns the newest matching cases first, 10 by default and 50 at most, with total. Each has the system prompt, the messages as text (tool calls and results rendered, thinking left out) and the output, as stored, so redacted. Every field is cut to 2,000 characters with a marker that says how much is missing; if the cases together pass 48,000 characters, each case over its share is cut harder and then loses its earliest messages, the last one staying. The tool opens the golden store read-only, needs no API key and writes nothing."
         },
         {
           "id": "F9.4",
@@ -2461,7 +2506,7 @@
           "description": "Instructions that make a coding assistant use the tools at the right moment.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F9.2",
             "F9.3"
@@ -2483,14 +2528,14 @@
               "title": "Write SKILL.md",
               "estimate_hours": 1,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.4.2",
               "title": ".mcp.json example and install notes",
               "estimate_hours": 0.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T9.4.3",
@@ -2503,7 +2548,8 @@
           "test_case_ids": [
             "TC-141",
             "TC-142"
-          ]
+          ],
+          "status_note": "skills/llmtap/SKILL.md and docs/agents.md are written, and a test checks the frontmatter, that the skill names the tools and verdicts, and that the .mcp.json example parses. T9.4.3 is open: the skill has not been tried in a coding assistant, although make demo now leaves a store to try it against."
         }
       ]
     },
@@ -2519,7 +2565,7 @@
           "description": "The capture-to-regression story, runnable.",
           "priority": "P0",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F8.3"
           ],
@@ -2544,20 +2590,21 @@
               "title": "Demo script and sample app on top of internal/fakellm",
               "estimate_hours": 1.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.1.2",
               "title": "README",
               "estimate_hours": 2,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-143",
             "TC-144"
-          ]
+          ],
+          "status_note": "make demo builds llmtap and runs tools/demo, a Go program that starts the fake provider, records eight questions to a support bot through llmtap record, shows the stored cases and a redacted email address, replays with a prompt that lost its refund rule and shows the two regressions and exit status 1. It takes about a second, needs no API key and leaves its store and prompts behind to explore. The README leads with regression and covers the demo, install, quickstart for both providers, CI, the judge and its bias and noise, redaction, fixtures, agents, configuration and limitations. A test checks every llmtap command and flag shown in the README, SECURITY.md, CHANGELOG.md, docs/ci.md, docs/agents.md and the skill against the command tree."
         },
         {
           "id": "F10.2",
@@ -2565,7 +2612,7 @@
           "description": "Installable by go install and as prebuilt binaries.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "in_progress",
           "depends_on": [
             "F1.4"
           ],
@@ -2590,27 +2637,28 @@
               "title": "goreleaser configuration",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.2.2",
               "title": "Release workflow on tag",
               "estimate_hours": 1,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.2.3",
               "title": "Install smoke test and changelog",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-145",
             "TC-146"
-          ]
+          ],
+          "status_note": "Done: .goreleaser.yaml (six targets, no cgo, checksums, a draft release), a release workflow that runs on a v* tag after the tests and govulncheck, CHANGELOG.md with an Unreleased section for 0.1.0, CI jobs for a clean-container install and a goreleaser snapshot, and llmtap version reading the module version and commit from Go's build information when the binary was not stamped. A local snapshot produced six archives and checksums.txt. Open: v0.1.0 is not tagged (AC10.2.3), nothing has been pushed so neither workflow has run, and go install module@version cannot work until the repository is public and tagged. There is no LICENSE file."
         },
         {
           "id": "F10.3",
@@ -2618,7 +2666,7 @@
           "description": "Prove the proxy is invisible.",
           "priority": "P1",
           "milestone": "M5",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F2.5"
           ],
@@ -2643,28 +2691,29 @@
               "title": "Benchmark harness: direct versus proxied",
               "estimate_hours": 2,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.3.2",
               "title": "pprof pass and fixes",
               "estimate_hours": 1.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.3.3",
               "title": "CI performance smoke",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-147",
             "TC-148",
             "TC-149"
-          ]
+          ],
+          "status_note": "Three tests in internal/cli run llmtap record in process, with capture, redaction and the store, in front of the fake provider. They run at smoke size with loose thresholds in the ordinary suite, which is the CI check, and at the size of the test plan with make perf. Measured on the development machine at full size: 57 microseconds added at the median and 144 at the 99th percentile over 10,000 non-streaming calls, and 59 microseconds added to the first byte over 1,000 streams, against budgets of 1 ms, 5 ms and 1 ms. With 100 streams open, each holding 200 KB under a 256 KB cap, the heap grew by 30.8 MiB against a bound of 41 MiB; past the cap the copies are freed at once (8.6 MiB). A soak of 29,975 requests over ten minutes at 50 a second, a quarter of them streams, had every request answered and captured, counted no error and leaked no goroutines. A CPU profile of the proxied path is dominated by network and store system calls; nothing in llmtap's own code stood out, so the pprof pass changed nothing."
         },
         {
           "id": "F10.4",
@@ -2672,7 +2721,7 @@
           "description": "Say plainly what llmtap stores and what redaction cannot promise.",
           "priority": "P1",
           "milestone": "M4",
-          "status": "todo",
+          "status": "done",
           "depends_on": [
             "F4.2"
           ],
@@ -2697,28 +2746,523 @@
               "title": "SECURITY.md",
               "estimate_hours": 1,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.4.2",
               "title": "govulncheck CI job",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T10.4.3",
               "title": ".llmtap/ directory creation with .gitignore",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-150",
             "TC-151",
             "TC-152"
-          ]
+          ],
+          "status_note": "SECURITY.md says how to report a problem, what is stored where and whether it is redacted, what redaction does, what it cannot promise, and has a row for every threat in architecture section 15 plus one for replayed answers. govulncheck runs as a CI job and as make vuln. The state directory and its .gitignore have existed since F4.2; an end-to-end test now checks in a real git repository that nothing in it is offered for commit while the golden store is."
+        }
+      ]
+    },
+    {
+      "id": "E11",
+      "title": "Claude API coverage",
+      "goal": "llmtap works with the Claude API as it is today, not only the bare POST /v1/messages shape in the spec: every way a client authenticates, the current request and response features, the rules newer models enforce on replay, Claude as the judge, and traffic from Claude Code and the cloud platforms.",
+      "scope_note": "Based on the Claude API surface as documented in late 2026. Model-specific rules change with each release; the tasks below say where a rule must be re-checked against the current documentation rather than trusted from this backlog. Out of scope: Managed Agents sessions, Message Batches (results arrive asynchronously, not as a response to proxy), the Admin API.",
+      "estimate_hours": 33.5,
+      "features": [
+        {
+          "id": "F11.1",
+          "title": "Claude API authentication",
+          "description": "Clients reach the Claude API with an API key, an OAuth bearer token or federated credentials. Record must pass all of them through; replay must find a credential the way the SDKs do.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "done",
+          "depends_on": [
+            "F6.2"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.1.1",
+              "text": "Record forwards x-api-key, Authorization: Bearer and anthropic-workspace-id unchanged and stores none of them."
+            },
+            {
+              "id": "AC11.1.2",
+              "text": "Replay resolves its credential in the SDK's order: ANTHROPIC_API_KEY (sent as x-api-key), then ANTHROPIC_AUTH_TOKEN (sent as Authorization: Bearer), then, if the ant CLI is installed, a short-lived token from `ant auth print-credentials --access-token`."
+            },
+            {
+              "id": "AC11.1.3",
+              "text": "With no credential, replay exits 2 before any request and suggests `ant auth login` first and ANTHROPIC_API_KEY second."
+            },
+            {
+              "id": "AC11.1.4",
+              "text": "Replay sends the anthropic-version and anthropic-beta headers stored with each case; --anthropic-version and --anthropic-beta override them."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.1.1",
+              "title": "Credential resolver for replay and judge: API key, auth token, ant CLI token",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.1.2",
+              "title": "Send stored anthropic-version and anthropic-beta on replay, with override flags",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.1.3",
+              "title": "No-credential error text and exit code",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-153",
+            "TC-154",
+            "TC-155",
+            "TC-156"
+          ],
+          "status_note": "Record forwards x-api-key, a bearer token and anthropic-workspace-id and stores none of them. Replay and the judge take ANTHROPIC_API_KEY, then ANTHROPIC_AUTH_TOKEN (sent as a bearer token), then a token from `ant auth print-credentials --access-token` when the ant CLI is on the PATH; with none, replay exits 2 and names `ant auth login` and ANTHROPIC_API_KEY. The stored anthropic-version and anthropic-beta headers are sent again; --anthropic-version and --anthropic-beta replace them. Not built: reading a profile or workload identity directly, without the ant CLI. Tested against the fake provider only; not tried against the live API."
+        },
+        {
+          "id": "F11.2",
+          "title": "Current Messages API request features",
+          "description": "The Messages API request has grown well past model, system and messages. Anything llmtap does not model must survive capture and replay untouched, and requests that cannot be replayed on their own must be recognised.",
+          "priority": "P0",
+          "milestone": "M2",
+          "status": "done",
+          "depends_on": [
+            "F3.2",
+            "F3.4"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.2.1",
+              "text": "Normalise then BuildRequest with no override reproduces, unchanged, requests using adaptive thinking, output_config (effort, format, task_budget), strict and server tools, cache_control, context_management, betas, speed, fallbacks and diagnostics."
+            },
+            {
+              "id": "AC11.2.2",
+              "text": "A `role: system` entry inside messages is kept in place; --prompt replaces only the top-level system prompt, and the report says when a case also carries mid-conversation system messages."
+            },
+            {
+              "id": "AC11.2.3",
+              "text": "A request that sets `thread` is not self-contained and is skipped with reason unsupported."
+            },
+            {
+              "id": "AC11.2.4",
+              "text": "A case whose request references Files API file ids or a reused container is marked as having external references; if its replay fails, the failure is reported as external-reference, not as a regression or a generic error."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.2.1",
+              "title": "Fixtures for each current request feature, with identity round-trip tests",
+              "estimate_hours": 2,
+              "type": "test",
+              "status": "done"
+            },
+            {
+              "id": "T11.2.2",
+              "title": "Mid-conversation system message handling in normalise, fingerprint and report",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.2.3",
+              "title": "Detect thread requests and external references (file ids, containers)",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-157",
+            "TC-158",
+            "TC-159",
+            "TC-160"
+          ],
+          "status_note": "Fixtures pin adaptive thinking, output_config, server tools, cache control, context management and mid-conversation system messages through capture, storage and replay. A request with a `thread` field is not stored (skip reason unsupported). Cases that name an uploaded file or a container are flagged, `cases show` says so, and a replay the API rejects is reported as an external-reference failure, not a regression."
+        },
+        {
+          "id": "F11.3",
+          "title": "Model-aware replay",
+          "description": "Current Claude models reject request shapes that older ones accepted: sampling parameters, fixed thinking budgets, disabled thinking, forced tool choice and assistant prefill, depending on the model. Replaying old traffic against a new model, or pinning temperature, must not turn into a run full of 400s.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "done",
+          "depends_on": [
+            "F6.3",
+            "F11.2"
+          ],
+          "estimate_hours": 7.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.3.1",
+              "text": "An embedded per-model capability table (sampling parameters, thinking modes, forced tool_choice, prefill) is overridable in config and carries the date it was last checked against the documentation."
+            },
+            {
+              "id": "AC11.3.2",
+              "text": "--temperature-zero is not applied to a model that rejects sampling parameters; the run warns once and the report states that sampling could not be pinned."
+            },
+            {
+              "id": "AC11.3.3",
+              "text": "Before any request, replay --model checks each selected case against the target model and reports how many use something it rejects, by reason; those cases are skipped as incompatible unless --adapt is given."
+            },
+            {
+              "id": "AC11.3.4",
+              "text": "--adapt rewrites only what the documented migration path defines (remove sampling parameters, fixed budget to adaptive thinking, forced tool_choice to auto) and records each rewrite in the result; a prefill has no automatic rewrite and stays skipped."
+            },
+            {
+              "id": "AC11.3.5",
+              "text": "Thinking blocks in a captured conversation history are handled by an explicit, reported policy when the system prompt or model changes, so a prompt override does not fail on a history check or silently change what the model sees."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.3.1",
+              "title": "Capability table with config override and last-checked date",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.3.2",
+              "title": "Pre-flight compatibility check and incompatible-case reporting",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.3.3",
+              "title": "--adapt rewrites with per-case record",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.3.4",
+              "title": "Thinking-block history policy; confirm current behaviour against the model migration documentation before implementing",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.3.5",
+              "title": "Make --temperature-zero capability-aware",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-161",
+            "TC-162",
+            "TC-163",
+            "TC-164",
+            "TC-165"
+          ],
+          "status_note": "internal/capability holds a table of what each Claude model accepts, dated 2026-11-03, overridable under `models:` in llmtap.yaml; an unknown model is assumed to accept everything, with a note. When a replay changes the model or parameters, a pre-flight check leaves out the cases the new model would reject and lists them by reason; if none are left the run exits 2. --adapt removes sampling parameters, turns a thinking budget into adaptive thinking, removes disabled thinking and turns a forced tool choice into auto, and records each rewrite; a prefill stays skipped. --temperature-zero is left out with a warning where temperature is rejected. Thinking blocks in history are sent as stored, with a note in the report. Open: redaction can change thinking text and so invalidate its signature, and API version 2026-10-21 rejecting sampling parameters on every model is not modelled. Tested against the fake provider only; not tried against the live API."
+        },
+        {
+          "id": "F11.4",
+          "title": "Claude response semantics in verdicts",
+          "description": "A Claude response can be a refusal, a paused turn or a truncation, and may carry thinking. These are differences the judge should not have to guess at.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "done",
+          "depends_on": [
+            "F7.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.4.1",
+              "text": "The original answered and the replay stopped with stop_reason refusal: regressed, with the stop_details category in the reason and no judge call; both refused: equivalent."
+            },
+            {
+              "id": "AC11.4.2",
+              "text": "A change of stop_reason to max_tokens or pause_turn is reported on the case and given to the judge as a structural note."
+            },
+            {
+              "id": "AC11.4.3",
+              "text": "Thinking blocks are never sent to the judge or shown in reports; only the visible output is judged."
+            },
+            {
+              "id": "AC11.4.4",
+              "text": "Cases that used server tools (web search, web fetch, code execution) are labelled as depending on live results, and the report separates their regressions from the rest."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.4.1",
+              "title": "Refusal and stop_reason pre-checks",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.4.2",
+              "title": "Strip thinking from judge input and reports",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.4.3",
+              "title": "Server-tool case labelling and report grouping",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-166",
+            "TC-167",
+            "TC-168",
+            "TC-169"
+          ],
+          "status_note": "A newly refused answer is a regression with the refusal category and no judge call; refused both times is equivalent. Any other change of stop reason is listed in the report and given to the judge. Thinking is kept from the judge and from every report format, checked with a canary. Regressions in cases that use provider-run tools are listed apart."
+        },
+        {
+          "id": "F11.5",
+          "title": "Claude as the judge",
+          "description": "The judge request has to obey the same model rules as any other call. The spec's forced JSON and temperature 0 are not accepted by current Claude models.",
+          "priority": "P0",
+          "milestone": "M3",
+          "status": "done",
+          "depends_on": [
+            "F7.1",
+            "F11.3"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.5.1",
+              "text": "With a Claude judge the verdict schema is requested through output_config.format; the request sends no forced tool_choice, no assistant prefill and no sampling parameters."
+            },
+            {
+              "id": "AC11.5.2",
+              "text": "The default judge is the current Haiku model at low effort, unless it is the generation model, in which case the next tier is used."
+            },
+            {
+              "id": "AC11.5.3",
+              "text": "A judge response with stop_reason refusal or max_tokens is judge_error, never a verdict."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.5.1",
+              "title": "Anthropic judge request builder using structured output",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.5.2",
+              "title": "Default judge selection for Claude generation models",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.5.3",
+              "title": "Judge stop_reason handling",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-170",
+            "TC-171",
+            "TC-172"
+          ],
+          "status_note": "Built with E7, since the judge had to obey these rules from the start. The request shape was checked against the structured-outputs documentation on 2026-12-20. Low effort is sent only to the three default judges; a judge the user names is not sent a setting it may not accept."
+        },
+        {
+          "id": "F11.6",
+          "title": "Claude pricing and usage",
+          "description": "Cost figures are only useful if the table behind them is current and reads every usage field.",
+          "priority": "P1",
+          "milestone": "M3",
+          "status": "done",
+          "depends_on": [
+            "F6.4"
+          ],
+          "estimate_hours": 2.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.6.1",
+              "text": "The embedded price table covers the current Claude models with input, output, cache-read and cache-write rates, records the date it was checked, and is overridable in config."
+            },
+            {
+              "id": "AC11.6.2",
+              "text": "Cost uses cache_creation_input_tokens and cache_read_input_tokens, long-prompt tiers where a model has them, and the fast-mode rate when usage reports it."
+            },
+            {
+              "id": "AC11.6.3",
+              "text": "A table older than 90 days produces a warning with every cost figure; traffic captured through a partner cloud platform is priced as unknown unless the user supplies rates."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.6.1",
+              "title": "Price table for current Claude models, checked against the pricing page at build time",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.6.2",
+              "title": "Tiered and fast-mode cost calculation",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.6.3",
+              "title": "Staleness warning and partner-platform handling",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-173",
+            "TC-174",
+            "TC-175"
+          ],
+          "status_note": "The embedded price table covers 19 Claude model ids as published on 2026-12-20, with cache-read, 5-minute and 1-hour cache-write rates, the Haiku 5.5 tier above 100,000 prompt tokens and fast mode. Usage parsing reads the 1-hour cache-write count and the speed used. A table older than 90 days produces a warning in dry-run and in the report. Traffic recorded on Bedrock or Vertex AI has unknown cost at capture. Open: `llmtap stats` and replay estimates do not make that distinction."
+        },
+        {
+          "id": "F11.7",
+          "title": "Recording Claude Code and Agent SDK traffic",
+          "description": "Pointing ANTHROPIC_BASE_URL at llmtap is the quickest way to get real traffic. Agent loops produce long, fast-growing conversations, which need a little care to be useful as cases.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "done",
+          "depends_on": [
+            "F5.3",
+            "F11.1"
+          ],
+          "estimate_hours": 4.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.7.1",
+              "text": "A documented, tested recipe records a Claude Code or Agent SDK session through llmtap with ANTHROPIC_BASE_URL, including sign-in with a bearer token."
+            },
+            {
+              "id": "AC11.7.2",
+              "text": "--capture-model and --capture-rate limit what is stored, so a long agent session does not fill the store with near-identical cases."
+            },
+            {
+              "id": "AC11.7.3",
+              "text": "`llmtap cases` can group cases that are successive turns of one conversation (each request extends the previous one) and replay can select only the last turn of each."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.7.1",
+              "title": "Recipe in the README and an end-to-end test of it against the fake provider",
+              "estimate_hours": 1.5,
+              "type": "docs",
+              "status": "done"
+            },
+            {
+              "id": "T11.7.2",
+              "title": "Capture filters: model and sampling rate",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.7.3",
+              "title": "Conversation grouping by request-prefix and last-turn selection",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-176",
+            "TC-177",
+            "TC-178"
+          ],
+          "status_note": "The README has the recipe for Claude Code and Agent SDK applications (ANTHROPIC_BASE_URL). `record --capture-model` (glob, repeatable) and `--capture-rate` store a subset while proxying everything; filtered requests are counted. `cases --conversations` groups the turns of a conversation by shared prefix, and `replay --last-turn` replays only the last turn of each. Tested with a simulated agent session, not with Claude Code itself."
+        },
+        {
+          "id": "F11.8",
+          "title": "Claude on cloud platforms",
+          "description": "Claude is also served through Amazon Bedrock, Google Cloud Vertex AI and Microsoft Foundry, with different URLs, model identifiers and authentication.",
+          "priority": "P2",
+          "milestone": "M5",
+          "status": "done",
+          "depends_on": [
+            "F11.2",
+            "F4.3"
+          ],
+          "estimate_hours": 6,
+          "acceptance_criteria": [
+            {
+              "id": "AC11.8.1",
+              "text": "Capture recognises Claude generation calls on each platform's URL shape and stores them as Anthropic cases with the platform recorded, taking the model from the path or body as the platform requires."
+            },
+            {
+              "id": "AC11.8.2",
+              "text": "Platform streaming is reassembled; a framing llmtap cannot decode is skipped as undecodable, never stored partially."
+            },
+            {
+              "id": "AC11.8.3",
+              "text": "Platform credentials (AWS signatures, cloud access tokens) are passed through and never stored; replay of a platform-captured case runs against the first-party API with an explicit model mapping, and says so."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T11.8.1",
+              "title": "Path detection and model extraction for Bedrock, Vertex and Foundry; confirm URL shapes against each platform's documentation",
+              "estimate_hours": 3,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.8.2",
+              "title": "Bedrock event-stream framing decoder",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T11.8.3",
+              "title": "Model-id mapping for replay against the first-party API",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-179",
+            "TC-180",
+            "TC-181",
+            "TC-182"
+          ],
+          "status_note": "internal/platform recognises Bedrock runtime and mantle, Vertex AI, Foundry and Claude Platform on AWS by host and path. Requests are stored in Claude API form with the platform recorded in the case and no credentials. Bedrock's binary event stream is decoded, with its checksums verified; a stream that cannot be decoded is skipped whole. `replay --model-map PLATFORM_ID=CLAUDE_MODEL` replays such cases against the Claude API and the report says so; a case with no mapping is skipped with the reason. Limits: a request signed with SigV4 fails through any proxy that forwards to another host, so recording Bedrock needs a bearer API key; Vertex streaming is assumed to be server-sent events; replay on the platform itself is not built. Tested against the fake provider only; not tried against the live API."
         }
       ]
     }

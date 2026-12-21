@@ -1,0 +1,43 @@
+{
+  "id": "chatcmpl-9lMgfRSWPHcw51s6wxKT1YEj2PPAU",
+  "object": "chat.completion",
+  "created": 1721075653,
+  "model": "gpt-test-1",
+  "system_fingerprint": "fp_a2ff031fb5",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_abc",
+            "type": "function",
+            "function": {
+              "name": "get_weather",
+              "arguments": "{\"location\":\"Paris\"}"
+            }
+          },
+          {
+            "id": "call_def",
+            "type": "function",
+            "function": {
+              "name": "get_time",
+              "arguments": "{\"tz\":\"CET\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 19,
+    "completion_tokens": 10,
+    "total_tokens": 29,
+    "prompt_tokens_details": {
+      "cached_tokens": 0
+    }
+  }
+}

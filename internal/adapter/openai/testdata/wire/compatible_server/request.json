@@ -1,0 +1,8 @@
+{
+  "model": "llama-test:8b",
+  "options": {"num_ctx": 8192},
+  "keep_alive": "5m",
+  "messages": [
+    {"role": "user", "content": "Say hi."}
+  ]
+}

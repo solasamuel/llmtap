@@ -1,0 +1,10 @@
+{
+  "id": "chatcmpl-42",
+  "object": "chat.completion",
+  "created": 1790000007,
+  "model": "llama-test:8b",
+  "system_fingerprint": "fp_local",
+  "choices": [
+    {"index": 0, "message": {"role": "assistant", "content": "Hi.", "reasoning_content": "The user wants a greeting."}, "finish_reason": "stop"}
+  ]
+}

@@ -1,0 +1,72 @@
+{
+  "model": "claude-test-1",
+  "params": {
+    "max_tokens": 256
+  },
+  "stream": false,
+  "canonical": {
+    "system": [
+      {
+        "type": "text",
+        "text": "You are a support agent."
+      }
+    ],
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Where is my parcel?"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "type": "text",
+            "text": "Let me check."
+          }
+        ]
+      },
+      {
+        "role": "system",
+        "content": [
+          {
+            "type": "text",
+            "text": "The customer is now verified. Order numbers may be read out."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "It is order 7."
+          }
+        ]
+      }
+    ],
+    "provider_features": [
+      "system_in_conversation"
+    ]
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "text",
+        "text": "Order 7 is out for delivery."
+      }
+    ],
+    "stop_reason": "end_turn",
+    "provider_stop_reason": "end_turn"
+  },
+  "usage": {
+    "input_tokens": 48,
+    "output_tokens": 9,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  }
+}
