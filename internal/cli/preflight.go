@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -92,11 +93,7 @@ func (a *app) preflight(cases []model.Case, o model.Override, compat store.Compa
 		}
 	}
 	if len(kept) == 0 {
-		hint := "--adapt rewrites the requests that have an equivalent the model accepts"
-		if compat.Adapt {
-			hint = "they cannot be rewritten for it"
-		}
-		return nil, compat, exit.Usagef("none of the %s can be sent: %s. %s", plural(len(cases), "selected case"), skippedSummary(compat.Skipped), hint)
+		return nil, compat, exit.Usagef("%s", nothingToSend(len(cases), compat))
 	}
 	for _, name := range sortedNames(unpinned) {
 		note := fmt.Sprintf("sampling was not pinned for %s on %s: the model rejects temperature, so --temperature-zero was not applied and its answers vary from run to run", plural(unpinned[name], "case"), name)
@@ -135,6 +132,36 @@ func sortedNames[V any](m map[string]V) []string {
 	return out
 }
 
+// nothingToSend says why no selected case can be replayed. It suggests
+// --adapt only when some request has an equivalent --adapt would write.
+func nothingToSend(selected int, compat store.Compat) string {
+	adaptable, reasons := false, []string{}
+	for _, s := range compat.Skipped {
+		for _, issue := range s.Issues {
+			switch issue.Code {
+			case capability.Sampling, capability.ThinkingBudget, capability.ThinkingDisabled, capability.ForcedToolChoice:
+				adaptable = true
+			}
+			if !slices.Contains(reasons, issue.Reason) {
+				reasons = append(reasons, issue.Reason)
+			}
+		}
+	}
+	var msg string
+	if selected == 1 {
+		msg = "the selected case cannot be sent: it " + strings.Join(reasons, "; it ")
+	} else {
+		msg = fmt.Sprintf("none of the %d selected cases can be sent: %s", selected, skippedSummary(compat.Skipped))
+	}
+	switch {
+	case adaptable && !compat.Adapt:
+		msg += ". --adapt rewrites the requests that have an equivalent the model accepts"
+	case adaptable:
+		msg += ". They cannot be rewritten for it"
+	}
+	return msg
+}
+
 // skippedSummary counts skipped cases by reason: "3 use a forced tool
 // choice..., 1 ends with ...".
 func skippedSummary(skipped []store.Skipped) string {
@@ -146,7 +173,7 @@ func skippedSummary(skipped []store.Skipped) string {
 	}
 	parts := make([]string, 0, len(counts))
 	for _, reason := range sortedNames(counts) {
-		parts = append(parts, fmt.Sprintf("%d: the request %s", counts[reason], reason))
+		parts = append(parts, fmt.Sprintf("%s: the request %s", plural(counts[reason], "case"), reason))
 	}
 	return strings.Join(parts, "; ")
 }
