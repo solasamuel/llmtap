@@ -266,9 +266,13 @@ func casesTable(w io.Writer, cases []model.Case) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tCAPTURED\tPROVIDER\tMODEL\tPROMPT\tHITS\tTOKENS\tMS\tTAGS\tINPUT")
 	for _, c := range cases {
-		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%d\t%d/%d\t%d\t%s\t%s\n",
+		tokens := "unknown"
+		if !c.Usage.Unknown {
+			tokens = fmt.Sprintf("%d/%d", c.Usage.InputTokens, c.Usage.OutputTokens)
+		}
+		fmt.Fprintf(tw, "%d\t%s\t%s\t%s\t%s\t%d\t%s\t%d\t%s\t%s\n",
 			c.ID, c.CapturedAt.Format("2006-01-02 15:04"), c.Provider, c.Model, c.PromptFP, c.HitCount,
-			c.Usage.InputTokens, c.Usage.OutputTokens, c.LatencyMs, dash(strings.Join(c.Tags, ",")),
+			tokens, c.LatencyMs, dash(strings.Join(c.Tags, ",")),
 			store.Preview(lastUserText(c.Canonical), tablePreview))
 	}
 	return tw.Flush()
@@ -332,6 +336,9 @@ func featureNotes(features []string) []string {
 // as stats does. Bedrock and Vertex AI set their own prices, which llmtap
 // does not have: a case recorded there has no cost.
 func (a *app) caseCost(c model.Case) (cost *float64, text string) {
+	if c.Usage.Unknown {
+		return nil, "unknown (no token counts)"
+	}
 	if c.CostUSD != nil {
 		return c.CostUSD, formatUSD(*c.CostUSD)
 	}
@@ -377,8 +384,12 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 	fmt.Fprintf(tw, "request hash\t%s\n", c.RequestHash)
 	fmt.Fprintf(tw, "seen\t%d time(s), streamed: %s\n", c.HitCount, stream)
 	fmt.Fprintf(tw, "latency\t%d ms, first byte after %d ms\n", c.LatencyMs, c.TTFBMs)
-	fmt.Fprintf(tw, "tokens\tinput %d, output %d, cache read %d, cache write %d\n",
-		c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens)
+	if c.Usage.Unknown {
+		fmt.Fprintf(tw, "tokens\tunknown (the response carried no usage)\n")
+	} else {
+		fmt.Fprintf(tw, "tokens\tinput %d, output %d, cache read %d, cache write %d\n",
+			c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens)
+	}
 	fmt.Fprintf(tw, "cost\t%s\n", cost)
 	fmt.Fprintf(tw, "tags\t%s\n", dash(strings.Join(c.Tags, ", ")))
 	if notes := featureNotes(c.Canonical.ProviderFeatures); len(notes) > 0 {

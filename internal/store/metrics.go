@@ -35,13 +35,14 @@ func (g *Golden) Metrics(ctx context.Context, f Filter) ([]Metric, error) {
 	var out []Metric
 	for rows.Next() {
 		var (
-			m    Metric
-			cost sql.NullFloat64
+			m     Metric
+			cost  sql.NullFloat64
+			usage usageColumns
 		)
-		if err := rows.Scan(&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs,
-			&m.Usage.InputTokens, &m.Usage.OutputTokens, &m.Usage.CacheReadTokens, &m.Usage.CacheWriteTokens, &cost); err != nil {
+		if err := rows.Scan(append(append([]any{&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs}, usage.dest()...), &cost)...); err != nil {
 			return nil, err
 		}
+		usage.into(&m.Usage)
 		if cost.Valid {
 			m.CostUSD = &cost.Float64
 		}

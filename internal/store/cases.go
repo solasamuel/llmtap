@@ -123,7 +123,8 @@ func toRow(c model.Case, tags []string) (row, error) {
 		c.RequestHash, c.Copy, formatTime(c.CapturedAt), c.Provider, c.Endpoint, c.Model,
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
-		c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens, cost, hits, enc[4],
+		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4],
 	}}, nil
 }
 
@@ -208,19 +209,44 @@ const selectCase = `SELECT id, ` + caseColumns + ` FROM cases`
 // scanner is the part of *sql.Row and *sql.Rows that scanCase needs.
 type scanner interface{ Scan(dest ...any) error }
 
+// tokens is a token count as a column value: NULL when the counts are
+// unknown.
+func tokens(u model.Usage, n int64) any {
+	if u.Unknown {
+		return nil
+	}
+	return n
+}
+
+// usageColumns scans the four token columns, which are NULL together when
+// the response carried no usage.
+type usageColumns [4]sql.NullInt64
+
+func (u *usageColumns) dest() []any { return []any{&u[0], &u[1], &u[2], &u[3]} }
+
+func (u usageColumns) into(dst *model.Usage) {
+	if !u[0].Valid && !u[1].Valid {
+		*dst = model.Usage{Unknown: true}
+		return
+	}
+	dst.InputTokens, dst.OutputTokens, dst.CacheReadTokens, dst.CacheWriteTokens = u[0].Int64, u[1].Int64, u[2].Int64, u[3].Int64
+}
+
 func scanCase(s scanner) (model.Case, error) {
 	var (
 		c                                       model.Case
 		at, headers, params, request, canonical string
 		response, output, tags                  string
 		cost                                    sql.NullFloat64
+		usage                                   usageColumns
 	)
-	err := s.Scan(&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
-		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs,
-		&c.Usage.InputTokens, &c.Usage.OutputTokens, &c.Usage.CacheReadTokens, &c.Usage.CacheWriteTokens, &cost, &c.HitCount, &tags)
+	dest := append([]any{&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
+		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs}, usage.dest()...)
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags)...)
 	if err != nil {
 		return model.Case{}, err
 	}
+	usage.into(&c.Usage)
 	if c.CapturedAt, err = parseTime(at); err != nil {
 		return model.Case{}, fmt.Errorf("case %d: captured_at: %w", c.ID, err)
 	}

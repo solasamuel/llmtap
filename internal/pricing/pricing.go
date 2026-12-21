@@ -176,6 +176,9 @@ func (t Table) CostOn(platform, name string, u model.Usage) (float64, bool) {
 // Cost is what a response with this usage cost, and false if that cannot
 // be worked out from the table.
 func (t Table) Cost(name string, u model.Usage) (float64, bool) {
+	if u.Unknown {
+		return 0, false // no token counts: the cost is unknown, whatever the price
+	}
 	p, ok := t.Lookup(name)
 	if !ok {
 		return 0, false

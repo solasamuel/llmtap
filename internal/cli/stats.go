@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"text/tabwriter"
 	"time"
 
@@ -56,6 +57,9 @@ Only cases the run has an answer for are compared.
 
 // priced fills in what a call cost when nothing was stored with it.
 func priced(prices pricing.Table, name string, u model.Usage, stored *float64) *float64 {
+	if u.Unknown {
+		return nil // no token counts: not $0, whatever was stored or the price
+	}
 	if stored != nil {
 		return stored
 	}
@@ -101,7 +105,7 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 		if g.Streams > 0 {
 			ttfb50, ttfb95 = ms(g.TTFBP50Ms), ms(g.TTFBP95Ms)
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%d\t%d\t%s\t%s\t%s\t%d\t%s\t%s\n", name, g.Cases, g.InputTokens, g.OutputTokens,
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", name, g.Cases, groupTokens(g, g.InputTokens), groupTokens(g, g.OutputTokens),
 			groupCost(g), ms(g.LatencyP50Ms), ms(g.LatencyP95Ms), g.Streams, ttfb50, ttfb95)
 	}
 	for _, g := range groups {
@@ -111,8 +115,29 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	a.statsNotes(a.stdout, total.UnknownCost > 0)
+	a.statsNotes(a.stdout, total.UnknownCost > total.UnknownUsage)
+	usageNote(a.stdout, total.UnknownUsage)
 	return nil
+}
+
+// usageNote explains the marks left by calls that carried no usage.
+func usageNote(w io.Writer, n int) {
+	if n > 0 {
+		fmt.Fprintf(w, "%s no token counts (the response carried no usage): not in the token sums, and of unknown cost. A Chat Completions stream reports usage only when the request sets stream_options.include_usage.\n",
+			verbPlural(n, "call has", "calls have"))
+	}
+}
+
+// groupTokens is a token sum for a table: "unknown" when no call in the
+// group carried counts, and marked "+?" when only some did.
+func groupTokens(g stats.Group, n int64) string {
+	switch {
+	case g.Cases > 0 && g.UnknownUsage == g.Cases:
+		return "unknown"
+	case g.UnknownUsage > 0:
+		return fmt.Sprintf("%d +?", n)
+	}
+	return strconv.FormatInt(n, 10)
 }
 
 func (a *app) statsNotes(w io.Writer, unknown bool) {
@@ -241,8 +266,8 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 	tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "MODEL\tCASES\t\tCOST\tOUTPUT\tP50\tP95")
 	row := func(name string, c comparison) {
-		fmt.Fprintf(tw, "%s\t%d\tCAPTURED\t%s\t%d\t%s\t%s\n", name, c.Captured.Cases, groupCost(c.Captured), c.Captured.OutputTokens, ms(c.Captured.LatencyP50Ms), ms(c.Captured.LatencyP95Ms))
-		fmt.Fprintf(tw, "\t\tREPLAYED\t%s\t%d\t%s\t%s\n", groupCost(c.Replayed), c.Replayed.OutputTokens, ms(c.Replayed.LatencyP50Ms), ms(c.Replayed.LatencyP95Ms))
+		fmt.Fprintf(tw, "%s\t%d\tCAPTURED\t%s\t%s\t%s\t%s\n", name, c.Captured.Cases, groupCost(c.Captured), groupTokens(c.Captured, c.Captured.OutputTokens), ms(c.Captured.LatencyP50Ms), ms(c.Captured.LatencyP95Ms))
+		fmt.Fprintf(tw, "\t\tREPLAYED\t%s\t%s\t%s\t%s\n", groupCost(c.Replayed), groupTokens(c.Replayed, c.Replayed.OutputTokens), ms(c.Replayed.LatencyP50Ms), ms(c.Replayed.LatencyP95Ms))
 	}
 	for _, c := range rows {
 		name := c.Model

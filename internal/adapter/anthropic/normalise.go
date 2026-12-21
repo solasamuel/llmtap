@@ -157,6 +157,8 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 		if speed, _ := jsonx.String(u["speed"]); speed == "fast" {
 			usage.Fast = true
 		}
+	} else {
+		usage.Unknown = true
 	}
 	return out, usage, nil
 }

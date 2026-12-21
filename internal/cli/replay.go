@@ -169,6 +169,27 @@ func parseModelMap(values []string) (map[string]string, error) {
 	return out, nil
 }
 
+func sum(counts map[string]int) (n int) {
+	for _, c := range counts {
+		n += c
+	}
+	return n
+}
+
+func itOrThem(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
+func isOrAre(n int) string {
+	if n == 1 {
+		return "is"
+	}
+	return "are"
+}
+
 // softTemperature reports whether the override's temperature comes from
 // --temperature-zero and not from a --param the user wrote out.
 func (f replayFlags) softTemperature() bool {
@@ -495,8 +516,16 @@ func (a *app) checkCap(est replay.Estimated, judging judgeEstimate, allowUnknown
 		unknown[judging.model.Name+" (the judge)"] = judging.calls
 	}
 	if limit := a.cfg.Replay.MaxCostUSD; limit > 0 && len(unknown) > 0 && !allowUnknown {
-		return exit.Usagef("a cost cap of %s cannot be kept: there is no price for %s. Add prices under pricing: in llmtap.yaml, or pass --allow-unknown-cost to run anyway, with those calls not counted towards the cap",
-			formatUSD(limit), countedNames(unknown))
+		if est.NoUsage > 0 && len(unknown) == len(est.Unknown) && est.NoUsage == sum(est.Unknown) {
+			return exit.Usagef("a cost cap of %s cannot be kept: %s no token counts, so what a replay of %s costs cannot be estimated. Pass --allow-unknown-cost to run anyway",
+				formatUSD(limit), verbPlural(est.NoUsage, "case has", "cases have"), itOrThem(est.NoUsage))
+		}
+		also := ""
+		if est.NoUsage > 0 {
+			also = fmt.Sprintf(" (%s no token counts)", verbPlural(est.NoUsage, "case has", "cases have"))
+		}
+		return exit.Usagef("a cost cap of %s cannot be kept: there is no price for %s%s. Add prices under pricing: in llmtap.yaml, or pass --allow-unknown-cost to run anyway, with those calls not counted towards the cap",
+			formatUSD(limit), countedNames(unknown), also)
 	}
 	return nil
 }
@@ -671,6 +700,9 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 	fmt.Fprintln(w, "Dry run: nothing was sent.")
 	fmt.Fprintf(w, "  %s: %s\n", plural(est.Cases, "case"), countedNames(providers))
 	fmt.Fprintf(w, "  estimated use, from what these cases used when captured: %d input tokens, %d output tokens\n", est.InputTokens, est.OutputTokens)
+	if est.NoUsage > 0 {
+		fmt.Fprintf(w, "  %s no token counts from capture: %s in neither estimate\n", verbPlural(est.NoUsage, "case has", "cases have"), itOrThem(est.NoUsage)+" "+isOrAre(est.NoUsage))
+	}
 	switch {
 	case len(est.Unknown) == 0:
 		fmt.Fprintf(w, "  estimated replay cost: %s (prices as of %s)\n", formatUSD(est.CostUSD), pricing.AsOf)

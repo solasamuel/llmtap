@@ -25,6 +25,13 @@ The first release, 0.1.0, will be cut from this section.
 - `record --capture-model` and `--capture-rate`, `cases --conversations`, `replay --last-turn`, for agent sessions.
 - Claude traffic through Amazon Bedrock, Vertex AI, Microsoft Foundry and Claude Platform on AWS is recorded as Claude API cases; `replay --model-map` replays it against the Claude API.
 
+### Fixed
+
+- Streamed Chat Completions replies keep top-level fields from every chunk, the last value winning. Fields a server sends on the closing chunk, such as llama-server's `timings`, were lost.
+- A response with no usage is stored with unknown token counts, not zeros, and is never priced at $0. `cases`, `cases show` and `stats` print `unknown`; JSON gives null. The golden store moves to schema v2 and the run store to v4: a store is upgraded the first time a command that writes to it, such as `llmtap record` or `llmtap import`, opens it.
+- `cases show` prints the stored request headers.
+- `cases show` prices a case at today's prices, as `stats` does.
+
 ### Known limitations
 
 - `llmtap scan` (re-check a store against new redaction rules) is not implemented.

@@ -185,6 +185,9 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 		}
 		// prompt_tokens includes the cached tokens; canonical counts do not overlap.
 		usage.InputTokens = max(usage.InputTokens-usage.CacheReadTokens, 0)
+	} else {
+		// A stream sent without stream_options.include_usage has none.
+		usage.Unknown = true
 	}
 	return out, usage, nil
 }

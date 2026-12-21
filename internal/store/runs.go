@@ -359,10 +359,10 @@ func (r *Runs) SaveResult(ctx context.Context, res Result) error {
 		return fmt.Errorf("store: encode result of case %d: %w", res.CaseID, err)
 	}
 	_, err = r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
-  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		res.RunID, res.CaseID, res.Status, response, res.ErrorKind, res.Error, res.LatencyMs,
-		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON))
+		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON), res.Usage.Unknown)
 	if err != nil {
 		return fmt.Errorf("store: save result of case %d in run %s: %w", res.CaseID, res.RunID, err)
 	}
@@ -372,7 +372,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // Results returns a run's results, ordered by case id.
 func (r *Runs) Results(ctx context.Context, runID string) ([]Result, error) {
 	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error_kind, error, latency_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown
 FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
 		return nil, err
@@ -385,7 +385,7 @@ FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 		var cost sql.NullFloat64
 		var adapted string
 		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.ErrorKind, &res.Error, &res.LatencyMs,
-			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted); err != nil {
+			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted, &res.Usage.Unknown); err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(adapted), &res.Adapted); err != nil {
