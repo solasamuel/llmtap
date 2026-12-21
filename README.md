@@ -288,6 +288,7 @@ pricing:              # USD per million tokens, for models llmtap has no price f
 - **Redacted values are replayed as placeholders.** A prompt whose behaviour depends on a redacted value is not exercised faithfully.
 - **Redaction does not find free-text personal data**, and `llmtap scan`, which will re-check a store against new rules, is not implemented yet.
 - **The judge is a model.** It is biased towards its own output, noisy and sometimes wrong. See above.
+- **Token counts a response does not carry are unknown, not zero.** A Chat Completions stream reports usage only when the request sets `stream_options.include_usage`. Without it the case shows `unknown` for tokens and cost, and a cost limit treats it like a model with no price. Cases stored before this was so keep the zeros they were stored with.
 - **Requests that continue a server-held thread are not stored**: they hold only part of the conversation. Cases that point at an uploaded file or a container replay only while it exists.
 - **Only the Anthropic Messages API and the OpenAI Chat Completions API are recorded.** Other endpoints pass through the proxy and are not stored.
 - **Built-in prices cover Claude models on Anthropic's API only**, as published on the date `llmtap replay --dry-run` prints; llmtap warns when that is more than 90 days ago. Add others under `pricing:`. Without a price, a cost limit cannot be enforced and the run is refused unless you pass `--allow-unknown-cost`.

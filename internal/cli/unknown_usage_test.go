@@ -113,7 +113,7 @@ func TestStreamWithoutUsageIsUnknownEverywhere(t *testing.T) {
 		}
 	}
 	// One of the two calls has counts: the sums are of that one, marked as partial.
-	for _, want := range []string{"12 +?", "6 +?", "$0.00 +?"} {
+	for _, want := range []string{"12 +?", "6 +?", "$0 +?"} {
 		if !strings.Contains(row, want) {
 			t.Errorf("stats row lacks %q:\n%s", want, stats)
 		}

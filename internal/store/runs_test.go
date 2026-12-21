@@ -487,7 +487,7 @@ func TestVotesAndSetJudge(t *testing.T) {
 		t.Errorf("unknown run: %v", err)
 	}
 	var version int
-	if err := rs.db.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 3 {
-		t.Errorf("run store schema version %d, %v; want 3", version, err)
+	if err := rs.db.w.QueryRowContext(ctx, "PRAGMA user_version").Scan(&version); err != nil || version != 4 {
+		t.Errorf("run store schema version %d, %v; want 4", version, err)
 	}
 }
