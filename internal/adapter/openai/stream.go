@@ -37,8 +37,9 @@ type choice struct {
 
 // ReassembleStream turns a stream of chat.completion.chunk objects into the
 // chat.completion the same request would have returned without streaming.
-// Top-level fields llmtap does not know about are carried over from the
-// first chunk.
+// Top-level fields llmtap does not model are carried over from every
+// chunk, the last value winning: servers put per-request figures on the
+// closing chunk, as llama-server does with its timings.
 func (Adapter) ReassembleStream(events []sse.Event) (json.RawMessage, error) {
 	var (
 		out     map[string]any
@@ -59,12 +60,11 @@ func (Adapter) ReassembleStream(events []sse.Event) (json.RawMessage, error) {
 		}
 		if out == nil {
 			out = map[string]any{}
-			for k, v := range chunk {
-				if k != "choices" && k != "usage" {
-					out[k] = v
-				}
+		}
+		for k, v := range chunk {
+			if k != "choices" && k != "usage" {
+				out[k] = v
 			}
-			out["object"] = "chat.completion"
 		}
 		if usage, ok := chunk["usage"].(map[string]any); ok {
 			out["usage"] = usage
@@ -116,6 +116,7 @@ func (Adapter) ReassembleStream(events []sse.Event) (json.RawMessage, error) {
 		}
 		rendered[i] = map[string]any{"index": i, "message": msg, "finish_reason": c.finishReason}
 	}
+	out["object"] = "chat.completion"
 	out["choices"] = rendered
 	return json.Marshal(out)
 }
