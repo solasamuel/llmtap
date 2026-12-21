@@ -16,6 +16,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/model"
+	"github.com/solasamuel/llmtap/internal/platform"
 	"github.com/solasamuel/llmtap/internal/replay"
 	"github.com/solasamuel/llmtap/internal/store"
 )
@@ -184,6 +185,7 @@ func (a *app) casesCmd() *cobra.Command {
 				out := caseList{Total: total, Offset: f.Offset, Cases: make([]listedCase, len(cases))}
 				for i, c := range cases {
 					out.Cases[i] = listed(c)
+					out.Cases[i].CostUSD, _ = a.caseCost(c)
 				}
 				return printJSON(a.stdout, out)
 			}
@@ -243,7 +245,8 @@ func (a *app) casesCmd() *cobra.Command {
 			if asJSON {
 				return printJSON(a.stdout, c)
 			}
-			return showCase(a.stdout, c)
+			_, cost := a.caseCost(c)
+			return showCase(a.stdout, c, cost)
 		}),
 	}
 	cmd.AddCommand(show)
@@ -322,11 +325,25 @@ func featureNotes(features []string) []string {
 	return notes
 }
 
-func showCase(w io.Writer, c model.Case) error {
-	cost := "unknown (no price for this model)"
+// caseCost is what a captured call cost. Nothing is stored at capture, so
+// it is worked out from the token counts at the prices llmtap has today,
+// as stats does. Bedrock and Vertex AI set their own prices, which llmtap
+// does not have: a case recorded there has no cost.
+func (a *app) caseCost(c model.Case) (cost *float64, text string) {
 	if c.CostUSD != nil {
-		cost = fmt.Sprintf("$%.6f", *c.CostUSD)
+		return c.CostUSD, formatUSD(*c.CostUSD)
 	}
+	if v, ok := a.prices().CostOn(c.Canonical.Platform, c.Model, c.Usage); ok {
+		return &v, formatUSD(v) + " at today's prices"
+	}
+	switch p := c.Canonical.Platform; p {
+	case platform.Bedrock, platform.Vertex:
+		return nil, "unknown (" + p + " sets its own prices)"
+	}
+	return nil, "unknown (no price for this model)"
+}
+
+func showCase(w io.Writer, c model.Case, cost string) error {
 	stream := "no"
 	if c.Stream {
 		stream = "yes"
