@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -343,6 +345,23 @@ func (a *app) caseCost(c model.Case) (cost *float64, text string) {
 	return nil, "unknown (no price for this model)"
 }
 
+// headerLines renders the request headers stored with a case, one
+// "Name: value" line each, sorted by name. The store holds only headers
+// on the allowlist, after redaction, so no credential can be among them.
+func headerLines(h map[string][]string) []string {
+	var lines []string
+	for name, values := range h {
+		for _, v := range values {
+			lines = append(lines, http.CanonicalHeaderKey(name)+": "+v)
+		}
+	}
+	if len(lines) == 0 {
+		return []string{"none"}
+	}
+	sort.Strings(lines)
+	return lines
+}
+
 func showCase(w io.Writer, c model.Case, cost string) error {
 	stream := "no"
 	if c.Stream {
@@ -365,6 +384,7 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 	if notes := featureNotes(c.Canonical.ProviderFeatures); len(notes) > 0 {
 		fmt.Fprintf(tw, "notes\t%s\n", strings.Join(notes, "\n\t"))
 	}
+	fmt.Fprintf(tw, "headers\t%s\n", strings.Join(headerLines(c.Headers), "\n\t"))
 	if err := tw.Flush(); err != nil {
 		return err
 	}
