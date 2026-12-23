@@ -87,3 +87,50 @@ func TestConversationGrouping(t *testing.T) {
 		t.Error("nothing in, something out")
 	}
 }
+
+// TC-269: two agents sending the same growing conversation, and one
+// agent sending it through two routes, are four conversations: a case
+// never continues one from another agent or another route. Selecting the
+// last turns of one agent's cases gives that agent's final turns
+// (AC15.2.1).
+func TestConversationGroupingRespectsAgentsAndRoutes(t *testing.T) {
+	as := func(firstID int64, agent, route string) []model.Case {
+		cases := session(firstID, "You are careful.", "shared", 3)
+		for i := range cases {
+			cases[i].Agent, cases[i].Route = agent, route
+		}
+		return cases
+	}
+	var all []model.Case
+	all = append(all, as(1, "planner", "")...)
+	all = append(all, as(11, "scribe", "")...)
+	all = append(all, as(21, "keeper", "vault")...)
+	all = append(all, as(31, "keeper", "attic")...)
+
+	groups := Conversations(all)
+	if len(groups) != 4 {
+		t.Fatalf("%d conversations, want 4", len(groups))
+	}
+	for i, want := range []string{"1 2 3 ", "11 12 13 ", "21 22 23 ", "31 32 33 "} {
+		if got := ids(groups[i]); got != want {
+			t.Errorf("conversation %d: cases %s, want %s", i, got, want)
+		}
+	}
+	if got := ids(LastTurns(all)); got != "3 13 23 33 " {
+		t.Errorf("last turns: %s", got)
+	}
+	var planner []model.Case
+	for _, c := range all {
+		if c.Agent == "planner" {
+			planner = append(planner, c)
+		}
+	}
+	if got := ids(LastTurns(planner)); got != "3 " {
+		t.Errorf("the planner's last turns: %s", got)
+	}
+	// An earlier turn of one agent with a later turn of another: neither
+	// continues the other.
+	if got := ids(LastTurns([]model.Case{all[0], all[5]})); got != "1 13 " {
+		t.Errorf("turns of two agents: %s", got)
+	}
+}
