@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -62,5 +63,86 @@ func TestDemoCatchesTheRegression(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("%s was not left in the demo directory: %v", name, err)
 		}
+	}
+}
+
+var runID = regexp.MustCompile(`\b\d{8}T\d{6}Z-[0-9a-f]{6}\b`)
+
+// TC-275: the local regression demo runs the walk-through of
+// docs/local-regression.md offline against a fake llama-server, with no
+// API key, in under a minute: a capture summary, a noise floor, a model
+// swap replayed and then judged as a second step, and a prompt change
+// gated on one agent's cases. Every command it shows is in the document
+// as written (AC15.4.1, AC15.4.2).
+func TestLocalDemoFollowsTheRecipe(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the demo stops record with an interrupt signal")
+	}
+	bin := filepath.Join(t.TempDir(), "llmtap")
+	if out, err := exec.Command("go", "build", "-o", bin, "../..").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v\n%s", err, out)
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	t.Setenv("OPENAI_API_KEY", "")
+	dir := t.TempDir()
+	var out bytes.Buffer
+	start := time.Now()
+	err := runLocal(&out, bin, dir)
+	took := time.Since(start)
+	if err != nil {
+		t.Fatalf("the demo failed: %v\n%s", err, out.String())
+	}
+	if took > time.Minute {
+		t.Errorf("the demo took %s, want under a minute", took)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"captured      9",       // the capture summary
+		"Noise floor: 0%",       // measured before anything is changed
+		"--expect-served",       // the model swap
+		"$ llmtap judge ",       // judged as a second step
+		"$ llmtap stats --run ", // speed beside the verdicts
+		"--filter agent=planner",
+		"1 regressed",
+		"exit status 1", // the one-agent gate
+		"egress=local",  // the vault's cases are private
+		"No API key was used",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the output lacks %q", want)
+		}
+	}
+
+	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "local-regression.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipe := string(doc)
+	commands := 0
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "$ llmtap ") {
+			continue
+		}
+		commands++
+		written := runID.ReplaceAllString(strings.TrimPrefix(line, "$ "), "RUN_ID")
+		if !strings.Contains(recipe, written) {
+			t.Errorf("the demo runs a command that is not in docs/local-regression.md as written: %s", written)
+		}
+	}
+	if commands < 7 {
+		t.Errorf("the demo shows %d llmtap commands, want the whole walk-through", commands)
+	}
+	for _, want := range []string{"make demo-local", "--tag week-", "judge-check", "private: true", "--max-duration"} {
+		if !strings.Contains(recipe, want) {
+			t.Errorf("docs/local-regression.md lacks %q", want)
+		}
+	}
+	makefile, err := os.ReadFile(filepath.Join("..", "..", "Makefile"))
+	if err != nil || !strings.Contains(string(makefile), "\ndemo-local:") {
+		t.Errorf("the Makefile has no demo-local target (%v)", err)
+	}
+	if t.Failed() {
+		t.Logf("output:\n%s", text)
 	}
 }
