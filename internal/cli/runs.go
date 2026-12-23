@@ -110,6 +110,9 @@ func describeOverride(o model.Override) string {
 	if o.Model != nil {
 		parts = append(parts, "model="+*o.Model)
 	}
+	if o.ExpectServed != "" {
+		parts = append(parts, "served="+defang(o.ExpectServed))
+	}
 	names := make([]string, 0, len(o.Params))
 	for name := range o.Params {
 		names = append(names, name)

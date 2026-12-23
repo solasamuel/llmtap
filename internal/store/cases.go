@@ -76,10 +76,10 @@ func parseTime(s string) (time.Time, error) {
 
 const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
   headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings`
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings, served_model`
 
 // casePlaceholders has one placeholder for each of caseColumns.
-const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 const insertCase = `INSERT INTO cases (` + caseColumns + `)
 VALUES (` + casePlaceholders + `)
@@ -88,7 +88,23 @@ RETURNING id, hit_count`
 
 // row is a case in the form it is stored.
 type row struct {
-	args []any // in caseColumns order
+	args []any // in caseColumns order; the last is the served identity's row id
+	// served is the identity the case was captured under. Its row id is
+	// found, or made, inside the transaction that stores the case.
+	served *model.ServedModel
+}
+
+// resolve fills in the row id of the case's served identity.
+func (r *row) resolve(ctx context.Context, tx *sql.Tx) error {
+	if r.served == nil {
+		return nil
+	}
+	id, err := servedID(ctx, tx, *r.served)
+	if err != nil {
+		return err
+	}
+	r.args[len(r.args)-1] = id
+	return nil
 }
 
 // toRow encodes a case. The prompt fingerprint is derived here, from the
@@ -131,12 +147,16 @@ func toRow(c model.Case, tags []string) (row, error) {
 	if !model.ValidRouteName(route) {
 		return row{}, errors.New("store: a case's route must be at most 64 characters of a-z, 0-9 and -")
 	}
-	return row{args: []any{
+	if s := c.ServedModel; s != nil && (len(s.ServedName) > maxServedField || len(s.FileBase) > maxServedField || len(s.Build) > maxServedField ||
+		strings.ContainsAny(s.FileBase, `/\`) || !hexOrEmpty(s.ChatTemplateSHA256) || !hexOrEmpty(s.GGUFSHA256)) {
+		return row{}, errors.New("store: a served identity holds a name, a file name without a directory, a build and hashes in hex")
+	}
+	return row{served: c.ServedModel, args: []any{
 		c.RequestHash, c.Copy, formatTime(c.CapturedAt), c.Provider, c.Endpoint, c.Model,
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
 		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
-		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings,
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings, nil,
 	}}, nil
 }
 
@@ -182,6 +202,9 @@ func (g *Golden) SaveCases(ctx context.Context, cases []redact.Redacted, o SaveO
 		}
 		defer func() { _ = insert.Close() }()
 		for i, r := range rows {
+			if err := r.resolve(ctx, tx); err != nil {
+				return err
+			}
 			if o.NoDedup {
 				// The next free copy number for this request. There is one
 				// writer, so nothing can take it between here and the insert.
@@ -216,7 +239,7 @@ func (g *Golden) write(ctx context.Context, fn func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-const selectCase = `SELECT id, ` + caseColumns + ` FROM cases`
+const selectCase = `SELECT id, ` + caseColumns + `, (` + servedJSON + ` WHERE s.id = cases.served_model) FROM cases`
 
 // scanner is the part of *sql.Row and *sql.Rows that scanCase needs.
 type scanner interface{ Scan(dest ...any) error }
@@ -278,10 +301,17 @@ func scanCase(s scanner) (model.Case, error) {
 	)
 	dest := append([]any{&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
 		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs}, usage.dest()...)
-	var timings sql.NullString
-	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings)...)
+	var timings, served sql.NullString
+	var servedRow sql.NullInt64
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings, &servedRow, &served)...)
 	if err != nil {
 		return model.Case{}, err
+	}
+	if served.Valid {
+		c.ServedModel = &model.ServedModel{}
+		if err := json.Unmarshal([]byte(served.String), c.ServedModel); err != nil {
+			return model.Case{}, fmt.Errorf("case %d: served identity: %w", c.ID, err)
+		}
 	}
 	if c.Timings, err = scanTimings(timings); err != nil {
 		return model.Case{}, fmt.Errorf("case %d: timings: %w", c.ID, err)

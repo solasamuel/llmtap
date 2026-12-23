@@ -354,6 +354,9 @@ func changeLines(o model.Override, cases []model.Case, sent func(model.Case) mod
 	for _, p := range o.PromptPatch {
 		lines = append(lines, fmt.Sprintf("system prompt edited: %q → %q", p.Find, p.Replace))
 	}
+	if o.ExpectServed != "" {
+		lines = append(lines, fmt.Sprintf("served model expected to be %s; the requests are sent as captured", defang(o.ExpectServed)))
+	}
 	if sent == nil {
 		sent = func(model.Case) model.Override { return o }
 	}

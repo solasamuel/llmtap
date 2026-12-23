@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // PricingHint says how to give a model a price.
@@ -263,6 +264,12 @@ func Text(w io.Writer, r Report, o TextOptions) {
 	if d := r.Duration(); d != "" {
 		fmt.Fprintf(w, "  took %s\n", d)
 	}
+	servedLines(r.Served, func(line string, warn bool) {
+		if warn {
+			line = paint(yellow, "Warning: "+line+".")
+		}
+		fmt.Fprintf(w, "  %s\n", line)
+	})
 	for _, warning := range r.Warnings {
 		fmt.Fprintf(w, "  %s\n", paint(yellow, "Warning: "+warning+"."))
 	}
@@ -387,4 +394,47 @@ func Text(w io.Writer, r Report, o TextOptions) {
 		fmt.Fprintf(w, "  case %-6d %-10s  %s\n", c.ID, c.Status, strings.Join(c.Votes, ", "))
 	})
 	gateLine()
+}
+
+// printable is text from outside made safe for a terminal: control
+// characters, which could move the cursor or hide what follows, are
+// dropped.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// maxIdentities is how many captured identities a report lists.
+const maxIdentities = 5
+
+// servedLines gives the lines that say which model the cases were
+// captured under and which one the run replayed against.
+func servedLines(s *Served, line func(text string, warn bool)) {
+	if s == nil {
+		return
+	}
+	if s.Same {
+		line("served model: "+printable(s.Target.String())+", the same as the cases were captured under", false)
+	} else {
+		for i, c := range s.Captured {
+			if i == maxIdentities {
+				line(fmt.Sprintf("served model, captured: ... and %d more", len(s.Captured)-i), false)
+				break
+			}
+			line(fmt.Sprintf("served model, captured: %s, %s", printable(c.Identity.String()), Plural(c.Cases, "case")), false)
+		}
+		if s.Unknown > 0 && (len(s.Captured) > 0 || s.Target != nil) {
+			line(fmt.Sprintf("served model, captured: not known for %s", Plural(s.Unknown, "case")), false)
+		}
+		if s.Target != nil {
+			line("served model, replayed: "+printable(s.Target.String()), false)
+		}
+	}
+	if s.ChangedTo != nil {
+		line("the served model changed during the run to "+printable(s.ChangedTo.String())+": its answers were not kept and no further case was started", true)
+	}
 }

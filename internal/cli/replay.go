@@ -44,6 +44,7 @@ type replayFlags struct {
 	model           string
 	temperatureZero bool
 	baseline        bool
+	expectServed    string
 
 	promptID string
 	filters  []string
@@ -72,7 +73,7 @@ type replayFlags struct {
 // startOnly are the flags that describe a new run. A resumed run already
 // has its override and its cases, so none of them may be given with
 // --resume.
-var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline",
+var startOnly = []string{"prompt", "prompt-patch", "model", "param", "temperature-zero", "baseline", "expect-served",
 	"prompt-id", "filter", "ids", "limit", "sample", "seed", "dry-run", "adapt", "last-turn", "model-map"}
 
 func (a *app) replayCmd() *cobra.Command {
@@ -120,6 +121,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringArrayVar(&f.params, "param", nil, "set a request parameter: `name=value`, the value as JSON; null removes it (repeatable)")
 	fs.BoolVar(&f.temperatureZero, "temperature-zero", false, "send temperature 0, unless --param sets temperature")
 	fs.BoolVar(&f.baseline, "baseline", false, "replay the cases unchanged")
+	fs.StringVar(&f.expectServed, "expect-served", "", "the change under test is the model behind a llama-server route: replay only if it is serving `NAME|SHA256` (a served name, a model file name or the file's SHA-256), and not what the cases were captured under")
 	fs.StringArrayVar(&f.modelMap, "model-map", nil, "replay cases captured through a cloud platform as this Claude API model: `PLATFORM_ID=CLAUDE_MODEL` (repeatable)")
 	fs.BoolVar(&f.adapt, "adapt", false, "rewrite requests the new model would reject where there is an equivalent: sampling parameters removed, a thinking budget made adaptive, a forced tool choice made auto")
 
@@ -220,11 +222,14 @@ func (f replayFlags) override() (model.Override, error) {
 	if err != nil {
 		return model.Override{}, exit.WithKind(exit.KindUsage, err)
 	}
+	if o.ExpectServed = strings.TrimSpace(f.expectServed); f.expectServed != "" && o.ExpectServed == "" {
+		return o, exit.Usagef("--expect-served: name the model the server must be serving, by its served name, its file name or the SHA-256 of its file")
+	}
 	switch {
 	case o.IsZero() && !f.baseline:
-		return o, exit.Usagef("nothing to change: pass --prompt, --prompt-patch, --model or --param, or --baseline to replay the cases as they were captured")
+		return o, exit.Usagef("nothing to change: pass --prompt, --prompt-patch, --model, --param or --expect-served, or --baseline to replay the cases as they were captured")
 	case !o.IsZero() && f.baseline:
-		return o, exit.Usagef("--baseline replays the cases unchanged and cannot be combined with --prompt, --prompt-patch, --model, --param or --temperature-zero")
+		return o, exit.Usagef("--baseline replays the cases unchanged and cannot be combined with --prompt, --prompt-patch, --model, --param, --temperature-zero or --expect-served")
 	}
 	return o, nil
 }
@@ -425,10 +430,16 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if err != nil {
 		return err
 	}
-
+	// What the target is serving is read before the first request, and
+	// before there is a run: a refusal here leaves nothing behind.
 	if err := statedir.Ensure(a.cfg.StateDir); err != nil {
 		return err
 	}
+	serving, err := a.readTarget(ctx, cases, override.ExpectServed)
+	if err != nil {
+		return err
+	}
+
 	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadWrite)
 	if err != nil {
 		return err
@@ -439,13 +450,16 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		ids[i] = c.ID
 	}
 	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat}
+	if serving != nil {
+		run.TargetIdentity = &serving.identity
+	}
 	if jm != nil {
 		run.JudgeModel, run.JudgePromptHash = jm.String(), judge.PromptHash()
 	}
 	if run, err = runs.CreateRun(ctx, run); err != nil {
 		return err
 	}
-	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, prices: prices, judge: jm, report: f.report,
+	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, serving: serving, prices: prices, judge: jm, report: f.report,
 		maxCost: a.cfg.Replay.MaxCostUSD, progress: progressLine(a.stderr)})
 }
 
@@ -457,6 +471,7 @@ type session struct {
 	done, judged map[int64]bool // from an earlier execution; nil for a new run
 	client       *provider.Client
 	target       func(model.Case) *provider.Target // where each case is sent; nil: the providers' own APIs
+	serving      *served                           // what the target serves, when it can say; nil otherwise
 	prices       pricing.Table
 	judge        *judge.Model // nil: answers are collected and not judged
 	report       reportFlags
@@ -660,6 +675,23 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	if se.client, se.target, err = a.client(ctx, todo, jm); err != nil {
 		return err
 	}
+	// A run that started against one served model continues against that
+	// model or not at all.
+	if run.TargetIdentity != nil && len(todo) > 0 {
+		if se.serving, err = a.readTarget(ctx, todo, ""); err != nil {
+			return err
+		}
+		switch {
+		case se.serving == nil:
+			return exit.Usagef("run %s was replayed against %s, and what the route is serving now could not be read; nothing was sent", run.ID, defang(run.TargetIdentity.String()))
+		case !se.serving.identity.Equal(*run.TargetIdentity):
+			return exit.Usagef("run %s was replayed against %s, and route %q is now serving %s; a resumed run keeps its model. Nothing was sent",
+				run.ID, defang(run.TargetIdentity.String()), se.serving.route.Name, defang(se.serving.identity.String()))
+		}
+		if err := runs.ServedChanged(ctx, run.ID, nil); err != nil {
+			return err
+		}
+	}
 	if jm != nil && run.JudgeModel == "" {
 		if err := runs.SetJudge(ctx, run.ID, jm.String(), judge.PromptHash()); err != nil {
 			return err
@@ -758,6 +790,8 @@ func (a *app) execute(ctx context.Context, se session) error {
 	switch out.Stopped {
 	case replay.StoppedInterrupted:
 		lead = "interrupted: "
+	case replay.StoppedServedChanged:
+		lead = "the served model changed during the run: "
 	case replay.StoppedBudget:
 		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(se.maxCost), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
@@ -773,6 +807,9 @@ func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (rep
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
 		Progress: se.progress, Headers: a.versionHeaders, Caps: a.accepts(), Compat: run.Compat,
+	}
+	if se.serving != nil {
+		opts.Changed = se.serving.changed(ctx, runs, run.ID)
 	}
 	if se.judge != nil {
 		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,

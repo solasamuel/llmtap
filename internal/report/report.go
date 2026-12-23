@@ -53,6 +53,61 @@ type Report struct {
 	// Skipped are selected cases that were left out of the run because the
 	// model would have rejected them. They are in none of the counts.
 	Skipped []Skipped `json:"skipped,omitempty"`
+	// Served says which model a local server was serving when the cases
+	// were captured and when they were replayed. Nil when neither is known.
+	Served *Served `json:"served,omitempty"`
+}
+
+// Served compares the served identity of the cases with that of the run.
+type Served struct {
+	// Captured are the identities the run's cases were captured under,
+	// most cases first, and Unknown the cases with none.
+	Captured []ServedCases `json:"captured"`
+	Unknown  int           `json:"unknown,omitempty"`
+	// Target is what the run replayed against.
+	Target *model.ServedModel `json:"target,omitempty"`
+	// Same: every case was captured under Target.
+	Same bool `json:"same"`
+	// ChangedTo is what the server was found to be serving instead, when
+	// that changed during the run.
+	ChangedTo *model.ServedModel `json:"changed_to,omitempty"`
+}
+
+// ServedCases is an identity and the number of the run's cases captured
+// under it.
+type ServedCases struct {
+	Identity model.ServedModel `json:"identity"`
+	Cases    int               `json:"cases"`
+}
+
+// served builds the comparison of identities for a run.
+func served(run store.Run, ids []int64, cases map[int64]model.Case) *Served {
+	s := &Served{Captured: []ServedCases{}, Target: run.TargetIdentity, ChangedTo: run.ChangedIdentity}
+	for _, id := range ids {
+		c, ok := cases[id]
+		if !ok || c.ServedModel == nil {
+			s.Unknown++
+			continue
+		}
+		at := -1
+		for i := range s.Captured {
+			if s.Captured[i].Identity.Equal(*c.ServedModel) {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			s.Captured = append(s.Captured, ServedCases{Identity: *c.ServedModel})
+			at = len(s.Captured) - 1
+		}
+		s.Captured[at].Cases++
+	}
+	if s.Target == nil && s.ChangedTo == nil && len(s.Captured) == 0 {
+		return nil
+	}
+	sort.SliceStable(s.Captured, func(i, j int) bool { return s.Captured[i].Cases > s.Captured[j].Cases })
+	s.Same = s.Target != nil && s.Unknown == 0 && len(s.Captured) == 1 && s.Captured[0].Identity.Equal(*s.Target)
+	return s
 }
 
 // Skipped is a case that was not sent, and why.
@@ -214,6 +269,7 @@ func Build(in Input) Report {
 	}
 
 	r.Counts.Cases = len(ids)
+	r.Served = served(run, ids, cases)
 	var lowest *float64
 	for _, id := range ids {
 		c, known := cases[id]

@@ -66,6 +66,12 @@ type Run struct {
 	Totals          Totals  `json:"totals"`
 	// Compat is what the pre-flight check decided before the run started.
 	Compat Compat `json:"compat"`
+	// TargetIdentity is what the run's replay target was serving, read
+	// before the first request; nil when the target cannot say.
+	TargetIdentity *model.ServedModel `json:"target_identity,omitempty"`
+	// ChangedIdentity is what the target was found to be serving instead,
+	// when that changed during the run and stopped it.
+	ChangedIdentity *model.ServedModel `json:"changed_identity,omitempty"`
 }
 
 // Compat records how a run deals with what its model does not accept. It
@@ -214,10 +220,14 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 		}
 		enc = append(enc, string(b))
 	}
-	_, err := r.db.w.ExecContext(ctx, `INSERT INTO runs
-  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2], enc[4])
+	target, err := identityColumn(run.TargetIdentity)
+	if err != nil {
+		return Run{}, fmt.Errorf("store: encode run: %w", err)
+	}
+	_, err = r.db.w.ExecContext(ctx, `INSERT INTO runs
+  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2], enc[4], target)
 	if err != nil {
 		return Run{}, fmt.Errorf("store: create run %s: %w", run.ID, err)
 	}
@@ -265,16 +275,43 @@ func (r *Runs) SetJudge(ctx context.Context, id, judgeModel, promptHash string) 
 	return nil
 }
 
-const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat FROM runs`
+// ServedChanged records that the run's target was found to be serving to
+// instead of what the run started against. nil clears the record, for a
+// run that is resumed against its original target.
+func (r *Runs) ServedChanged(ctx context.Context, id string, to *model.ServedModel) error {
+	if r.db.w == nil {
+		return errReadOnly
+	}
+	col, err := identityColumn(to)
+	if err != nil {
+		return err
+	}
+	res, err := r.db.w.ExecContext(ctx, `UPDATE runs SET changed_identity = ? WHERE id = ?`, col, id)
+	if err != nil {
+		return fmt.Errorf("store: record the served model of run %s: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("run %s: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity, changed_identity FROM runs`
 
 func scanRun(s scanner) (Run, error) {
 	var run Run
 	var started, override, filter, caseIDs, totals, compat string
-	var finished sql.NullString
-	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals, &compat); err != nil {
+	var finished, target, changed sql.NullString
+	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals, &compat, &target, &changed); err != nil {
 		return Run{}, err
 	}
 	var err error
+	if run.TargetIdentity, err = scanIdentity(target); err != nil {
+		return Run{}, fmt.Errorf("run %s: target_identity: %w", run.ID, err)
+	}
+	if run.ChangedIdentity, err = scanIdentity(changed); err != nil {
+		return Run{}, fmt.Errorf("run %s: changed_identity: %w", run.ID, err)
+	}
 	if run.StartedAt, err = parseTime(started); err != nil {
 		return Run{}, fmt.Errorf("run %s: started_at: %w", run.ID, err)
 	}

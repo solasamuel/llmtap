@@ -183,6 +183,12 @@ func Markdown(w io.Writer, r Report) {
 		facts = append(facts, "took "+d)
 	}
 	fmt.Fprintf(w, "%s\n", strings.Join(facts, " · "))
+	servedLines(r.Served, func(line string, warn bool) {
+		if warn {
+			line = "⚠️ " + line
+		}
+		fmt.Fprintf(w, "\n%s\n", cell(strings.ToUpper(line[:1])+line[1:]))
+	})
 	if left := n.NotAttempted; left > 0 {
 		fmt.Fprintf(w, "\n%s not attempted.", Plural(left, "case"))
 		if r.Run.Judged && n.NotJudged > 0 {

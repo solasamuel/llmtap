@@ -36,6 +36,8 @@ const (
 const (
 	StoppedInterrupted = "interrupted"
 	StoppedBudget      = "budget"
+	// StoppedServedChanged: the server began serving another model.
+	StoppedServedChanged = "served_changed"
 )
 
 // costSlack keeps ten replies of one cent from falling a rounding error
@@ -84,6 +86,11 @@ type Options struct {
 	// case in Done but not in Judged is judged from its stored answer.
 	Judged map[int64]bool
 
+	// Changed is called with each answer before it is stored, and reports
+	// whether it shows that the target is no longer what the run started
+	// against. Such an answer is not kept, and no further case starts.
+	Changed func(ctx context.Context, c model.Case, response []byte) bool
+
 	// Progress is called after each case, from one goroutine at a time.
 	Progress func(Progress)
 }
@@ -130,6 +137,7 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 		failed   error
 		spent    float64
 		overCap  bool
+		halted   bool // the target changed under the run
 		progress = Progress{Total: len(o.Cases)}
 	)
 	// A case that has its answer but no verdict is judged from the stored
@@ -187,7 +195,7 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 				// The case was handed over before the reply that reached
 				// the cap was counted: it is not started after all.
 				mu.Lock()
-				stop := overCap
+				stop := overCap || halted
 				mu.Unlock()
 				if stop {
 					continue
@@ -197,6 +205,14 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 					fresh, ok := o.replay(run, j.c)
 					if !ok {
 						continue // abandoned: the case stays without a result
+					}
+					if o.Changed != nil && fresh.Status == store.ResultOK && o.Changed(run, j.c, fresh.Response) {
+						// An answer from another model is not an answer of
+						// this run: the case stays without a result.
+						mu.Lock()
+						halted = true
+						mu.Unlock()
+						continue
 					}
 					err := o.Runs.SaveResult(keep, fresh)
 					mu.Lock()
@@ -255,7 +271,7 @@ dispatch:
 			next = time.Now().Add(interval)
 		}
 		mu.Lock()
-		stop := overCap
+		stop := overCap || halted
 		mu.Unlock()
 		if stop || run.Err() != nil {
 			break
@@ -327,6 +343,8 @@ dispatch:
 		switch {
 		case ctx.Err() != nil:
 			out.Stopped = StoppedInterrupted
+		case halted:
+			out.Stopped = StoppedServedChanged
 		case overCap:
 			out.Stopped = StoppedBudget
 		}

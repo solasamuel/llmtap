@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 51,
+      "done": 52,
       "in_progress": 5,
-      "todo": 25
+      "todo": 24
     },
-    "hours_done": 187.5,
+    "hours_done": 194.5,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4584,7 +4584,7 @@
           "description": "On a local server the model name in a request says little: llama-server ignores it unless it runs in router mode, and two files with the same alias can be different quantisations. A case and a run record which model file, build and chat template actually answered, so a model swap is visible and a replay target can be checked.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.1",
@@ -4620,35 +4620,35 @@
               "title": "Probe client for /props and /v1/models, run off the request path",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.3.2",
               "title": "Identity type, chat-template hash, GGUF hash with cache",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.3.3",
               "title": "served_models table, case and run columns, migrations",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.3.4",
               "title": "--expect-served override and mid-run identity check",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.3.5",
               "title": "served command and report lines",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4659,7 +4659,8 @@
             "TC-246",
             "TC-247",
             "TC-248"
-          ]
+          ],
+          "status_note": "Delivered: internal/probe reads /props and /v1/models, keeps only the base name of the model file, and caches the optional file hash under a key derived from path, size and modification time; the identity is stored per case (served_models table, golden store schema v5) and per run (target_identity and changed_identity, run store v6); replay --expect-served; llmtap served."
         },
         {
           "id": "F14.4",

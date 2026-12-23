@@ -82,6 +82,9 @@ func (g *Golden) ImportCases(ctx context.Context, cases []redact.Redacted) (Impo
 		}
 		defer func() { _ = insert.Close() }()
 		for _, r := range rows {
+			if err := r.resolve(ctx, tx); err != nil {
+				return err
+			}
 			res, err := insert.ExecContext(ctx, r.args...)
 			if err != nil {
 				return err

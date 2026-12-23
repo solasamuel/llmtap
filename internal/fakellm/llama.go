@@ -34,6 +34,9 @@ type Llama struct {
 	// stream_options.include_usage, on a separate final chunk with empty
 	// choices. Timings are on the finish chunk, or on that final chunk.
 	UsageOnFinishChunk bool
+
+	// PropsDelay is how long /props takes to answer.
+	PropsDelay time.Duration
 }
 
 type llamaState struct {
@@ -100,7 +103,7 @@ func (s *Server) llamaReply(r *http.Request, rec Request) (reply *Response, rele
 		return &Response{Body: []byte(mustJSON(map[string]any{
 			"model_path": l.ModelPath, "chat_template": l.ChatTemplate, "build_info": l.Build, "total_slots": l.Slots,
 			"default_generation_settings": map[string]any{"n_ctx": l.Context},
-		}))}, none
+		})), Delay: l.PropsDelay}, none
 	case r.Method == http.MethodGet && r.URL.Path == "/v1/models":
 		var meta any
 		if !l.Loading {

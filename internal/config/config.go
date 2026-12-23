@@ -71,6 +71,18 @@ type Route struct {
 	// StripCredentials removes credential headers from requests forwarded
 	// on this route.
 	StripCredentials bool `yaml:"strip_credentials,omitempty"`
+	// Kind is generic, or llama-server: a server that can be asked which
+	// model it is serving.
+	Kind string `yaml:"kind,omitempty"`
+	// Identity says what more to read about the served model.
+	Identity RouteIdentity `yaml:"identity,omitempty"`
+}
+
+// RouteIdentity is the identity block of a route.
+type RouteIdentity struct {
+	// GGUFSHA256 hashes the model file once and caches the result. It is
+	// slow on a rotational disk.
+	GGUFSHA256 bool `yaml:"gguf_sha256,omitempty"`
 }
 
 // RouteTable is the compiled route table: the configured routes, or the
@@ -106,7 +118,8 @@ func (c *Config) compileRoutes() error {
 		if err != nil {
 			return exit.Usagef("routes[%d].auth: %v", i, err)
 		}
-		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials}
+		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials,
+			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256}
 	}
 	table, err := route.New(routes)
 	if err != nil {

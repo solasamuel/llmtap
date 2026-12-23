@@ -85,6 +85,32 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 	}
 }
 
+// Identify says which model a route's server was serving when it sent a
+// reply carrying the given model and build, or nil when that is not
+// known. It may ask the server, so it is only ever called from a capture
+// worker.
+type Identify func(ctx context.Context, route, replyModel, build string) *model.ServedModel
+
+// Served returns the Handler that records, with each normalised case,
+// the identity of the model that answered. It runs in the capture
+// worker, after the client has its response.
+func Served(identify Identify, next Handler) Handler {
+	if identify == nil {
+		return next
+	}
+	return func(ctx context.Context, ex *Exchange) error {
+		if ex.Case != nil {
+			var reply struct {
+				Model string `json:"model"`
+				Build string `json:"system_fingerprint"`
+			}
+			_ = json.Unmarshal(ex.Response, &reply) // fields of another type are simply not seen
+			ex.Case.ServedModel = identify(ctx, ex.Route, reply.Model, reply.Build)
+		}
+		return next(ctx, ex)
+	}
+}
+
 // decodeBody undoes the response's Content-Encoding on the captured copy.
 // The proxy narrows Accept-Encoding so that an upstream honouring it only
 // ever sends gzip or identity; anything else cannot be read and is skipped.
