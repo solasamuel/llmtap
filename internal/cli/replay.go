@@ -286,6 +286,11 @@ func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
 // one is sent. It refuses, before anything is sent, if a credential they
 // need is missing or a case has nowhere to go.
 func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (*provider.Client, func(model.Case) *provider.Target, error) {
+	// Where everything would go is checked first: a refusal for that
+	// reason comes before any question of credentials.
+	if err := a.checkEgress(ctx, cases, cases, jm); err != nil {
+		return nil, nil, err
+	}
 	d, err := a.dispatch(cases)
 	if err != nil {
 		return nil, nil, err
@@ -310,6 +315,10 @@ func (a *app) providerClient(ctx context.Context, own []model.Case, jm *judge.Mo
 		need[jm.Provider] += 0
 	}
 	c := &provider.Client{BaseURL: map[string]*url.URL{}, Keys: map[string]string{}, Bearer: map[string]bool{}, Timeout: a.cfg.Replay.Timeout}
+	if a.cfg.EgressPolicy().LocalOnly {
+		// Every connection is checked again where it is dialled.
+		c.HTTP = provider.HTTPClient(a.dialer(true).Guard)
+	}
 	if _, needed := need["anthropic"]; needed {
 		// Looked for only when needed: it may mean running the ant CLI.
 		cred, _ := a.claudeCredential(ctx)
@@ -414,6 +423,11 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	routeJudge := jm != nil && jm.Route != ""
 	if f.dryRun {
+		// A replay that may not go where it is pointed is refused as a
+		// dry run too: the dry run says what the real one would do.
+		if err := a.checkEgress(ctx, cases, cases, jm); err != nil {
+			return err
+		}
 		if routeJudge && f.strictJudge && warning != "" {
 			return exit.Usagef("%s (refused by --strict-judge)", warning)
 		}

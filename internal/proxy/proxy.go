@@ -7,6 +7,7 @@ package proxy
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/solasamuel/llmtap/internal/capture"
+	"github.com/solasamuel/llmtap/internal/egress"
 	"github.com/solasamuel/llmtap/internal/logging"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/route"
@@ -157,6 +159,7 @@ func New(o Options) http.Handler {
 			pd := &pending{ctx: r.Context(), ex: &capture.Exchange{
 				Provider:  provider,
 				Route:     rt.Name,
+				Private:   rt.Private,
 				Method:    r.Method,
 				Path:      path,
 				Header:    o.Headers(r.Header),
@@ -246,6 +249,15 @@ func (p *proxy) badGateway(w http.ResponseWriter, r *http.Request, err error) {
 	host := ""
 	if m.route.Upstream != nil {
 		host = m.route.Upstream.Host
+	}
+	var refused *egress.Refused
+	if errors.As(err, &refused) {
+		// Nothing was sent. The log says which route and which host, and
+		// nothing of the request.
+		p.o.Counters.Skipped(capture.SkipEgressRefused)
+		p.o.Log.Warn("egress refused", "route", m.route.Name, "host", refused.Host)
+		writeError(w, http.StatusBadGateway, "llmtap_egress_refused", "llmtap did not connect to the upstream of route "+m.route.Name+": its address is not local, and egress is local-only")
+		return
 	}
 	p.o.Log.Warn("upstream unreachable", "route", m.route.Name, "upstream", host, "error", err.Error())
 	writeError(w, http.StatusBadGateway, "llmtap_upstream_unreachable", "llmtap could not reach the upstream "+host+": "+err.Error())

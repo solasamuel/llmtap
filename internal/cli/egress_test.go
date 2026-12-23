@@ -16,6 +16,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/fakellm"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 // testNet stands in for the resolver and for the network beyond this
@@ -252,6 +253,48 @@ func TestLocalOnlyRefusesAtDialTime(t *testing.T) {
 	}
 }
 
+// AC14.7.1: a judge call refused when it is dialled is that case's judge
+// error, and says egress_refused; the answers are kept.
+func TestLocalOnlyRefusesAJudgeAtDialTime(t *testing.T) {
+	world := installNet(t, map[string]string{"judge.test": "127.0.0.1"})
+	local := fakellm.New(t)
+	config := fmt.Sprintf("egress: local-only\nroutes:\n  - {name: local, prefix: /local, upstream: %q, auth: none}\n  - {name: judge, prefix: /judge, upstream: %q, auth: none}\n", local.URL, named(local, "judge.test"))
+	s := startRouted(t, config, nil)
+	if code := s.post("/local/v1/chat/completions", `{"model":"qwen-local","messages":[{"role":"user","content":"one"}]}`, nil); code != 200 {
+		t.Fatalf("status %d", code)
+	}
+	s.settle(1)
+	s.stop()
+	sent := len(local.Requests())
+
+	// The replayed answer differs from the captured one, so the judge
+	// is asked. The pre-flight sees a local address, the dial a hosted one.
+	local.Respond(judgeScript())
+	world.moves("judge.test", "203.0.113.9", 1)
+	code, stdout, stderr := runFor(t, noEnv, "replay", "--config", s.config, "--store", s.store, "--state-dir", s.state, "--baseline", "--judge", "--judge-model", "route:judge/qwen-local", "--log-format", "json")
+	if code != exit.Runtime {
+		t.Fatalf("exit %d, want 3\n%s\n%s", code, stdout, stderr)
+	}
+	rig := &replayRig{t: t, state: s.state}
+	stored, results := rig.last()
+	if len(results) != 1 || results[0].Status != store.ResultOK {
+		t.Fatalf("results: %+v", results)
+	}
+	verdicts := rig.verdicts(stored.ID)
+	if v := verdicts[results[0].CaseID]; v.Status != store.VerdictJudgeError || !strings.Contains(v.Reason, "egress_refused") {
+		t.Errorf("verdicts: %+v", verdicts)
+	}
+	if !strings.Contains(stderr, "egress refused") || !strings.Contains(stderr, `"route":"judge"`) || !strings.Contains(stderr, `"host":"judge.test"`) {
+		t.Errorf("the refusal is not logged with its route and host:\n%s", stderr)
+	}
+	if got := len(local.Requests()) - sent; got != 1 {
+		t.Errorf("%d requests reached the server, want the replayed case alone", got)
+	}
+	if left := world.left(); len(left) != 0 {
+		t.Errorf("connections were attempted beyond this machine: %v", left)
+	}
+}
+
 // startRoutedIn runs record again over the store and state of an earlier
 // session.
 func startRoutedIn(t *testing.T, earlier *routedSession, config string) *routedSession {
@@ -320,6 +363,20 @@ func TestPrivateCasesStayPrivate(t *testing.T) {
 	// Where they came from, they can go again.
 	if code, _, stderr := replay(nil); code != exit.OK {
 		t.Errorf("private cases back to their own route: exit %d\n%s", code, stderr)
+	}
+	// The answers of that run are no more to be judged by a hosted judge
+	// than the cases were, and a dry run says the same as the real one.
+	stored, _ := (&replayRig{t: t, state: s.state}).last()
+	sent = len(local.Requests())
+	code, _, stderr = runFor(t, envOf(map[string]string{"ANTHROPIC_API_KEY": replayAnthropicKey}), "judge", stored.ID, "--config", s.config, "--store", s.store, "--state-dir", s.state, "--judge-model", "anthropic:claude-haiku-5-5")
+	if code != exit.Usage || !strings.Contains(stderr, "private") || !strings.Contains(stderr, "anthropic:claude-haiku-5-5") {
+		t.Errorf("judging a run of private cases with a hosted judge: exit %d\n%s", code, stderr)
+	}
+	if code, _, stderr = replay(nil, "--route", "pub", "--dry-run"); code != exit.Usage || !strings.Contains(stderr, "private") {
+		t.Errorf("a dry run of private cases to a hosted route: exit %d\n%s", code, stderr)
+	}
+	if len(local.Requests()) != sent {
+		t.Errorf("%d requests were sent before the refusals", len(local.Requests())-sent)
 	}
 
 	fixtures := filepath.Join(t.TempDir(), "cases.jsonl")

@@ -12,19 +12,20 @@ import (
 type SkipReason int
 
 const (
-	SkipStatus      SkipReason = iota // response was not 2xx
-	SkipEndpoint                      // not a generation endpoint
-	SkipAborted                       // client disconnected mid-response
-	SkipOversized                     // body exceeded the capture cap
-	SkipUndecodable                   // content encoding could not be decoded
-	SkipIncomplete                    // stream ended without its terminal event
-	SkipUnsupported                   // adapter does not support the request
-	SkipFiltered                      // left out by the session's capture filter
-	SkipNoRoute                       // no route matched the path; refused, not forwarded
+	SkipStatus        SkipReason = iota // response was not 2xx
+	SkipEndpoint                        // not a generation endpoint
+	SkipAborted                         // client disconnected mid-response
+	SkipOversized                       // body exceeded the capture cap
+	SkipUndecodable                     // content encoding could not be decoded
+	SkipIncomplete                      // stream ended without its terminal event
+	SkipUnsupported                     // adapter does not support the request
+	SkipFiltered                        // left out by the session's capture filter
+	SkipNoRoute                         // no route matched the path; refused, not forwarded
+	SkipEgressRefused                   // the upstream's address is not local and egress is local-only; not forwarded
 	numSkipReasons
 )
 
-var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported", "filter", "no_route"}
+var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported", "filter", "no_route", "egress_refused"}
 
 func (r SkipReason) String() string { return skipNames[r] }
 

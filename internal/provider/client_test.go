@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/solasamuel/llmtap/internal/egress"
-	"github.com/solasamuel/llmtap/internal/fakellm"
 	"net"
 	"net/netip"
+
+	"github.com/solasamuel/llmtap/internal/egress"
+	"github.com/solasamuel/llmtap/internal/fakellm"
 )
 
 var ctx = context.Background()

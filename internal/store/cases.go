@@ -76,10 +76,10 @@ func parseTime(s string) (time.Time, error) {
 
 const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
   headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings, served_model`
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings, served_model, egress`
 
 // casePlaceholders has one placeholder for each of caseColumns.
-const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 const insertCase = `INSERT INTO cases (` + caseColumns + `)
 VALUES (` + casePlaceholders + `)
@@ -88,7 +88,7 @@ RETURNING id, hit_count`
 
 // row is a case in the form it is stored.
 type row struct {
-	args []any // in caseColumns order; the last is the served identity's row id
+	args []any // in caseColumns order; servedArg is the served identity's row id
 	// served is the identity the case was captured under. Its row id is
 	// found, or made, inside the transaction that stores the case.
 	served *model.ServedModel
@@ -103,7 +103,7 @@ func (r *row) resolve(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	r.args[len(r.args)-1] = id
+	r.args[len(r.args)-2] = id // served_model; the egress marker follows it
 	return nil
 }
 
@@ -151,12 +151,20 @@ func toRow(c model.Case, tags []string) (row, error) {
 		strings.ContainsAny(s.FileBase, `/\`) || !hexOrEmpty(s.ChatTemplateSHA256) || !hexOrEmpty(s.GGUFSHA256)) {
 		return row{}, errors.New("store: a served identity holds a name, a file name without a directory, a build and hashes in hex")
 	}
+	egress := "any"
+	switch c.Egress {
+	case "", "any":
+	case model.EgressLocal:
+		egress = model.EgressLocal
+	default:
+		return row{}, errors.New("store: a case's egress marker is local, or nothing")
+	}
 	return row{served: c.ServedModel, args: []any{
 		c.RequestHash, c.Copy, formatTime(c.CapturedAt), c.Provider, c.Endpoint, c.Model,
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
 		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
-		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings, nil,
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings, nil, egress,
 	}}, nil
 }
 
@@ -303,7 +311,8 @@ func scanCase(s scanner) (model.Case, error) {
 		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs}, usage.dest()...)
 	var timings, served sql.NullString
 	var servedRow sql.NullInt64
-	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings, &servedRow, &served)...)
+	var egress string
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings, &servedRow, &egress, &served)...)
 	if err != nil {
 		return model.Case{}, err
 	}
@@ -319,6 +328,9 @@ func scanCase(s scanner) (model.Case, error) {
 	usage.into(&c.Usage)
 	if c.Route == model.DefaultRoute {
 		c.Route = "" // the default route is the zero value; see Case.RouteName
+	}
+	if egress == model.EgressLocal {
+		c.Egress = model.EgressLocal // any is the zero value
 	}
 	if c.CapturedAt, err = parseTime(at); err != nil {
 		return model.Case{}, fmt.Errorf("case %d: captured_at: %w", c.ID, err)

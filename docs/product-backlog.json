@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 55,
+      "done": 56,
       "in_progress": 5,
-      "todo": 21
+      "todo": 20
     },
-    "hours_done": 211.0,
+    "hours_done": 216.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4874,7 +4874,7 @@
           "description": "Some traffic must not leave the machine: anything from the vault, journal or finance notes. A mode in which llmtap cannot connect to anything that is not local (loopback, private or explicitly allowed), enforced where connections are made, and a marker on private cases that holds in every mode.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.1",
@@ -4905,28 +4905,28 @@
               "title": "Dialer with address check, used by every transport; environment proxy off",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.7.2",
               "title": "Start-up and pre-replay validation",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.7.3",
               "title": "egress column, migration, export and import",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.7.4",
               "title": "Black-box egress tests",
               "estimate_hours": 1.0,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4935,7 +4935,8 @@
             "TC-263",
             "TC-264",
             "TC-265"
-          ]
+          ],
+          "status_note": "Done. internal/egress holds the policy and the checking dialler; every outbound transport (proxy, replay and judge client, identity probe) goes through it in local-only mode. Golden store schema v6 adds cases.egress."
         }
       ]
     },
