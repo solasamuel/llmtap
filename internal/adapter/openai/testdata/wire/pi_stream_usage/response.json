@@ -1,0 +1,41 @@
+{
+  "id": "chatcmpl-pi-1",
+  "object": "chat.completion",
+  "created": 1798100000,
+  "model": "qwen3.5-4b-q4_k_m.gguf",
+  "system_fingerprint": "b13556-07fd344e1",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_pi_read_1",
+            "type": "function",
+            "function": {
+              "name": "read",
+              "arguments": "{\"path\":\"notes/today.md\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 412,
+    "completion_tokens": 18,
+    "total_tokens": 430
+  },
+  "timings": {
+    "cache_n": 0,
+    "prompt_n": 412,
+    "prompt_ms": 10300.0,
+    "prompt_per_second": 40.0,
+    "predicted_n": 18,
+    "predicted_ms": 4500.0,
+    "predicted_per_second": 4.0
+  }
+}

@@ -10,7 +10,7 @@ import (
 )
 
 // documents are the pages whose commands must exist.
-var documents = []string{"README.md", "SECURITY.md", "CHANGELOG.md", "docs/ci.md", "docs/agents.md", "skills/llmtap/SKILL.md"}
+var documents = []string{"README.md", "SECURITY.md", "CHANGELOG.md", "docs/ci.md", "docs/agents.md", "docs/pi.md", "skills/llmtap/SKILL.md"}
 
 var (
 	fence      = regexp.MustCompile("(?s)```[a-z]*\n(.*?)```")

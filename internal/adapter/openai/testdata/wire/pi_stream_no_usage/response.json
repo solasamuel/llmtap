@@ -1,0 +1,16 @@
+{
+  "id": "chatcmpl-pi-2",
+  "object": "chat.completion",
+  "created": 1798100060,
+  "model": "qwen3.5-4b-q4_k_m.gguf",
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": "It lists two things: water the plants, and call the bank."
+      },
+      "finish_reason": "stop"
+    }
+  ]
+}
