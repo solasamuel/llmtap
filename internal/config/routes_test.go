@@ -169,3 +169,31 @@ replay:
 		}
 	}
 }
+
+// AC14.6.3, AC14.6.4: the judge's token budget and the agreement that
+// --strict-judge requires are read and checked; the default requirement
+// is 12 of the 14 labelled pairs.
+func TestLocalJudgeSettings(t *testing.T) {
+	cfg, err := loadYAML(t, `upstream: "http://127.0.0.1:1"`, nil)
+	if err != nil || cfg.Judge.BudgetTokens != 0 || cfg.Judge.MinAgreement != 12 {
+		t.Fatalf("defaults: %+v, %v", cfg.Judge, err)
+	}
+	cfg, err = loadYAML(t, `routes:
+  - {name: local, prefix: /local, upstream: "http://127.0.0.1:8080", kind: llama-server}
+judge:
+  model: route:local
+  budget_tokens: 3000
+  min_agreement: 11`, nil)
+	if err != nil || cfg.Judge.Model != "route:local" || cfg.Judge.BudgetTokens != 3000 || cfg.Judge.MinAgreement != 11 {
+		t.Fatalf("set: %+v, %v", cfg.Judge, err)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"negative budget":    {"judge:\n  budget_tokens: -1", "judge.budget_tokens"},
+		"negative agreement": {"judge:\n  min_agreement: -1", "judge.min_agreement"},
+	} {
+		_, err := loadYAML(t, "upstream: \"http://127.0.0.1:1\"\n"+tc.yaml, nil)
+		if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error %v, want exit 2 naming %s", name, err, tc.want)
+		}
+	}
+}
