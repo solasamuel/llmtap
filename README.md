@@ -301,6 +301,15 @@ routes:
 
 A local model served by llama-server (llama.cpp) is recorded through the OpenAI adapter. Its `timings` (prompt and output tokens with the time each took) are stored with the case and with each replayed answer, whether a stream carries them on its last content chunk or on a separate usage chunk; `llmtap cases show` prints them. `reasoning_content` is stored as thinking, which the judge is never shown. A case records the model the request asked for, not the file name llama-server answers with.
 
+On a local server the model name in a request says little: a single-model llama-server ignores it, and one alias can stand for several files. A route marked `kind: llama-server` is asked what it is serving (`GET /props` and `GET /v1/models`) when `record` starts, and again when a reply shows another model or build. The asking is done by the capture worker, never while a client waits. Each case stores the identity it was captured under: served name, model file name, file size, parameter count, build and the SHA-256 of the chat template. The directory of the model file is never stored or logged. With `identity: {gguf_sha256: true}` on the route the model file is hashed too, once, and the hash is cached in the state directory.
+
+```sh
+llmtap served                                  # what each llama-server route serves now, and what the cases were captured under
+llmtap replay --expect-served model-q8.gguf    # the change under test is the model behind the server
+```
+
+`--expect-served NAME|SHA256` is an override of its own: the requests are sent as captured, and replay first checks that the route is serving the named model (by served name, file name or file hash). It exits 2, sending nothing, if the server is serving something else or the very model the cases were captured under. Every run on a llama-server route records what it replayed against, and the report prints both identities. If the server starts serving another model during a run, the answer that showed it is not kept, no further case starts and the run is incomplete (exit 3); `--resume` continues it once the original model is back.
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

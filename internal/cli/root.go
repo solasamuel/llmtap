@@ -122,6 +122,7 @@ func (a *app) rootCmd() *cobra.Command {
 		a.recordCmd(),
 		a.replayCmd(),
 		a.casesCmd(),
+		a.servedCmd(),
 		a.promptsCmd(),
 		a.statsCmd(),
 		a.exportCmd(),

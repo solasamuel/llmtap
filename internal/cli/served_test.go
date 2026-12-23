@@ -173,6 +173,25 @@ func TestOnlyLlamaServerRoutesAreProbed(t *testing.T) {
 	if c := shownCase(t, s.store, 1); c.ServedModel != nil {
 		t.Errorf("an identity from a server that gave none: %+v", c.ServedModel)
 	}
+
+	// A route with a credential of its own asks with that credential.
+	keyed := fakellm.New(t)
+	keyed.ServeLlama(llamaA())
+	key := "local-" + "llama-key"
+	config := strings.Replace(llamaConfig(keyed, ""), "auth: none", "auth: env:LOCAL_LLAMA_KEY", 1)
+	s = startRouted(t, config, map[string]string{"LOCAL_LLAMA_KEY": key})
+	s.ask("one")
+	if logs := s.stop(); strings.Contains(logs, key) {
+		t.Error("the route's key was logged")
+	}
+	for _, r := range keyed.Requests() {
+		if r.Method == "GET" && r.Header.Get("Authorization") != "Bearer "+key {
+			t.Errorf("%s was asked without the route's credential", r.Path)
+		}
+	}
+	if c := shownCase(t, s.store, 1); fileOf(c) != "q4.gguf" {
+		t.Errorf("identity %+v", c.ServedModel)
+	}
 }
 
 // TC-245: cases point at the identity they were captured under, the run
@@ -258,7 +277,7 @@ func TestExpectServed(t *testing.T) {
 		t.Errorf("%d requests sent, run %s", sent, run.Status)
 	}
 	// The expectation may also be the served name.
-	if code, _, stderr := s.replay("--expect-served", "qwen3.5-4b", "--dry-run"); code != exit.OK {
+	if code, _, stderr := s.replay("--expect-served", "qwen3.5-4b"); code != exit.OK {
 		t.Errorf("expectation by served name: exit %d\n%s", code, stderr)
 	}
 
@@ -329,12 +348,15 @@ func TestExpectServedNeedsALlamaServerRoute(t *testing.T) {
 	}
 }
 
+// canonicalJSON is a request body with its keys in order and without
+// "stream": a replay is never streamed, and says so in every request.
 func canonicalJSON(t *testing.T, raw []byte) string {
 	t.Helper()
-	var v any
+	var v map[string]any
 	if err := json.Unmarshal(raw, &v); err != nil {
 		t.Fatalf("%v: %s", err, raw)
 	}
+	delete(v, "stream")
 	out, _ := json.Marshal(v)
 	return string(out)
 }

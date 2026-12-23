@@ -178,7 +178,7 @@ func (a *app) newRoutedCapture(routes *route.Table, counters *capture.Counters, 
 	if err := filter.Validate(); err != nil {
 		return nil, proxy.Options{}, exit.Usagef("capture filter: %v", err)
 	}
-	process := capture.NewProcessor(providers, capture.Filtered(filter, capture.Redact(engine, sink)), maxDecodedFactor*a.cfg.Capture.MaxBytes)
+	process := capture.NewProcessor(providers, capture.Served(a.identify(routes), capture.Filtered(filter, capture.Redact(engine, sink))), maxDecodedFactor*a.cfg.Capture.MaxBytes)
 	hosts := map[string]string{}
 	for _, r := range routes.Routes() {
 		hosts[r.Name] = r.Upstream.Host

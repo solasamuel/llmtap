@@ -75,25 +75,28 @@ func parseWhen(flag, v string, now time.Time) (time.Time, error) {
 // measures it, with previews of what was said. `cases show ID --json`
 // prints a case in full.
 type listedCase struct {
-	ID            int64       `json:"id"`
-	CapturedAt    time.Time   `json:"captured_at"`
-	Provider      string      `json:"provider"`
-	Endpoint      string      `json:"endpoint"`
-	Route         string      `json:"route"` // the route it came through; "default" without a route table
-	Model         string      `json:"model"`
-	Platform      string      `json:"platform,omitempty"` // the cloud platform it was captured through, if any
-	PromptFP      string      `json:"prompt_fp"`
-	RequestHash   string      `json:"request_hash"`
-	Copy          int         `json:"copy"`
-	Stream        bool        `json:"stream"`
-	HitCount      int         `json:"hit_count"`
-	Tags          []string    `json:"tags"`
-	LatencyMs     int64       `json:"latency_ms"`
-	TTFBMs        int64       `json:"ttfb_ms"`
-	Usage         model.Usage `json:"usage"`
-	CostUSD       *float64    `json:"cost_usd"` // null: the model's price is unknown
-	InputPreview  string      `json:"input_preview"`
-	OutputPreview string      `json:"output_preview"`
+	ID         int64     `json:"id"`
+	CapturedAt time.Time `json:"captured_at"`
+	Provider   string    `json:"provider"`
+	Endpoint   string    `json:"endpoint"`
+	Route      string    `json:"route"` // the route it came through; "default" without a route table
+	// ServedModel is what the server was serving when the case was
+	// captured; null when the route could not say.
+	ServedModel   *model.ServedModel `json:"served_model"`
+	Model         string             `json:"model"`
+	Platform      string             `json:"platform,omitempty"` // the cloud platform it was captured through, if any
+	PromptFP      string             `json:"prompt_fp"`
+	RequestHash   string             `json:"request_hash"`
+	Copy          int                `json:"copy"`
+	Stream        bool               `json:"stream"`
+	HitCount      int                `json:"hit_count"`
+	Tags          []string           `json:"tags"`
+	LatencyMs     int64              `json:"latency_ms"`
+	TTFBMs        int64              `json:"ttfb_ms"`
+	Usage         model.Usage        `json:"usage"`
+	CostUSD       *float64           `json:"cost_usd"` // null: the model's price is unknown
+	InputPreview  string             `json:"input_preview"`
+	OutputPreview string             `json:"output_preview"`
 }
 
 // caseList is the whole of `llmtap cases --json`.
@@ -134,7 +137,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), Model: c.Model, Platform: c.Canonical.Platform,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), ServedModel: c.ServedModel, Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -382,6 +385,9 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
 	fmt.Fprintf(tw, "route\t%s\n", c.RouteName())
+	if c.ServedModel != nil {
+		fmt.Fprintf(tw, "served model\t%s\n", defang(c.ServedModel.String()))
+	}
 	fmt.Fprintf(tw, "prompt\t%s\n", c.PromptFP)
 	fmt.Fprintf(tw, "request hash\t%s\n", c.RequestHash)
 	fmt.Fprintf(tw, "seen\t%d time(s), streamed: %s\n", c.HitCount, stream)

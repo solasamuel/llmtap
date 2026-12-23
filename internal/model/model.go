@@ -58,6 +58,9 @@ type Case struct {
 	// Timings are the prefill and decode figures the server reported for
 	// this response, or nil when it reported none.
 	Timings *Timings `json:"timings,omitempty"`
+	// ServedModel is what the server was serving when the case was
+	// captured, for a route that can say; nil when unknown.
+	ServedModel *ServedModel `json:"served_model,omitempty"`
 }
 
 // Timings is what a server says about how long a response took to
@@ -271,6 +274,11 @@ type Override struct {
 	PromptPatch []Patch        `json:"prompt_patch,omitempty"` // find and replace inside the system prompt
 	Model       *string        `json:"model,omitempty"`        // replaces the model
 	Params      map[string]any `json:"params,omitempty"`       // merged per key; a nil value deletes the key
+	// ExpectServed names the model a local server must be serving: its
+	// served name, its file name or the SHA-256 of its file. The change
+	// under test is then the model behind the server, and the requests
+	// are sent as captured.
+	ExpectServed string `json:"expect_served,omitempty"`
 }
 
 // Patch replaces every occurrence of Find in the system prompt.
@@ -281,7 +289,7 @@ type Patch struct {
 
 // IsZero reports whether the override changes nothing.
 func (o Override) IsZero() bool {
-	return o.Prompt == nil && len(o.PromptPatch) == 0 && o.Model == nil && len(o.Params) == 0
+	return o.Prompt == nil && len(o.PromptPatch) == 0 && o.Model == nil && len(o.Params) == 0 && o.ExpectServed == ""
 }
 
 // reservedParams are request fields that a parameter override must not

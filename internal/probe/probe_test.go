@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,16 +32,14 @@ func sum(s string) string {
 }
 
 // llamaServer answers /props and /v1/models with the given bodies.
-func llamaServer(t *testing.T, props, models func() string) (*url.URL, *atomic.Int64) {
+func llamaServer(t *testing.T, props, models string) *url.URL {
 	t.Helper()
-	var reads atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/props":
-			reads.Add(1)
-			_, _ = w.Write([]byte(props()))
+			_, _ = w.Write([]byte(props))
 		case "/v1/models":
-			_, _ = w.Write([]byte(models()))
+			_, _ = w.Write([]byte(models))
 		default:
 			http.NotFound(w, r)
 		}
@@ -52,7 +49,7 @@ func llamaServer(t *testing.T, props, models func() string) (*url.URL, *atomic.I
 	if err != nil {
 		t.Fatal(err)
 	}
-	return u, &reads
+	return u
 }
 
 // TC-242: the identity is the served name, the file's base name, its
@@ -91,7 +88,7 @@ func TestIdentityIsParsedWithoutTheDirectory(t *testing.T) {
 
 	// Read over HTTP, with every log line kept.
 	var logs bytes.Buffer
-	u, _ := llamaServer(t, func() string { return propsBody }, func() string { return modelsBody })
+	u := llamaServer(t, propsBody, modelsBody)
 	r := &Reader{Log: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))}
 	read, err := r.Read(context.Background(), u)
 	if err != nil {
@@ -172,7 +169,7 @@ func TestModelFileHashIsCached(t *testing.T) {
 	}
 	var logs bytes.Buffer
 	props := strings.Replace(propsBody, "/home/someone/models/q.gguf", locked, 1)
-	u, _ := llamaServer(t, func() string { return props }, func() string { return modelsBody })
+	u := llamaServer(t, props, modelsBody)
 	r := &Reader{StateDir: state, HashFile: true, Log: slog.New(slog.NewTextHandler(&logs, nil))}
 	for range 2 {
 		read, err := r.Read(context.Background(), u)
@@ -189,7 +186,7 @@ func TestModelFileHashIsCached(t *testing.T) {
 
 	// A readable file is hashed into the identity.
 	props = strings.Replace(propsBody, "/home/someone/models/q.gguf", path, 1)
-	u, _ = llamaServer(t, func() string { return props }, func() string { return modelsBody })
+	u = llamaServer(t, props, modelsBody)
 	read, err := r.Read(context.Background(), u)
 	if err != nil || read.Identity.GGUFSHA256 != sum("other bytes") {
 		t.Errorf("hashed identity %+v, %v", read.Identity, err)

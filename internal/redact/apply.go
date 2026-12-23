@@ -110,6 +110,15 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 		}
 	}
 
+	// What a server calls itself is text from outside like any other.
+	if c.ServedModel != nil {
+		served := *c.ServedModel
+		served.ServedName, _ = e.text(served.ServedName, found, maxDepth)
+		served.FileBase, _ = e.text(served.FileBase, found, maxDepth)
+		served.Build, _ = e.text(served.Build, found, maxDepth)
+		out.ServedModel = &served
+	}
+
 	// Tags are free text that a person may have typed into a fixture file.
 	out.Tags = nil
 	for _, tag := range c.Tags {

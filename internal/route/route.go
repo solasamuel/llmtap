@@ -68,7 +68,22 @@ type Route struct {
 	// StripCredentials removes credential headers from requests forwarded
 	// on this route.
 	StripCredentials bool
+	// Kind says what server the route leads to: KindGeneric, or
+	// KindLlamaServer, which can be asked what it is serving.
+	Kind string
+	// HashModelFile adds the SHA-256 of the model file to the identity of
+	// a llama-server route.
+	HashModelFile bool
 }
+
+// The kinds of server a route can lead to.
+const (
+	KindGeneric     = "generic"
+	KindLlamaServer = "llama-server"
+)
+
+// LlamaServer reports whether the route leads to a llama-server.
+func (r Route) LlamaServer() bool { return r.Kind == KindLlamaServer }
 
 // Table is a compiled route table.
 type Table struct {
@@ -127,6 +142,16 @@ func New(routes []Route) (*Table, error) {
 		default:
 			return nil, &FieldError{field("auth"), "must be none or env:VARIABLE"}
 		}
+		switch r.Kind {
+		case "":
+			routes[i].Kind = KindGeneric
+		case KindGeneric, KindLlamaServer:
+		default:
+			return nil, &FieldError{field("kind"), fmt.Sprintf("%q must be %s or %s", r.Kind, KindGeneric, KindLlamaServer)}
+		}
+		if r.HashModelFile && r.Kind != KindLlamaServer {
+			return nil, &FieldError{field("identity.gguf_sha256"), "needs kind: " + KindLlamaServer}
+		}
 	}
 	t := &Table{declared: append([]Route(nil), routes...), routes: append([]Route(nil), routes...)}
 	sort.SliceStable(t.routes, func(i, j int) bool { return len(t.routes[i].Prefix) > len(t.routes[j].Prefix) })
@@ -136,7 +161,7 @@ func New(routes []Route) (*Table, error) {
 // Single is the table of a configuration without routes: one route,
 // named default, with prefix /, to upstream.
 func Single(upstream *url.URL) *Table {
-	r := Route{Name: DefaultName, Prefix: "/", Upstream: upstream}
+	r := Route{Name: DefaultName, Prefix: "/", Upstream: upstream, Kind: KindGeneric}
 	return &Table{routes: []Route{r}, declared: []Route{r}, implicit: true}
 }
 

@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 193,
-      "not_run": 106
+      "passed": 200,
+      "not_run": 99
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4252,7 +4252,8 @@
       "automated": true,
       "procedure": "Parse recorded-shape /props and /v1/models bodies whose model_path is /home/someone/models/q.gguf, including a /v1/models with meta null.",
       "expected": "Identity has served name, base name q.gguf, size, parameter count, build and chat-template hash; meta null gives unknown size and parameters; the string /home/someone appears nowhere in the result, the store or the logs.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/probe TestIdentityIsParsedWithoutTheDirectory; internal/store TestStoreFileHoldsNoModelDirectory"
     },
     {
       "id": "TC-243",
@@ -4268,7 +4269,8 @@
       "automated": true,
       "procedure": "Record through a fake llama-server, change its served model and build mid-session, and measure client latency on the exchange that reveals the change.",
       "expected": "The next cases carry the new identity; the exchange that revealed the change is not delayed by the probe; one extra /props request is made.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestServedIdentityFollowsTheServer, TestOnlyLlamaServerRoutesAreProbed; internal/probe TestWatcherReadsAgainOnlyOnChange"
     },
     {
       "id": "TC-244",
@@ -4284,7 +4286,8 @@
       "automated": true,
       "procedure": "Hash a test file twice, touch it and hash again; then point the identity at a file with mode 000.",
       "expected": "Second hash read from cache; touched file hashed again; unreadable file gives an empty hash and one warning, and record continues.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/probe TestModelFileHashIsCached"
     },
     {
       "id": "TC-245",
@@ -4300,7 +4303,8 @@
       "automated": true,
       "procedure": "Capture cases under identity A, switch the fake to identity B, replay with --expect-served B, render the report.",
       "expected": "Cases point at A, the run at B; the report prints both names, files and builds.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestRunRecordsItsTargetIdentity; internal/store TestCasesKeepTheirServedIdentity, TestRunKeepsItsTargetIdentity; internal/report TestReportPrintsCapturedAndTargetIdentity"
     },
     {
       "id": "TC-246",
@@ -4316,7 +4320,8 @@
       "automated": true,
       "procedure": "Replay cases captured under A with --expect-served B against a server serving B, then serving C, then serving A.",
       "expected": "B: requests sent unchanged, run complete. C: exit 2, nothing sent. A: exit 2 saying nothing changed.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestExpectServed, TestExpectServedNeedsALlamaServerRoute; internal/model TestServedModelMatchesAndCompares"
     },
     {
       "id": "TC-247",
@@ -4332,7 +4337,8 @@
       "automated": true,
       "procedure": "Replay 10 cases against a fake that switches identity after the third response.",
       "expected": "No case starts after the change is seen; the run is incomplete; exit 3; the report names both identities.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestServedChangeStopsTheRun"
     },
     {
       "id": "TC-248",
@@ -4348,7 +4354,8 @@
       "automated": true,
       "procedure": "Run llmtap served and served --json with one llama-server route, one hosted route and a store holding cases under two identities.",
       "expected": "The llama-server route's identity and the two stored identities with counts are printed; the hosted route receives no request.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestServedCommand"
     },
     {
       "id": "TC-249",

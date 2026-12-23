@@ -26,6 +26,7 @@ The first release, 0.1.0, will be cut from this section.
 - Claude traffic through Amazon Bedrock, Vertex AI, Microsoft Foundry and Claude Platform on AWS is recorded as Claude API cases; `replay --model-map` replays it against the Claude API.
 - `routes:` in `llmtap.yaml`: several upstreams behind one listener, chosen by path prefix from a table fixed at start-up. Each case records its route, `replay` sends it back there with the route's credential source (`auth: none` or `auth: env:VARIABLE`), and `--route` sends every case through one route. `strip_credentials` keeps credential headers from a route's upstream. The golden store moves to schema v3.
 - llama-server support in the OpenAI adapter: `timings` are parsed and stored with each case and each replayed answer (golden store schema v4, run store v5), both stream layouts for usage reassemble, and `reasoning_content` is kept as thinking that the judge never sees.
+- Served-model identity for routes of `kind: llama-server`: read from `/props` and `/v1/models` off the request path, stored with each case and each run (golden store schema v5, run store v6), printed in the report; `replay --expect-served NAME|SHA256`; `llmtap served`; optional model file hash with `identity.gguf_sha256`.
 
 ### Fixed
 
