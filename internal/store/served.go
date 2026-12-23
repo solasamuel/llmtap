@@ -113,3 +113,44 @@ func scanIdentity(col sql.NullString) (*model.ServedModel, error) {
 	}
 	return &s, nil
 }
+
+// ServedTimings are the timings stored for the cases captured under one
+// served identity.
+type ServedTimings struct {
+	Identity model.ServedModel
+	Timings  []model.Timings
+}
+
+// ServedTimings lists, for each served identity with at least one timed
+// case, the timings of its cases, oldest first. It reads no request or
+// response.
+func (g *Golden) ServedTimings(ctx context.Context) ([]ServedTimings, error) {
+	rows, err := g.db.r.QueryContext(ctx, `SELECT c.served_model, (`+servedJSON+` WHERE s.id = c.served_model), c.timings
+FROM cases AS c WHERE c.served_model IS NOT NULL AND c.timings IS NOT NULL ORDER BY c.served_model, c.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ServedTimings
+	last := int64(-1)
+	for rows.Next() {
+		var id int64
+		var identity, timings string
+		if err := rows.Scan(&id, &identity, &timings); err != nil {
+			return nil, err
+		}
+		if id != last {
+			var st ServedTimings
+			if err := json.Unmarshal([]byte(identity), &st.Identity); err != nil {
+				return nil, err
+			}
+			out, last = append(out, st), id
+		}
+		var t model.Timings
+		if err := json.Unmarshal([]byte(timings), &t); err != nil {
+			return nil, err
+		}
+		out[len(out)-1].Timings = append(out[len(out)-1].Timings, t)
+	}
+	return out, rows.Err()
+}

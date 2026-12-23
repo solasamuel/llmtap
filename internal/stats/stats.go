@@ -31,6 +31,9 @@ type Sample struct {
 	TTFBMs    int64 // streams only
 	Usage     model.Usage
 	CostUSD   *float64 // nil: unknown
+	// Free: the call went through a free route. Its cost is exactly
+	// zero, with or without token counts.
+	Free bool
 }
 
 // Group is the samples of one model, or of all of them, summed up.
@@ -43,6 +46,9 @@ type Group struct {
 	CacheWriteTokens int64   `json:"cache_write_tokens"`
 	CostUSD          float64 `json:"cost_usd"`     // of the samples that have a cost
 	UnknownCost      int     `json:"unknown_cost"` // samples that have none
+	// Free counts the samples that cost nothing because their route is
+	// free. They are not in UnknownCost.
+	Free int `json:"free,omitempty"`
 	// UnknownUsage counts the samples whose response carried no token
 	// counts. They are in none of the token sums, and have no cost.
 	UnknownUsage int   `json:"unknown_usage"`
@@ -65,9 +71,12 @@ func summarise(name string, samples []Sample) Group {
 			g.CacheReadTokens += s.Usage.CacheReadTokens
 			g.CacheWriteTokens += s.Usage.CacheWriteTokens
 		}
-		if s.CostUSD != nil && !s.Usage.Unknown {
+		switch {
+		case s.Free:
+			g.Free++
+		case s.CostUSD != nil && !s.Usage.Unknown:
 			g.CostUSD += *s.CostUSD
-		} else {
+		default:
 			g.UnknownCost++
 		}
 		latency = append(latency, s.LatencyMs)

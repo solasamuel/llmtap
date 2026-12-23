@@ -150,8 +150,11 @@ type Counts struct {
 // Cost is what the run spent. What has no price is counted, never added
 // in as zero.
 type Cost struct {
-	ReplayUSD       float64        `json:"replay_usd"`
-	JudgeUSD        float64        `json:"judge_usd"`
+	ReplayUSD float64 `json:"replay_usd"`
+	JudgeUSD  float64 `json:"judge_usd"`
+	// FreeReplies are the replies that cost nothing because their route
+	// is free. They are part of ReplayUSD, as exactly zero.
+	FreeReplies     int            `json:"free_replies,omitempty"`
 	UnknownReplies  int            `json:"unknown_replies"`          // replies with no price
 	UnknownModels   map[string]int `json:"unknown_models,omitempty"` // those replies, by model
 	UnknownVerdicts int            `json:"unknown_verdicts"`         // judged with a judge that has no price
@@ -300,6 +303,9 @@ func Build(in Input) Report {
 				if is := in.StopReason(c, res); was != "" && is != "" && was != is {
 					out.StopChange = was + " → " + is
 				}
+			}
+			if res.Free {
+				r.Cost.FreeReplies++
 			}
 			if res.CostUSD != nil {
 				r.Cost.ReplayUSD += *res.CostUSD

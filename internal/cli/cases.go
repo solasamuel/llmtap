@@ -20,6 +20,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/platform"
 	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/report"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -340,6 +341,11 @@ func featureNotes(features []string) []string {
 // as stats does. Bedrock and Vertex AI set their own prices, which llmtap
 // does not have: a case recorded there has no cost.
 func (a *app) caseCost(c model.Case) (cost *float64, text string) {
+	// A free route costs nothing whatever was counted, or not counted.
+	if _, _, free := a.routed().Cost(c.RouteName(), "", "", model.Usage{Unknown: true}); free {
+		zero := 0.0
+		return &zero, report.FreeCost
+	}
 	if c.Usage.Unknown {
 		return nil, "unknown (no token counts)"
 	}

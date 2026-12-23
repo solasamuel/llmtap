@@ -214,3 +214,28 @@ func (t Table) Cost(name string, u model.Usage) (float64, bool) {
 	}
 	return total / 1e6, true
 }
+
+// Routed prices a call by the route it goes through as well as by its
+// model. A free route costs exactly zero for every token kind and every
+// model, and the table is not consulted for it. That zero belongs to the
+// route: the same model on any other route is priced from the table, or
+// has no price.
+type Routed struct {
+	Table Table
+	// Free reports whether a route is free. Nil: none is.
+	Free func(route string) bool
+}
+
+// Cost is what a call cost. known is false when the price is not known;
+// free is true when the cost is zero because the route is free, which
+// holds even when the call's token counts are unknown.
+func (r Routed) Cost(route, platform, name string, u model.Usage) (usd float64, known, free bool) {
+	if r.Free != nil && r.Free(route) {
+		return 0, true, true
+	}
+	if u.Unknown {
+		return 0, false, false
+	}
+	usd, known = r.Table.CostOn(platform, name, u)
+	return usd, known, false
+}

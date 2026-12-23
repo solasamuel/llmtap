@@ -143,8 +143,7 @@ func (a *app) readTarget(ctx context.Context, cases []model.Case, expect string)
 		}
 		return nil, exit.Usagef("--expect-served needs the cases to be replayed through a route of kind: llama-server, which can say what it is serving; none of the selected cases is")
 	}
-	s := &served{route: *target, watcher: a.watcher(*target)}
-	s.watcher.Start(ctx)
+	s := &served{route: *target, watcher: a.probeOf(ctx, *target).watcher}
 	current := s.watcher.Current()
 	if current == nil {
 		if expect == "" {

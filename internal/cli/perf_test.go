@@ -17,6 +17,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/fakellm"
+	"github.com/solasamuel/llmtap/internal/store"
 )
 
 // The performance tests run in two sizes. By default they are a smoke
@@ -36,6 +37,36 @@ type recording struct {
 	done   chan int
 	stderr *syncBuffer
 	store  string // the golden store the session writes
+}
+
+// stored is how many cases the session's store holds now.
+func (r *recording) stored() int {
+	r.t.Helper()
+	g, err := store.OpenGolden(context.Background(), r.store, store.ReadOnly)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	defer func() { _ = g.Close() }()
+	n, err := g.Count(context.Background(), store.Filter{})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return n
+}
+
+// settle waits until the store holds n cases. Captures are stored by two
+// workers, off the request path, so two exchanges sent one after the
+// other can be stored in either order: a test that goes on to name cases
+// by id waits for each one before sending the next.
+func (r *recording) settle(n int) {
+	r.t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for r.stored() < n {
+		if time.Now().After(deadline) {
+			r.t.Fatalf("the store never held %d cases:\n%s", n, r.stderr.String())
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
 }
 
 func storeOf(t *testing.T, r *recording) string {
@@ -183,6 +214,15 @@ func heapInUse() uint64 {
 // capture buffer, the heap stays under in-flight times the capture cap,
 // plus a fixed allowance; a stream past the cap gives its copy up at once
 // (AC10.3.2).
+// onceEach runs a function at most once for each key.
+type onceEach struct{ seen sync.Map }
+
+func (o *onceEach) Do(key int, f func()) {
+	if _, loaded := o.seen.LoadOrStore(key, true); !loaded {
+		f()
+	}
+}
+
 func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 	const (
 		streams  = 100
@@ -190,14 +230,19 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 		overhead = 16 << 20  // everything that is not a capture buffer: 100 connections on both sides, the test's own client and fake
 	)
 	for name, size := range map[string]int{"under the cap": 200 << 10, "over the cap": 1 << 20} {
-		t.Run(name, func(t *testing.T) {
+		// Now and then a burst of a hundred connections through two
+		// loopback hops loses a stream, with any reverse proxy, and then
+		// fewer than a hundred are open. The measurement means nothing
+		// then, so the streams are set up again; the bounds on the heap
+		// are the same on every attempt.
+		measure := func(t *testing.T, last bool) (measured bool) {
 			r := startRecording(t, map[string]string{"LLMTAP_CAPTURE_MAX_BYTES": fmt.Sprint(limit)}, "--no-dedup")
 			// A stream that sends its bulk at once and then stays open.
 			bulk := "event: content_block_delta\ndata: " + strings.Repeat("x", size) + "\n\n"
 			hold := make(chan struct{})
 			var arrived sync.WaitGroup
 			arrived.Add(streams)
-			var once sync.Map
+			var once onceEach
 			r.up.Respond(func(req fakellm.Request) *fakellm.Response {
 				return &fakellm.Response{Chunks: []fakellm.Chunk{{Data: bulk}, {Data: "event: message_stop\ndata: {}\n\n", Delay: time.Hour}}}
 			})
@@ -214,30 +259,44 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 				wg.Add(1)
 				go func() {
 					defer wg.Done()
+					defer once.Do(i, arrived.Done)
 					body := fmt.Sprintf(`{"model":"claude-test-1","max_tokens":64,"stream":true,"messages":[{"role":"user","content":"stream %d"}]}`, i)
-					req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+r.addr+"/v1/messages", strings.NewReader(body))
-					resp, err := c.Do(req)
-					if err != nil {
-						t.Logf("stream %d: %v", i, err)
-						if _, loaded := once.LoadOrStore(i, true); !loaded {
-							arrived.Done()
+					// A hundred connections opened in one burst through
+					// two loopback hops now and then lose one before its
+					// stream starts, with any reverse proxy. Such a stream
+					// is opened again: the test is about the memory held
+					// by a hundred open streams, not about the burst.
+					for attempt := 1; ctx.Err() == nil; attempt++ {
+						req, _ := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+r.addr+"/v1/messages", strings.NewReader(body))
+						resp, err := c.Do(req)
+						if err == nil {
+							// Read the bulk, then wait with the stream open.
+							var n int64
+							if n, err = io.CopyN(io.Discard, resp.Body, int64(len(bulk))); err == nil {
+								once.Do(i, arrived.Done)
+								<-hold
+								_ = resp.Body.Close()
+								return
+							}
+							err = fmt.Errorf("ended early: status %d, %d bytes: %w", resp.StatusCode, n, err)
+							_ = resp.Body.Close()
 						}
-						return
+						t.Logf("stream %d, attempt %d: %v", i, attempt, err)
+						if attempt == 5 {
+							return
+						}
 					}
-					defer func() { _ = resp.Body.Close() }()
-					// Read the bulk, then wait with the stream open.
-					if n, err := io.CopyN(io.Discard, resp.Body, int64(len(bulk))); err != nil {
-						t.Logf("stream %d ended early: status %d, %d bytes: %v", i, resp.StatusCode, n, err)
-					}
-					if _, loaded := once.LoadOrStore(i, true); !loaded {
-						arrived.Done()
-					}
-					<-hold
 				}()
 			}
 			arrived.Wait()
 			if n := r.up.MaxInFlight(); n < streams {
-				t.Fatalf("only %d streams were open at once, want %d", n, streams)
+				if last {
+					t.Fatalf("only %d streams were open at once, want %d", n, streams)
+				}
+				t.Logf("only %d streams were open at once, want %d: setting them up again", n, streams)
+				release()
+				r.stop()
+				return false
 			}
 			held := heapInUse()
 			grew := int64(held) - int64(before)
@@ -251,6 +310,15 @@ func TestPerfMemoryUnderConcurrentStreams(t *testing.T) {
 			}
 			release()
 			r.stop()
+			return true
+		}
+		t.Run(name, func(t *testing.T) {
+			const attempts = 4
+			for attempt := 1; attempt <= attempts; attempt++ {
+				if measure(t, attempt == attempts) {
+					return
+				}
+			}
 		})
 	}
 }

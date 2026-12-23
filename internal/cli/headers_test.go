@@ -22,6 +22,7 @@ func headerSession(t *testing.T, extra map[string]string) string {
 		return `{"model":"claude-test","max_tokens":64,"messages":[{"role":"user","content":"` + q + `"}]}`
 	}
 	platformPost(t, r, "/v1/messages", body("With headers"), extra)
+	r.settle(1)
 	platformPost(t, r, "/v1/messages", body("Without headers"), nil)
 	r.stop()
 	return storeOf(t, r)

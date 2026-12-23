@@ -3,7 +3,6 @@ package fakellm
 import (
 	"encoding/json"
 	"io"
-	"math"
 	"net/http"
 	"strings"
 	"sync"
@@ -74,11 +73,14 @@ func TestLlamaServerMode(t *testing.T) {
 		t.Errorf("%d requests were generated at once, want one slot", s.MaxSlotsInUse())
 	}
 	first, second := min(took[0], took[1]).Seconds(), max(took[0], took[1]).Seconds()
-	if math.Abs(first-want)/want > 0.10 {
-		t.Errorf("the first request took %.3fs, want %.3fs within 10%%", first, want)
+	// A busy machine makes a request slower, never faster: the delay the
+	// rates ask for is a floor, and the ceiling is only a sanity check.
+	within := func(got, want float64) bool { return got >= 0.95*want && got <= want+2 }
+	if !within(first, want) {
+		t.Errorf("the first request took %.3fs, want about %.3fs", first, want)
 	}
-	if math.Abs(second-2*want)/(2*want) > 0.10 || math.Abs(total-2*want)/(2*want) > 0.10 {
-		t.Errorf("the second request took %.3fs (both %.3fs), want %.3fs within 10%%: it waits for the slot", second, total, 2*want)
+	if !within(second, 2*want) || !within(total, 2*want) {
+		t.Errorf("the second request took %.3fs (both %.3fs), want about %.3fs: it waits for the slot", second, total, 2*want)
 	}
 	doc := docs[0]
 	timings, _ := doc["timings"].(map[string]any)

@@ -141,3 +141,65 @@ func TestRunKeepsItsTargetIdentity(t *testing.T) {
 		t.Errorf("a run with no llama-server target: %+v, %v", got.TargetIdentity, err)
 	}
 }
+
+// AC14.4.5: the order a run's cases are dispatched in is stored with it.
+// AC14.4.1: a result says when it cost nothing because its route is free.
+func TestRunKeepsItsDispatchOrderAndFreeResults(t *testing.T) {
+	r := newRuns(t)
+	in := sampleRun()
+	in.DispatchOrder = "prefix"
+	run, err := r.CreateRun(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := r.CreateRun(ctx, sampleRun())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := r.Run(ctx, run.ID); got.DispatchOrder != "prefix" {
+		t.Errorf("order %q, want prefix", got.DispatchOrder)
+	}
+	if got, _ := r.Run(ctx, plain.ID); got.DispatchOrder != "default" {
+		t.Errorf("order %q, want default when none was given", got.DispatchOrder)
+	}
+	zero := 0.0
+	free, paid := sampleResult(run.ID, 1), sampleResult(run.ID, 2)
+	free.CostUSD, free.Free = &zero, true
+	for _, res := range []Result{free, paid} {
+		if err := r.SaveResult(ctx, res); err != nil {
+			t.Fatal(err)
+		}
+	}
+	results, err := r.Results(ctx, run.ID)
+	if err != nil || len(results) != 2 || !results[0].Free || results[0].CostUSD == nil || *results[0].CostUSD != 0 || results[1].Free {
+		t.Errorf("results %+v, %v", results, err)
+	}
+}
+
+// AC14.4.4: the stored timings are listed by the served identity they
+// were measured under.
+func TestStoredTimingsByServedIdentity(t *testing.T) {
+	g, e := newGolden(t), testEngine(t)
+	a, b := servedA(), servedB()
+	timedCase := func(question string, id *model.ServedModel, timed bool) redact.Redacted {
+		req := strings.Replace(llamaReq, "write to someone@example.com", question, 1)
+		resp := llamaUntimed
+		if timed {
+			resp = llamaTimed
+		}
+		return redactRaw(t, e, "openai", "/v1/chat/completions", []byte(req), []byte(resp), func(c *model.Case) { c.ServedModel = id })
+	}
+	if _, err := g.SaveCases(ctx, []redact.Redacted{
+		timedCase("one", &a, true), timedCase("two", &a, true), timedCase("three", &a, false),
+		timedCase("four", &b, false), timedCase("five", nil, true),
+	}, SaveOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := g.ServedTimings(ctx)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("%d identities with timings, %v: want 1", len(got), err)
+	}
+	if !got[0].Identity.Equal(a) || len(got[0].Timings) != 2 || got[0].Timings[0].PromptN != 16 || got[0].Timings[0].PredictedMs != 1200 {
+		t.Errorf("timings %+v", got[0])
+	}
+}

@@ -81,6 +81,10 @@ func counted(counts map[string]int) string {
 	return strings.Join(names, ", ")
 }
 
+// FreeCost is how a cost reads when it is zero because the route is free:
+// a statement about the route, not a price that came to nothing.
+const FreeCost = "$0.00 (free route)"
+
 // ReplayCost says what the replies cost, or "" if there were none. A
 // reply with no price is said to be of unknown cost, with the model
 // named.
@@ -89,14 +93,21 @@ func (r Report) ReplayCost() string {
 	if n == 0 {
 		return ""
 	}
+	priced := USD(c.ReplayUSD)
+	switch {
+	case c.FreeReplies == n:
+		return FreeCost
+	case c.FreeReplies > 0:
+		priced += fmt.Sprintf(" (%s on a free route)", Plural(c.FreeReplies, "reply"))
+	}
 	if c.UnknownReplies == 0 {
-		return USD(c.ReplayUSD)
+		return priced
 	}
 	why := fmt.Sprintf("no complete price for %s; %s", counted(c.UnknownModels), PricingHint)
 	if c.UnknownReplies == n {
 		return "unknown (" + why + ")"
 	}
-	return fmt.Sprintf("%s for %s; unknown for the other %d (%s)", USD(c.ReplayUSD), Plural(n-c.UnknownReplies, "reply"), c.UnknownReplies, why)
+	return fmt.Sprintf("%s for %s; unknown for the other %d (%s)", priced, Plural(n-c.UnknownReplies, "reply"), c.UnknownReplies, why)
 }
 
 // JudgeCost says what the judge calls cost.

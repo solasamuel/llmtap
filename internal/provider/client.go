@@ -142,6 +142,8 @@ type Target struct {
 	// the provider.
 	NoAuth bool
 	Key    string
+	// Timeout bounds each attempt on this target. 0: the client's.
+	Timeout time.Duration
 }
 
 // Response is a successful reply.
@@ -260,6 +262,11 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		base, noAuth = t.BaseURL, t.NoAuth
 		if t.Key != "" {
 			key, bearer = t.Key, false
+		}
+		if t.Timeout > 0 && t.Timeout != c.Timeout {
+			own := *c // the target's timeout, for this request only
+			own.Timeout = t.Timeout
+			c = &own
 		}
 	}
 	switch {

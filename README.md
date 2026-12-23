@@ -310,6 +310,25 @@ llmtap replay --expect-served model-q8.gguf    # the change under test is the mo
 
 `--expect-served NAME|SHA256` is an override of its own: the requests are sent as captured, and replay first checks that the route is serving the named model (by served name, file name or file hash). It exits 2, sending nothing, if the server is serving something else or the very model the cases were captured under. Every run on a llama-server route records what it replayed against, and the report prints both identities. If the server starts serving another model during a run, the answer that showed it is not kept, no further case starts and the run is incomplete (exit 3); `--resume` continues it once the original model is back.
 
+Replaying on a CPU is slow, free and one request at a time, and a route can say so:
+
+```yaml
+routes:
+  - name: local
+    prefix: /local
+    upstream: http://127.0.0.1:8080
+    kind: llama-server
+    auth: none
+    price: free        # every token costs exactly zero: shown as $0.00 (free route), never as unknown
+    timeout: 30m       # per attempt on this route; a timeout is not retried
+    concurrency: 1     # never more than the slots the server says it has
+replay:
+  max_duration: 8h     # or --max-duration, or LLMTAP_MAX_DURATION
+  order: prefix        # the default when cases go to a llama-server
+```
+
+A free route's zero belongs to the route: the same model id on another route is priced from the table, or has no price. `--max-cost` needs no `--allow-unknown-cost` for free cases. Once a run has taken `--max-duration`, no new case starts and the requests in flight are abandoned; the run is incomplete (exit 3) and `--resume` carries on. `--dry-run` estimates how long a run will take from the timings stored for the served model: each case's prompt tokens over the median prefill rate plus its output tokens over the median decode rate; where no timings are stored it says so. In `prefix` order, cases are sent grouped by prompt fingerprint and then by request, so that consecutive requests share a prefix a single-slot server can keep in its prompt cache. The order is stored with the run and never changes which cases are replayed.
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/solasamuel/llmtap/internal/exit"
 )
@@ -125,5 +126,46 @@ func TestRouteKindAndIdentitySettings(t *testing.T) {
   - {name: a, prefix: /x, upstream: "http://127.0.0.1:1", kind: ollama}`, nil)
 	if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), "routes[0].kind") {
 		t.Errorf("unknown kind: %v", err)
+	}
+}
+
+// AC14.4.1 to AC14.4.3, AC14.4.5: a route's price, timeout and
+// concurrency, and the run's time limit and order, are read and checked.
+func TestLocalReplaySettings(t *testing.T) {
+	cfg, err := loadYAML(t, `routes:
+  - {name: local, prefix: /local, upstream: "http://127.0.0.1:8080", kind: llama-server, price: free, timeout: 30m, concurrency: 1}
+  - {name: plain, prefix: /plain, upstream: "http://127.0.0.1:1", price: table}
+replay:
+  max_duration: 8h
+  order: prefix`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, _ := cfg.RouteTable().ByName("local")
+	plain, _ := cfg.RouteTable().ByName("plain")
+	if !local.Free || local.Timeout != 30*time.Minute || local.Concurrency != 1 || plain.Free || plain.Timeout != 0 || plain.Concurrency != 0 {
+		t.Errorf("local %+v, plain %+v", local, plain)
+	}
+	if cfg.Replay.MaxDuration != 8*time.Hour || cfg.Replay.Order != "prefix" {
+		t.Errorf("replay %+v", cfg.Replay)
+	}
+	if cfg, err := loadYAML(t, `upstream: "http://127.0.0.1:1"`, map[string]string{"LLMTAP_MAX_DURATION": "90m"}); err != nil || cfg.Replay.MaxDuration != 90*time.Minute || cfg.Replay.Order != "" {
+		t.Errorf("LLMTAP_MAX_DURATION: %v, %+v", err, cfg)
+	}
+	route := func(extra string) string {
+		return `routes:
+  - {name: a, prefix: /x, upstream: "http://127.0.0.1:1", ` + extra + `}`
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"price":         {route("price: cheap"), "routes[0].price"},
+		"timeout":       {route("timeout: -1s"), "routes[0].timeout"},
+		"concurrency":   {route("concurrency: -2"), "routes[0].concurrency"},
+		"max duration":  {"upstream: \"http://127.0.0.1:1\"\nreplay:\n  max_duration: -1h", "replay.max_duration"},
+		"unknown order": {"upstream: \"http://127.0.0.1:1\"\nreplay:\n  order: random", "replay.order"},
+	} {
+		_, err := loadYAML(t, tc.yaml, nil)
+		if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error %v, want exit 2 naming %s", name, err, tc.want)
+		}
 	}
 }

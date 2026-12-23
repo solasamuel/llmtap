@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 52,
+      "done": 53,
       "in_progress": 5,
-      "todo": 24
+      "todo": 23
     },
-    "hours_done": 194.5,
+    "hours_done": 201.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4668,7 +4668,7 @@
           "description": "Replaying on a CPU at 4 to 9 tokens a second is slow, free and single-file. Cost caps say nothing useful; time does. Routes carry explicit zero pricing, their own timeout and concurrency, and replay gains a time budget, a duration estimate and an order that keeps llama-server's prompt cache warm.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.1",
@@ -4704,35 +4704,35 @@
               "title": "Free routes in the pricing calculation",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.4.2",
               "title": "Per-route timeout and concurrency, capped by total_slots",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.4.3",
               "title": "--max-duration with incomplete run and resume",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.4.4",
               "title": "Duration estimate in --dry-run from stored timings",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.4.5",
               "title": "Prefix dispatch order",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4741,7 +4741,8 @@
             "TC-251",
             "TC-252",
             "TC-253"
-          ]
+          ],
+          "status_note": "Free routes cost exactly zero in cases, replies, estimates and the cap check (results.free, run store schema v7); judge calls on a free route are covered with route judges in F14.6. Route concurrency is capped by the server's slots; route timeout per request. --max-duration (replay.max_duration, LLMTAP_MAX_DURATION) stops a run like an interrupt and resume continues it. Duration estimate from the stored median rates of the served model. Dispatch order default or prefix, recorded with the run."
         },
         {
           "id": "F14.5",

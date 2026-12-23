@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strconv"
+	"sync"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -41,8 +42,11 @@ type app struct {
 	// routeFlag is the --route of a replay: the route every case is sent
 	// through, whatever route it was captured on.
 	routeFlag string
-	cfg       *config.Config
-	log       *slog.Logger
+	// probes are the llama-server routes asked about themselves so far.
+	probeMu sync.Mutex
+	probes  map[string]*routeProbe
+	cfg     *config.Config
+	log     *slog.Logger
 }
 
 // errDone ends a command early with success, e.g. after --print-config.
