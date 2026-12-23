@@ -98,3 +98,32 @@ func TestRouteTableFromConfiguration(t *testing.T) {
 		t.Errorf("neither upstream nor routes: table %v, want none", tb)
 	}
 }
+
+// AC14.3.1, AC14.3.2: a route says what kind of server it leads to, and
+// whether the model file is hashed. An unknown kind is refused naming the
+// field.
+func TestRouteKindAndIdentitySettings(t *testing.T) {
+	cfg, err := loadYAML(t, `routes:
+  - name: local
+    prefix: /local
+    upstream: "http://127.0.0.1:8080"
+    kind: llama-server
+    identity:
+      gguf_sha256: true
+  - {name: plain, prefix: /plain, upstream: "http://127.0.0.1:1"}
+  - {name: named, prefix: /named, upstream: "http://127.0.0.1:2", kind: generic}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, _ := cfg.RouteTable().ByName("local")
+	plain, _ := cfg.RouteTable().ByName("plain")
+	named, _ := cfg.RouteTable().ByName("named")
+	if !local.LlamaServer() || !local.HashModelFile || plain.LlamaServer() || plain.HashModelFile || named.LlamaServer() {
+		t.Errorf("local %+v, plain %+v, named %+v", local, plain, named)
+	}
+	_, err = loadYAML(t, `routes:
+  - {name: a, prefix: /x, upstream: "http://127.0.0.1:1", kind: ollama}`, nil)
+	if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), "routes[0].kind") {
+		t.Errorf("unknown kind: %v", err)
+	}
+}
