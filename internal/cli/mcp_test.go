@@ -33,7 +33,9 @@ func startMCP(t *testing.T, r *replayRig, co *mcp.ClientOptions, args ...string)
 	ctx, cancel := context.WithCancel(context.Background())
 	args = append([]string{"mcp", "--store", r.store, "--state-dir", r.state, "--replay-upstream", r.up.URL}, args...)
 	go func() {
-		m.exited <- RunIO(ctx, args, inR, io.MultiWriter(outW, m.stdout), m.stderr, envOf(r.env))
+		// The record of stdout is written before the client is handed the
+		// bytes, so a test that has an answer can read it in the record.
+		m.exited <- RunIO(ctx, args, inR, io.MultiWriter(m.stdout, outW), m.stderr, envOf(r.env))
 		_ = outW.Close()
 	}()
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, co).
