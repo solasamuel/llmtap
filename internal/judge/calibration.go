@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"sync"
@@ -44,6 +46,13 @@ func Calibration() []Pair {
 		pairs = append(pairs, p)
 	}
 	return pairs
+}
+
+// CalibrationSHA256 identifies the labelled pairs that ship with this
+// llmtap, so that a record of a judge-check says what it was measured on.
+func CalibrationSHA256() string {
+	sum := sha256.Sum256(calibration)
+	return hex.EncodeToString(sum[:])
 }
 
 // Input is the comparison a pair stands for.

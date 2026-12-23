@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -49,11 +48,6 @@ func judgeCalls(s *fakellm.Server) (calls []fakellm.Request) {
 func serve(local *fakellm.Server, l fakellm.Llama, reply string) {
 	l.Reply = reply
 	local.ServeLlama(l)
-}
-
-func verdictsOf(t *testing.T, state, runID string) map[int64]store.Verdict {
-	t.Helper()
-	return (&replayRig{t: t, state: state}).verdicts(runID)
 }
 
 // TC-256: a judge on a route. No API key is in the environment and none
@@ -202,8 +196,7 @@ func TestJudgeCommandJudgesAStoredRun(t *testing.T) {
 	}
 
 	// One judge per run.
-	other := append(args()[:len(args())-4], "--judge-model", "route:local/another")
-	code, _, stderr = run(t, noEnv, other...)
+	code, _, stderr = run(t, noEnv, "judge", target.ID, "--config", s.config, "--store", s.store, "--state-dir", s.state, "--judge-model", "route:local/another")
 	if code != exit.Usage || !strings.Contains(stderr, "route:local") || !strings.Contains(stderr, "judged by") {
 		t.Errorf("another judge: exit %d\n%s", code, stderr)
 	}
@@ -240,11 +233,12 @@ func TestJudgeCommandDryRunCostCapAndGate(t *testing.T) {
 	judgeRun := func(id string, more ...string) (int, string, string) {
 		return run(t, noEnv, append([]string{"judge", id, "--config", config, "--store", s.store, "--state-dir", s.state, "--judge-model", "route:local/judge-m", "--concurrency", "1"}, more...)...)
 	}
+	var regress atomic.Bool
 	local.Respond(func(req fakellm.Request) *fakellm.Response {
 		switch {
 		case !isJudgeCall(req):
 			return nil
-		case strings.Contains(judgePrompt(t, req), "question number 4"):
+		case regress.Load() && strings.Contains(judgePrompt(t, req), "question number 4"):
 			return chatVerdict("regressed", "0.2", "Drops the answer.")
 		}
 		return chatVerdict("equivalent", "0.9", "Same meaning.")
@@ -272,15 +266,21 @@ func TestJudgeCommandDryRunCostCapAndGate(t *testing.T) {
 	if capped, _ := rig.last(); capped.Status != store.RunIncomplete || len(rig.verdicts(first.ID)) != 2 {
 		t.Errorf("after the cap: run %s with %d verdicts, want incomplete with 2", capped.Status, len(rig.verdicts(first.ID)))
 	}
+	// Without the cap it judges the other three and the run is complete.
+	if code, stdout, stderr := judgeRun(first.ID); code != exit.OK || len(rig.verdicts(first.ID)) != 5 || !strings.Contains(stdout, "5 equivalent") {
+		t.Errorf("after the cap, the rest: exit %d\n%s\n%s", code, stdout, stderr)
+	}
 
-	// The rest, with the regression: exit 1.
-	code, stdout, stderr = judgeRun(first.ID)
+	// A regression found by the judge exits 1, unless the gate allows it:
+	// the gate flags are the ones replay takes.
+	regress.Store(true)
+	second := replayed()
+	code, stdout, stderr = judgeRun(second.ID)
 	if code != exit.Regression || !strings.Contains(stdout, "1 regressed") || !strings.Contains(stdout, "Drops the answer.") {
 		t.Fatalf("regression: exit %d, want 1\n%s\n%s", code, stdout, stderr)
 	}
-	// The gate flags are the ones replay takes.
-	second := replayed()
-	if code, stdout, stderr := judgeRun(second.ID, "--max-regressions", "1"); code != exit.OK {
+	third := replayed()
+	if code, stdout, stderr := judgeRun(third.ID, "--max-regressions", "1"); code != exit.OK {
 		t.Errorf("one regression allowed: exit %d\n%s\n%s", code, stdout, stderr)
 	}
 }
@@ -377,18 +377,12 @@ func TestJudgeCheckRecordAndStrictJudge(t *testing.T) {
 		t.Fatal(err)
 	}
 	identity := "route:local serving " + "qwen3.5-4b"
-	var kept store.Calibration
-	if err := func() error {
-		defer func() { _ = rs.Close() }()
-		list, err := rs.Calibrations(context.Background())
-		if err != nil || len(list) != 1 {
-			return fmt.Errorf("%d calibrations, %v", len(list), err)
-		}
-		kept = list[0]
-		return nil
-	}(); err != nil {
-		t.Fatal(err)
+	list, err := rs.Calibrations(context.Background())
+	_ = rs.Close()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("%d calibrations, %v", len(list), err)
 	}
+	kept := list[0]
 	if kept.Kind != store.CalibrationJudgeCheck || !strings.HasPrefix(kept.JudgeIdentity, identity) || !strings.Contains(kept.JudgeIdentity, "q4.gguf") ||
 		kept.JudgePromptHash != judge.PromptHash() || kept.LabelsSHA256 != judge.CalibrationSHA256() || kept.N != 14 || kept.Agreement != 11 {
 		t.Errorf("the record: %+v", kept)

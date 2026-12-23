@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 207,
-      "not_run": 92
+      "passed": 211,
+      "not_run": 88
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4490,7 +4490,8 @@
       "automated": true,
       "procedure": "Judge two replayed cases with --judge-model route:local against fake llama-server with no API key in the environment, capturing the judge request.",
       "expected": "The request carries response_format with the verdict schema and no credential; out-of-range scores in the fake's reply become judge errors.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/judge TestParseRouteJudge and TestRouteJudgeRequest, internal/cli TestRouteJudgeNeedsNoKeyAndAsksForTheSchema"
     },
     {
       "id": "TC-257",
@@ -4506,7 +4507,8 @@
       "automated": true,
       "procedure": "Replay 5 cases without --judge, judge the run with llmtap judge, interrupt it after two verdicts, run it again, then run it with a different judge. Separately judge a run with --dry-run, with a --max-cost that stops it after two verdicts, and with a scripted regression.",
       "expected": "The second invocation judges only the three without a verdict; the run then reports five verdicts; the different judge is refused with exit 2. Dry run: an estimate and no judge call. Cost cap: exit 3, run incomplete. Regression: exit 1.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestJudgeCommandJudgesAStoredRun and TestJudgeCommandDryRunCostCapAndGate"
     },
     {
       "id": "TC-258",
@@ -4522,7 +4524,8 @@
       "automated": true,
       "procedure": "Check a run whose largest judge prompt is estimated at 9,000 tokens against a judge server reporting a 4,096-token context, with and without judge.budget_tokens 3000.",
       "expected": "Without the budget: exit 2 naming 9,000 and 4,096. With it: the scaled prompt fits and judging starts.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/judge TestJudgeContextPreflight, internal/cli TestJudgeContextPreflightRefusesBeforeAnythingIsSent"
     },
     {
       "id": "TC-259",
@@ -4538,7 +4541,8 @@
       "automated": true,
       "procedure": "Run judge-check with a scripted route judge agreeing on 11 of 14, then replay with that judge with and without --strict-judge; repeat for a judge identity never checked.",
       "expected": "The run prints 11/14 for the first and 'never measured' for the second; --strict-judge refuses both with exit 2 at the default threshold; the record is a row of the run store's calibrations table keyed by judge identity and prompt hash.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/store TestCalibrations and TestRunNotesCanBeAdded, internal/config TestLocalJudgeSettings, internal/cli TestJudgeCheckRecordAndStrictJudge"
     },
     {
       "id": "TC-260",
@@ -4554,7 +4558,8 @@
       "automated": false,
       "procedure": "On the target machine run llmtap judge-check with --judge-model route:local serving Qwen3.5-4B Q4_K_M, then a judged --baseline on 30 captured cases; note times.",
       "expected": "Agreement, noise floor and minutes per judge call recorded in docs/local-regression.md; no figure is claimed that was not measured.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Manual: needs the target machine with a real llama-server and model; docs/local-regression.md is written in F14.7"
     },
     {
       "id": "TC-261",

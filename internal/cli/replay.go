@@ -141,9 +141,9 @@ pass --baseline to send the cases exactly as they were captured.`,
 	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
 	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1 (see --fail-on)")
-	bind(fs, "judge-model", "judge.model", "the judge: `provider:model`, or a model id (default: a current Claude model that is not under test)")
+	bind(fs, "judge-model", "judge.model", "the judge: `provider:model`, a model id, or route:NAME[/MODEL] for a judge on a configured route (default: a current Claude model that is not under test)")
 	bind(fs, "judge-votes", "judge.votes", "ask the judge this many times per case and take the majority (default 1)")
-	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test")
+	fs.BoolVar(&f.strictJudge, "strict-judge", false, "refuse to run when the judge is the same model as the one under test, or is a judge on a route that judge-check never measured or found below judge.min_agreement")
 	fs.StringVar(&f.resume, "resume", "", "continue run `RUN_ID`: replay the cases it has no answer for, and retry the ones that failed")
 	fs.StringVar(&f.anthropicVersion, "anthropic-version", "", "send this anthropic-version with Claude cases, in place of the `VERSION` stored with each")
 	fs.StringSliceVar(&f.anthropicBetas, "anthropic-beta", nil, "send these anthropic-beta `NAMES` with Claude cases, in place of the ones stored with each (comma-separated, repeatable)")
@@ -290,6 +290,10 @@ func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (
 	if err != nil {
 		return nil, nil, err
 	}
+	// A judge on a route is sent there, with the route's credential.
+	if jm, err = a.keyJudge(jm); err != nil {
+		return nil, nil, err
+	}
 	c, err := a.providerClient(ctx, d.own, jm)
 	return c, d.target, err
 }
@@ -404,11 +408,15 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	}
 	prices := a.prices()
 	est := replay.EstimateWith(cases, override, prices.Cost, a.freeReplay)
-	judging := estimateJudge(cases, jm, prices, a.cfg.Judge.Votes)
+	judging := estimateJudge(cases, jm, a.judgePrice(jm), a.cfg.Judge.Votes)
 	if err := a.checkCap(est, judging, f.allowUnknownCost); err != nil {
 		return err
 	}
+	routeJudge := jm != nil && jm.Route != ""
 	if f.dryRun {
+		if routeJudge && f.strictJudge && warning != "" {
+			return exit.Usagef("%s (refused by --strict-judge)", warning)
+		}
 		duration, err := a.durationLine(ctx, cases, override)
 		if err != nil {
 			return err
@@ -445,11 +453,28 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		return err
 	}
 
+	var jd *judgeUse
+	if jm != nil {
+		if jd, err = a.judging(*jm); err != nil {
+			return err
+		}
+		if err := a.settle(ctx, jd, judgeInputs(cases, nil)); err != nil {
+			return err
+		}
+	}
+
 	runs, err := store.OpenRuns(ctx, a.runsPath(), store.ReadWrite)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = runs.Close() }()
+	if routeJudge {
+		notes, err := a.judgeStanding(ctx, runs, jd, f.strictJudge, warning)
+		if err != nil {
+			return err
+		}
+		compat.Notes = append(compat.Notes, notes...)
+	}
 	ids := make([]int64, len(cases))
 	for i, c := range cases {
 		ids[i] = c.ID
@@ -464,7 +489,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if run, err = runs.CreateRun(ctx, run); err != nil {
 		return err
 	}
-	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, serving: serving, prices: prices, judge: jm, report: f.report,
+	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, serving: serving, prices: prices, judge: jm, jd: jd, report: f.report,
 		maxCost: a.cfg.Replay.MaxCostUSD, progress: progressLine(a.stderr)})
 }
 
@@ -479,6 +504,8 @@ type session struct {
 	serving      *served                           // what the target serves, when it can say; nil otherwise
 	prices       pricing.Table
 	judge        *judge.Model // nil: answers are collected and not judged
+	jd           *judgeUse    // how the judge is reached; nil: worked out from judge
+	judgeOnly    bool         // judge the stored answers and replay nothing
 	report       reportFlags
 	maxCost      float64               // stop once the replies have cost this much; 0: no cap
 	progress     func(replay.Progress) // nil: none is reported
@@ -500,6 +527,15 @@ func (a *app) chooseJudge(cases []model.Case, o model.Override, strict bool) (*j
 		if jm, err = judge.ParseModel(a.cfg.Judge.Model); err != nil {
 			return nil, "", exit.WithKind(exit.KindUsage, err)
 		}
+	}
+	if jm.Route != "" {
+		// A judge on a route: its standing, and whether it is the model
+		// under test, are settled with its calibration record once the
+		// route has said what it is serving (judgeStanding).
+		if _, err := a.judgeRoute(jm); err != nil {
+			return nil, "", err
+		}
+		return &jm, a.sameRouteWarning(jm, cases, nil), nil
 	}
 	warning := sameModelWarning(jm, cases, o)
 	if warning == "" {
@@ -524,7 +560,7 @@ type judgeEstimate struct {
 // and two answers as long as the captured one. It is an upper bound in
 // one way, since identical answers are never sent, and not in another,
 // since a judge that thinks first writes more than a verdict.
-func estimateJudge(cases []model.Case, jm *judge.Model, prices pricing.Table, votes int) judgeEstimate {
+func estimateJudge(cases []model.Case, jm *judge.Model, price func(string, model.Usage) (float64, bool), votes int) judgeEstimate {
 	est := judgeEstimate{model: jm}
 	if jm == nil {
 		return est
@@ -538,7 +574,7 @@ func estimateJudge(cases []model.Case, jm *judge.Model, prices pricing.Table, vo
 		u.OutputTokens += verdict * int64(votes)
 	}
 	est.calls = len(cases) * votes
-	est.costUSD, est.priced = prices.Cost(jm.Name, u)
+	est.costUSD, est.priced = price(jm.Name, u)
 	return est
 }
 
@@ -619,6 +655,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	// The judge of a run is fixed when it is first judged: verdicts from
 	// two judges, or from two versions of the prompt, do not add up.
 	var jm *judge.Model
+	sameWarning := ""
 	switch {
 	case run.JudgeModel != "":
 		kept, err := judge.ParseModel(run.JudgeModel)
@@ -636,7 +673,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 		}
 		jm = &kept
 	case f.judge:
-		if jm, _, err = a.chooseJudge(cases, run.Override, f.strictJudge); err != nil {
+		if jm, sameWarning, err = a.chooseJudge(cases, run.Override, f.strictJudge); err != nil {
 			return err
 		}
 	}
@@ -673,7 +710,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 		fmt.Fprintf(a.stdout, "Run %s has nothing left to replay%s.\n\n", run.ID, map[bool]string{true: " or to judge"}[jm != nil])
 		return a.execute(ctx, se)
 	}
-	judging := estimateJudge(append(append([]model.Case(nil), todo...), unjudged...), jm, se.prices, a.cfg.Judge.Votes)
+	judging := estimateJudge(append(append([]model.Case(nil), todo...), unjudged...), jm, a.judgePrice(jm), a.cfg.Judge.Votes)
 	if err := a.checkCap(replay.EstimateWith(todo, run.Override, se.prices.Cost, a.freeReplay), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
@@ -697,11 +734,18 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 			return err
 		}
 	}
-	if jm != nil && run.JudgeModel == "" {
-		if err := runs.SetJudge(ctx, run.ID, jm.String(), judge.PromptHash()); err != nil {
+	if jm != nil {
+		if se.jd, err = a.judging(*jm); err != nil {
 			return err
 		}
-		se.run.JudgeModel, se.run.JudgePromptHash = jm.String(), judge.PromptHash()
+		if err := a.settle(ctx, se.jd, judgeInputs(append(append([]model.Case(nil), todo...), unjudged...), nil)); err != nil {
+			return err
+		}
+	}
+	if jm != nil && run.JudgeModel == "" {
+		if err := a.adoptJudge(ctx, &se, f.strictJudge, sameWarning); err != nil {
+			return err
+		}
 	}
 	a.log.Info("resuming", "run", run.ID, "to_replay", len(todo), "to_judge", len(todo)+len(unjudged))
 	return a.execute(ctx, se)
@@ -845,8 +889,14 @@ func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (rep
 		opts.Changed = se.serving.changed(ctx, runs, run.ID)
 	}
 	if se.judge != nil {
-		opts.Judge = &judge.Judge{Client: se.client, Adapters: adapters(), Model: *se.judge,
-			PinTemperature: a.cfg.Judge.TemperatureZero, Votes: a.cfg.Judge.Votes, Price: se.prices.Cost}
+		jd := se.jd
+		if jd == nil {
+			var err error
+			if jd, err = a.judging(*se.judge); err != nil {
+				return report.Report{}, replay.Outcome{}, err
+			}
+		}
+		opts.Judge, opts.JudgeOnly = jd.build(a, se.client), se.judgeOnly
 	}
 	a.log.Info("replay started", "run", run.ID, "cases", len(se.cases), "concurrency", a.cfg.Replay.Concurrency, "judge", run.JudgeModel)
 	out, err := replay.Execute(ctx, opts)
@@ -880,3 +930,26 @@ func progressLine(w io.Writer) func(replay.Progress) {
 }
 
 func plural(n int, word string) string { return report.Plural(n, word) }
+
+// adoptJudge makes the session's judge the judge of its run, which has
+// none yet: for a judge on a route it first checks its standing, and
+// keeps what it found as notes of the run.
+func (a *app) adoptJudge(ctx context.Context, se *session, strict bool, sameModel string) error {
+	if se.jd.route != nil {
+		notes, err := a.judgeStanding(ctx, se.runs, se.jd, strict, sameModel)
+		if err != nil {
+			return err
+		}
+		for _, note := range notes {
+			if err := se.runs.AddNote(ctx, se.run.ID, note); err != nil {
+				return err
+			}
+		}
+		se.run.Compat.Notes = append(se.run.Compat.Notes, notes...)
+	}
+	if err := se.runs.SetJudge(ctx, se.run.ID, se.judge.String(), judge.PromptHash()); err != nil {
+		return err
+	}
+	se.run.JudgeModel, se.run.JudgePromptHash = se.judge.String(), judge.PromptHash()
+	return nil
+}

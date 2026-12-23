@@ -40,7 +40,7 @@ func newJudge(t *testing.T, m Model) (*Judge, *fakellm.Server) {
 	}, up
 }
 
-var haiku = Model{"anthropic", "claude-haiku-5-5"}
+var haiku = Model{Provider: "anthropic", Name: "claude-haiku-5-5"}
 
 // replies scripts the fake's answers to judge calls, in order; the last
 // one repeats.
@@ -82,7 +82,7 @@ func TestJudgeCallsTheConfiguredModel(t *testing.T) {
 	}
 
 	// An OpenAI judge goes to its own endpoint with its own credential.
-	j, up = newJudge(t, Model{"openai", "gpt-4o-mini"})
+	j, up = newJudge(t, Model{Provider: "openai", Name: "gpt-4o-mini"})
 	j.PinTemperature = true
 	up.Respond(func(fakellm.Request) *fakellm.Response { return &fakellm.Response{Body: fakellm.OpenAIChat(okVerdict)} })
 	if res, err := j.Judge(ctx, fixture()); err != nil || res.Outcome != Equivalent {
@@ -197,7 +197,7 @@ func TestJudgeProviderFailures(t *testing.T) {
 	if res, _ := j.Judge(ctx, fixture()); res.CostKnown || res.CostUSD != 0 || res.Status != StatusOK {
 		t.Errorf("no price: %+v", res)
 	}
-	j.Model = Model{"acme", "m"}
+	j.Model = Model{Provider: "acme", Name: "m"}
 	if _, err := j.Judge(ctx, fixture()); err == nil {
 		t.Error("a judge with no request shape did not fail")
 	}

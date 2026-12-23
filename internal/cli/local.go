@@ -51,6 +51,13 @@ type routeProbe struct {
 	watcher *probe.Watcher
 	mu      sync.Mutex
 	slots   int // total_slots at the last reading; 0: not known
+	context int // the context size at the last reading; 0: not known
+}
+
+func (p *routeProbe) contextSize() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.context
 }
 
 func (p *routeProbe) totalSlots() int {
@@ -75,7 +82,7 @@ func (a *app) probeOf(ctx context.Context, r route.Route) *routeProbe {
 			return model.ServedModel{}, err
 		}
 		p.mu.Lock()
-		p.slots = reading.TotalSlots
+		p.slots, p.context = reading.TotalSlots, reading.Context
 		p.mu.Unlock()
 		return reading.Identity, nil
 	})
