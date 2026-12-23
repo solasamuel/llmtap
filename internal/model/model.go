@@ -66,6 +66,10 @@ type Case struct {
 	// or judged by a host that is not local; empty for any other case.
 	// It comes from the configuration, never from the request.
 	Egress string `json:"egress,omitempty"`
+	// Agent labels which agent sent the request, when the request or its
+	// route said: see ValidAgent. It is a convenience for finding cases,
+	// not an identity: any client can send any label.
+	Agent string `json:"agent,omitempty"`
 }
 
 // EgressLocal marks a case that must stay on local hosts.
@@ -104,6 +108,21 @@ func ValidRouteName(s string) bool {
 	}
 	for i := 0; i < len(s); i++ {
 		if c := s[i]; (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// ValidAgent reports whether s can be an agent label: 1 to 64 bytes of
+// letters, digits, ".", "_" and "-".
+func ValidAgent(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && c != '.' && c != '_' && c != '-' {
 			return false
 		}
 	}

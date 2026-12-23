@@ -18,6 +18,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/egress"
 	"github.com/solasamuel/llmtap/internal/logging"
+	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/route"
 )
@@ -35,6 +36,8 @@ type Options struct {
 	// one route, with prefix /, to Upstream.
 	Routes *route.Table
 	Log    *slog.Logger
+	// Control configures llmtap's own request headers.
+	Control Control
 	// Transport overrides the outbound transport; nil uses NewTransport.
 	Transport http.RoundTripper
 
@@ -62,6 +65,39 @@ type Options struct {
 
 // DefaultMaxCaptureBytes is used when Options.MaxCaptureBytes is zero.
 const DefaultMaxCaptureBytes = 8 << 20
+
+// Control configures the request headers that speak to llmtap and not to
+// the model.
+type Control struct {
+	// AgentHeader names the header that labels the agent sending a
+	// request, in canonical form. Empty: no header is read or removed.
+	AgentHeader string
+	// Forward leaves the control headers on the forwarded request.
+	Forward bool
+	// Secret reports whether a value looks like something that must not
+	// be stored. Such a label is refused. Nil: nothing does.
+	Secret func(string) bool
+}
+
+// agent resolves the agent label of a request: its agent header when
+// that is one valid label, else the route's agent. A header that is
+// present and not valid leaves the request without an agent, and is
+// counted: it is not quietly given the route's.
+func (p *proxy) agent(h http.Header, rt route.Route) string {
+	name := p.o.Control.AgentHeader
+	if name == "" {
+		return rt.Agent
+	}
+	values := h.Values(name)
+	if len(values) == 0 {
+		return rt.Agent
+	}
+	if v := values[0]; len(values) == 1 && model.ValidAgent(v) && (p.o.Control.Secret == nil || !p.o.Control.Secret(v)) {
+		return v
+	}
+	p.o.Counters.InvalidAgent()
+	return ""
+}
 
 // NewTransport returns the outbound transport. Compression is not negotiated
 // behind the client's back: the client's own Accept-Encoding (narrowed, see
@@ -122,6 +158,9 @@ func New(o Options) http.Handler {
 			pr.Out.URL.Path, pr.Out.URL.RawPath = m.path, ""
 			pr.SetURL(m.route.Upstream) // overwrites scheme and host on every request
 			narrowAcceptEncoding(pr.Out.Header)
+			if name := o.Control.AgentHeader; name != "" && !o.Control.Forward {
+				pr.Out.Header.Del(name) // llmtap's own header, not the upstream's
+			}
 			if m.route.StripCredentials {
 				for name := range pr.Out.Header {
 					if redact.DeniedHeader(name) {
@@ -156,13 +195,21 @@ func New(o Options) http.Handler {
 			o.Counters.Skipped(capture.SkipEndpoint)
 		}
 		if eligible {
+			stored := r.Header
+			if name := o.Control.AgentHeader; name != "" && len(stored.Values(name)) > 0 {
+				// A control header has a column of its own, and is never
+				// one of the headers stored with a case.
+				stored = stored.Clone()
+				stored.Del(name)
+			}
 			pd := &pending{ctx: r.Context(), ex: &capture.Exchange{
 				Provider:  provider,
 				Route:     rt.Name,
 				Private:   rt.Private,
+				Agent:     p.agent(r.Header, rt),
 				Method:    r.Method,
 				Path:      path,
-				Header:    o.Headers(r.Header),
+				Header:    o.Headers(stored),
 				StartedAt: start,
 			}}
 			if r.Body != nil && r.Body != http.NoBody {

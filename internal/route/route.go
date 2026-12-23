@@ -87,6 +87,9 @@ type Route struct {
 	// Private marks the route's cases as ones that must stay on local
 	// hosts: they are never replayed against or judged by a hosted one.
 	Private bool
+	// Agent labels the route's cases when a request carries no agent
+	// header of its own.
+	Agent string
 }
 
 // The kinds of server a route can lead to.

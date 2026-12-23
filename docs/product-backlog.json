@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 56,
+      "done": 57,
       "in_progress": 5,
-      "todo": 20
+      "todo": 19
     },
-    "hours_done": 216.0,
+    "hours_done": 220.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4954,7 +4954,7 @@
           "description": "Many agents (hats) share one llmtap. Each exchange can carry a label saying which agent sent it, from an opt-in header or from the route, so that cases can be found, counted and replayed per agent.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.1",
@@ -4981,28 +4981,29 @@
               "title": "Agent resolution in the proxy, validation, header removal",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.1.2",
               "title": "agent column, hash rule, migration",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.1.3",
               "title": "agent filter and agents command",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-266",
             "TC-267",
             "TC-268"
-          ]
+          ],
+          "status_note": "Done. Golden store schema v7 adds cases.agent. A header that is present but invalid leaves the case without an agent (it does not fall back to the route's agent) and is counted. --filter is now on cases, prompts, stats, export and replay."
         },
         {
           "id": "F15.2",

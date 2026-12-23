@@ -84,6 +84,8 @@ type listedCase struct {
 	// Egress is "local" for a case captured through a private route,
 	// which stays on local hosts.
 	Egress string `json:"egress,omitempty"`
+	// Agent is the agent label the case was captured with, if any.
+	Agent string `json:"agent,omitempty"`
 	// ServedModel is what the server was serving when the case was
 	// captured; null when the route could not say.
 	ServedModel   *model.ServedModel `json:"served_model"`
@@ -141,7 +143,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), Egress: c.Egress, ServedModel: c.ServedModel, Model: c.Model, Platform: c.Canonical.Platform,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), Egress: c.Egress, Agent: c.Agent, ServedModel: c.ServedModel, Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -155,6 +157,7 @@ func (a *app) casesCmd() *cobra.Command {
 		since, until string
 		asJSON       bool
 		grouped      bool
+		filters      []string
 	)
 	cmd := &cobra.Command{
 		Use:   "cases",
@@ -167,6 +170,9 @@ func (a *app) casesCmd() *cobra.Command {
 				return err
 			}
 			if f.Until, err = parseWhen("until", until, now); err != nil {
+				return err
+			}
+			if err := applyFilters(&f, filters, now); err != nil {
 				return err
 			}
 			if f.Limit < 0 || f.Offset < 0 {
@@ -229,6 +235,7 @@ func (a *app) casesCmd() *cobra.Command {
 	fl.StringVar(&f.Text, "text", "", "only cases whose prompt, messages, tool inputs or output contain this text")
 	fl.IntVar(&f.Limit, "limit", defaultLimit, "most cases to list; 0 for all")
 	fl.IntVar(&f.Offset, "offset", 0, "skip this many cases first")
+	filterFlag(fl, &filters)
 	fl.BoolVar(&grouped, "conversations", false, "group the listed cases that are successive turns of one conversation, each request extending the one before")
 
 	show := &cobra.Command{
@@ -394,6 +401,9 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
 	fmt.Fprintf(tw, "route\t%s\n", c.RouteName())
+	if c.Agent != "" {
+		fmt.Fprintf(tw, "agent\t%s\n", c.Agent)
+	}
 	if c.Private() {
 		fmt.Fprintf(tw, "egress\tlocal (captured through a private route: replayed and judged on local hosts only)\n")
 	}
@@ -440,6 +450,7 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 
 func (a *app) promptsCmd() *cobra.Command {
 	var asJSON bool
+	var filters []string
 	cmd := &cobra.Command{
 		Use:   "prompts",
 		Short: "List the system prompts found in a store",
@@ -450,7 +461,11 @@ func (a *app) promptsCmd() *cobra.Command {
 				return err
 			}
 			defer func() { _ = g.Close() }()
-			prompts, err := g.Prompts(cmd.Context())
+			var f store.Filter
+			if err := applyFilters(&f, filters, time.Now()); err != nil {
+				return err
+			}
+			prompts, err := g.PromptsOf(cmd.Context(), f)
 			if err != nil {
 				return err
 			}
@@ -479,6 +494,7 @@ func (a *app) promptsCmd() *cobra.Command {
 		}),
 	}
 	bind(cmd.Flags(), "store", "store", "golden store to read")
+	filterFlag(cmd.Flags(), &filters)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON instead of text")
 	return cmd
 }

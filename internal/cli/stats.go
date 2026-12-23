@@ -27,8 +27,9 @@ const costNote = "Cost is worked out from the token counts at the prices llmtap 
 
 func (a *app) statsCmd() *cobra.Command {
 	var (
-		asJSON bool
-		runID  string
+		asJSON  bool
+		runID   string
+		filters []string
 	)
 	cmd := &cobra.Command{
 		Use:   "stats",
@@ -47,14 +48,22 @@ for both where there are timings; nothing is gated on it.
 ` + costNote,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
+			var f store.Filter
+			if err := applyFilters(&f, filters, time.Now()); err != nil {
+				return err
+			}
 			if runID != "" {
+				if len(filters) > 0 {
+					return exit.Usagef("--filter selects cases of the store; --run compares the cases of a run, all of them")
+				}
 				return a.runStats(cmd.Context(), runID, asJSON)
 			}
-			return a.storeStats(cmd.Context(), asJSON)
+			return a.storeStats(cmd.Context(), f, len(filters) > 0, asJSON)
 		}),
 	}
 	bind(cmd.Flags(), "store", "store", "golden store to read")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
+	filterFlag(cmd.Flags(), &filters)
 	cmd.Flags().StringVar(&runID, "run", "", "compare the cases of run `RUN_ID` with their replayed answers")
 	return cmd
 }
@@ -73,12 +82,12 @@ func priced(prices pricing.Table, name string, u model.Usage, stored *float64) *
 	return nil
 }
 
-func (a *app) storeStats(ctx context.Context, asJSON bool) error {
+func (a *app) storeStats(ctx context.Context, f store.Filter, filtered, asJSON bool) error {
 	golden, err := a.readGolden(ctx)
 	if err != nil {
 		return err
 	}
-	metrics, err := golden.Metrics(ctx, store.Filter{})
+	metrics, err := golden.Metrics(ctx, f)
 	if cerr := golden.Close(); err == nil {
 		err = cerr
 	}
@@ -101,6 +110,10 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 		}{groups, total, throughput})
 	}
 	if len(samples) == 0 {
+		if filtered {
+			fmt.Fprintf(a.stdout, "No cases in %s match.\n", a.cfg.Store)
+			return nil
+		}
 		fmt.Fprintf(a.stdout, "No cases in %s.\n", a.cfg.Store)
 		return nil
 	}

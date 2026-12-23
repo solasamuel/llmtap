@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 216,
-      "not_run": 83
+      "passed": 219,
+      "not_run": 80
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4660,7 +4660,8 @@
       "automated": true,
       "procedure": "With control_headers.agent x-llmtap-agent, send requests with a valid x-llmtap-agent, an invalid one (spaces, 80 bytes), one shaped like an API key, none on a route with agent 'vault', and a valid one with control_headers.forward off and on. Separately configure control_headers.agent as x-agent-token.",
       "expected": "Agents are the header, empty (counted invalid), empty (counted invalid, the value stored nowhere), and 'vault'; the upstream sees the header only when forward is on. x-agent-token: config error, exit 2.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestAgentLabelFromHeaderOrRoute; internal/config TestControlHeaderSettings; internal/model TestValidAgent; internal/redact TestACaseWithABadAgentIsRefused"
     },
     {
       "id": "TC-267",
@@ -4676,7 +4677,8 @@
       "automated": true,
       "procedure": "Hash one redacted request with an empty agent, as 'planner' and as 'scribe'; compare the empty-agent hash with the hash the previous release computes; store the same request from both agents.",
       "expected": "Empty-agent hash equals the old one; the three hashes differ; two cases are stored, not one with hit_count 2.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/redact TestAgentIsInTheHashOnlyWhenSet (pinned pre-feature hash); internal/store TestTheSameRequestFromTwoAgentsIsTwoCases"
     },
     {
       "id": "TC-268",
@@ -4692,7 +4694,8 @@
       "automated": true,
       "procedure": "Seed cases for three agents and run cases, prompts, stats, export and replay --dry-run with --filter agent=planner, then llmtap agents and agents --json.",
       "expected": "Every command limits itself to the planner's cases; agents lists three rows with correct counts, models and fingerprints.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestAgentFilterAndAgentsCommand; internal/store TestAgentFilterAndSummary"
     },
     {
       "id": "TC-269",

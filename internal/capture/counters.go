@@ -69,13 +69,19 @@ func Stages() []Stage {
 // methods are safe for concurrent use.
 type Counters struct {
 	captured, deduplicated, dropped atomic.Int64
+	invalidAgents                   atomic.Int64
 	skipped                         [numSkipReasons]atomic.Int64
 	errors                          [numStages]atomic.Int64
 }
 
-func (c *Counters) Captured()            { c.captured.Add(1) }
-func (c *Counters) Deduplicated()        { c.deduplicated.Add(1) }
-func (c *Counters) Dropped()             { c.dropped.Add(1) }
+func (c *Counters) Captured()     { c.captured.Add(1) }
+func (c *Counters) Deduplicated() { c.deduplicated.Add(1) }
+func (c *Counters) Dropped()      { c.dropped.Add(1) }
+
+// InvalidAgent counts a request whose agent header was not a label, or
+// looked like a secret: it was handled as a request without one.
+func (c *Counters) InvalidAgent() { c.invalidAgents.Add(1) }
+
 func (c *Counters) Skipped(r SkipReason) { c.skipped[r].Add(1) }
 func (c *Counters) Error(s Stage)        { c.errors[s].Add(1) }
 
@@ -84,18 +90,21 @@ type Snapshot struct {
 	Captured     int64
 	Deduplicated int64
 	Dropped      int64 // queue was full
-	Skipped      map[SkipReason]int64
-	Errors       map[Stage]int64
+	// InvalidAgents are requests whose agent header was refused.
+	InvalidAgents int64
+	Skipped       map[SkipReason]int64
+	Errors        map[Stage]int64
 }
 
 // Snapshot copies the current values.
 func (c *Counters) Snapshot() Snapshot {
 	s := Snapshot{
-		Captured:     c.captured.Load(),
-		Deduplicated: c.deduplicated.Load(),
-		Dropped:      c.dropped.Load(),
-		Skipped:      make(map[SkipReason]int64, numSkipReasons),
-		Errors:       make(map[Stage]int64, numStages),
+		Captured:      c.captured.Load(),
+		Deduplicated:  c.deduplicated.Load(),
+		Dropped:       c.dropped.Load(),
+		InvalidAgents: c.invalidAgents.Load(),
+		Skipped:       make(map[SkipReason]int64, numSkipReasons),
+		Errors:        make(map[Stage]int64, numStages),
 	}
 	for _, r := range SkipReasons() {
 		s.Skipped[r] = c.skipped[r].Load()
@@ -140,6 +149,9 @@ func (s Snapshot) String() string {
 	fmt.Fprintf(&b, "  dropped       %d\n", s.Dropped)
 	fmt.Fprintf(&b, "  skipped       %d%s\n", s.TotalSkipped(), detail(skipped))
 	fmt.Fprintf(&b, "  errors        %d%s\n", s.TotalErrors(), detail(errs))
+	if s.InvalidAgents > 0 {
+		fmt.Fprintf(&b, "  agent labels  %d invalid: not a label of at most 64 letters, digits, '.', '_' and '-', or shaped like a secret; stored without an agent\n", s.InvalidAgents)
+	}
 	return b.String()
 }
 
