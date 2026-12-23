@@ -145,6 +145,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.StringVar(&f.anthropicVersion, "anthropic-version", "", "send this anthropic-version with Claude cases, in place of the `VERSION` stored with each")
 	fs.StringSliceVar(&f.anthropicBetas, "anthropic-beta", nil, "send these anthropic-beta `NAMES` with Claude cases, in place of the ones stored with each (comma-separated, repeatable)")
 	bind(fs, "replay-upstream", "replay.upstream", "send requests to this gateway or test server instead of the providers")
+	fs.StringVar(&a.routeFlag, "route", "", "send every case through the configured route `NAME`, whatever route it was captured on")
 	f.report.register(cmd)
 	return cmd
 }
@@ -275,12 +276,24 @@ func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
 	return sel, nil
 }
 
-// client builds the provider client for the cases, and refuses, before
-// anything is sent, if a provider they need has no API key.
-func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (*provider.Client, error) {
+// client builds the provider client for the cases and says where each
+// one is sent. It refuses, before anything is sent, if a credential they
+// need is missing or a case has nowhere to go.
+func (a *app) client(ctx context.Context, cases []model.Case, jm *judge.Model) (*provider.Client, func(model.Case) *provider.Target, error) {
+	d, err := a.dispatch(cases)
+	if err != nil {
+		return nil, nil, err
+	}
+	c, err := a.providerClient(ctx, d.own, jm)
+	return c, d.target, err
+}
+
+// providerClient builds the client. own are the cases sent with their
+// provider's own credential: only they need one to be found.
+func (a *app) providerClient(ctx context.Context, own []model.Case, jm *judge.Model) (*provider.Client, error) {
 	keys := map[string]string{"openai": a.cfg.Keys.OpenAI}
 	need := map[string]int{}
-	for _, c := range cases {
+	for _, c := range own {
 		need[c.Provider]++
 	}
 	if jm != nil {
@@ -408,7 +421,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		}
 		return nil
 	}
-	client, err := a.client(ctx, cases, jm)
+	client, target, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return err
 	}
@@ -432,7 +445,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	if run, err = runs.CreateRun(ctx, run); err != nil {
 		return err
 	}
-	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm, report: f.report,
+	return a.execute(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, prices: prices, judge: jm, report: f.report,
 		maxCost: a.cfg.Replay.MaxCostUSD, progress: progressLine(a.stderr)})
 }
 
@@ -443,6 +456,7 @@ type session struct {
 	cases        []model.Case
 	done, judged map[int64]bool // from an earlier execution; nil for a new run
 	client       *provider.Client
+	target       func(model.Case) *provider.Target // where each case is sent; nil: the providers' own APIs
 	prices       pricing.Table
 	judge        *judge.Model // nil: answers are collected and not judged
 	report       reportFlags
@@ -643,7 +657,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 	if err := a.checkCap(replay.Estimate(todo, run.Override, se.prices.Cost), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
-	if se.client, err = a.client(ctx, todo, jm); err != nil {
+	if se.client, se.target, err = a.client(ctx, todo, jm); err != nil {
 		return err
 	}
 	if jm != nil && run.JudgeModel == "" {
@@ -755,7 +769,7 @@ func (a *app) execute(ctx context.Context, se session) error {
 func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (report.Report, replay.Outcome, error) {
 	run, runs := se.run, se.runs
 	opts := replay.Options{
-		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Runs: runs, RunID: run.ID,
+		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Target: se.target, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
 		Progress: se.progress, Headers: a.versionHeaders, Caps: a.accepts(), Compat: run.Compat,

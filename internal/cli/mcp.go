@@ -154,7 +154,7 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	if err != nil {
 		return none, err
 	}
-	client, err := a.client(ctx, cases, jm)
+	client, target, err := a.client(ctx, cases, jm)
 	if err != nil {
 		return none, err
 	}
@@ -175,7 +175,7 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	if err != nil {
 		return none, err
 	}
-	rep, outcome, err := a.carryOut(ctx, session{runs: runs, run: run, cases: cases, client: client, prices: prices, judge: jm,
+	rep, outcome, err := a.carryOut(ctx, session{runs: runs, run: run, cases: cases, client: client, target: target, prices: prices, judge: jm,
 		maxCost: limit, progress: func(p replay.Progress) { progress(p.Done, p.Total) }}, gate.Default())
 	if err != nil {
 		return none, err

@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 181,
-      "not_run": 118
+      "passed": 188,
+      "not_run": 111
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4048,7 +4048,8 @@
       "automated": true,
       "procedure": "Compile a table with /local, /local/v2, /anthropic and match paths including /local/v1/chat/completions, /localhost/x, /local/v2/x and /anthropic/v1/messages.",
       "expected": "Each path goes to the longest prefix ending at a segment boundary with that prefix removed; /localhost/x matches no route.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "route TestLongestPrefixAtASegmentBoundary, TestSingleIsTheImplicitDefaultRoute."
     },
     {
       "id": "TC-231",
@@ -4064,7 +4065,8 @@
       "automated": true,
       "procedure": "Through a running proxy with two routes to two fake upstreams, send requests with a forged Host, an absolute request URI naming the other upstream, and X-Forwarded-Host.",
       "expected": "Every request reaches the upstream of the route its path matches; the other upstream receives nothing.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "proxy TestRequestCannotSelectOrRedirectARoute: forged Host, absolute request URI and X-Forwarded-Host."
     },
     {
       "id": "TC-232",
@@ -4080,7 +4082,8 @@
       "automated": true,
       "procedure": "Send POST /v2/other to a proxy whose routes are /local and /anthropic, with in-flight tracking on both fakes.",
       "expected": "404 with an llmtap error body; neither upstream sees a request; the skip is counted.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "proxy TestUnmatchedPathIsRefused; the count also appears in the capture summary in cli TestReplayFollowsEachCasesRouteAndCredentialSource."
     },
     {
       "id": "TC-233",
@@ -4096,7 +4099,8 @@
       "automated": true,
       "procedure": "Load configurations with a duplicate prefix, a duplicate name, a prefix with '..' or a query, a relative prefix, and both upstream and routes set.",
       "expected": "Each is refused with exit 2 and a message naming the field.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "config TestRouteConfigurationIsValidated (exit 2, field named); route TestTableValidation."
     },
     {
       "id": "TC-234",
@@ -4112,7 +4116,8 @@
       "automated": true,
       "procedure": "Run the existing proxy integration suite with a configuration that has upstream and no routes, and list the cases it stores.",
       "expected": "The suite passes unchanged and every case records route 'default'.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestNoRoutesKeepsTheSingleUpstream; the existing proxy and record suites pass unchanged. store TestOlderStoreGainsTheDefaultRoute covers the migration."
     },
     {
       "id": "TC-235",
@@ -4128,7 +4133,8 @@
       "automated": true,
       "procedure": "Record one case through /local (auth none), one through /anthropic (auth env:ANTHROPIC_API_KEY) and one through a route with no auth, against three fakes; replay all three; remove /local from the configuration and replay again with and without --route.",
       "expected": "First replay: each request reaches its own fake, the local one with no credential header, the route without auth with the key from ANTHROPIC_API_KEY. Without the route: exit 2 before any request. With --route anthropic: all go to that fake.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "cli TestReplayFollowsEachCasesRouteAndCredentialSource. The anthropic route takes its key from a variable of its own (TEAM_CLAUDE_KEY), so the route's source and the provider's resolution (ANTHROPIC_API_KEY, on the route without auth) cannot be confused."
     },
     {
       "id": "TC-236",
@@ -4144,7 +4150,8 @@
       "automated": true,
       "procedure": "Send requests carrying x-api-key, Authorization and api-key through a route with strip_credentials: true and through one without.",
       "expected": "The first route's upstream receives none of the three headers; the second receives them unchanged.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "proxy TestCredentialsStrippedOnARouteThatAsksForIt; cli TestReplayFollowsEachCasesRouteAndCredentialSource checks it through `record`."
     },
     {
       "id": "TC-237",

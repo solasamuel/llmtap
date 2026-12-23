@@ -19,8 +19,14 @@ const firstPartyPath = "/v1/messages"
 // llmtap does not know is skipped as undecodable: it is stored whole or
 // not at all. host is the upstream the session records.
 func Platformed(host string, next Handler) Handler {
+	return PlatformedBy(func(string) string { return host }, next)
+}
+
+// PlatformedBy is Platformed for a session with several upstreams: host
+// gives the upstream host of a route, by the route's name.
+func PlatformedBy(host func(route string) string, next Handler) Handler {
 	return func(ctx context.Context, ex *Exchange) error {
-		info, ok := platform.Detect(host, ex.Path)
+		info, ok := platform.Detect(host(ex.Route), ex.Path)
 		if !ok {
 			return next(ctx, ex)
 		}

@@ -57,6 +57,11 @@ type Options struct {
 	Caps   func(model string) capability.Caps
 	Compat store.Compat
 
+	// Target says where a case is sent when that is not the provider's own
+	// API with the client's credential: the upstream and credential source
+	// of a configured route. Nil, or a nil result, means the client's own.
+	Target func(model.Case) *provider.Target
+
 	Concurrency int     // requests in flight at once; at least 1
 	RPS         float64 // requests started per second; 0 for no limit
 
@@ -363,7 +368,11 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 	}
 	ad, _ := o.Adapters.ByName(c.Provider)
 
-	resp, err := o.Client.Do(ctx, provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Override: o.Headers, Body: body})
+	req := provider.Request{Provider: c.Provider, Endpoint: c.Endpoint, Headers: c.Headers, Override: o.Headers, Body: body}
+	if o.Target != nil {
+		req.Target = o.Target(c)
+	}
+	resp, err := o.Client.Do(ctx, req)
 	if err != nil {
 		var pe *provider.Error
 		if !errors.As(err, &pe) {

@@ -224,7 +224,7 @@ func TestCasesTableAndJSON(t *testing.T) {
 	}
 	slices.Sort(keys)
 	want := []string{"captured_at", "copy", "cost_usd", "endpoint", "hit_count", "id", "input_preview", "latency_ms", "model", "output_preview",
-		"prompt_fp", "provider", "request_hash", "stream", "tags", "ttfb_ms", "usage"}
+		"prompt_fp", "provider", "request_hash", "route", "stream", "tags", "ttfb_ms", "usage"}
 	if !slices.Equal(keys, want) {
 		t.Errorf("keys of a listed case:\n got %v\nwant %v", keys, want)
 	}

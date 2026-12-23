@@ -72,6 +72,9 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 		c.Provider = ex.Provider
 		c.Canonical.Platform = ex.Platform
 		c.Endpoint = ex.Path
+		if c.Route = ex.Route; c.Route == model.DefaultRoute {
+			c.Route = ""
+		}
 		c.Headers = ex.Header
 		c.Stream = ex.Stream
 		c.CapturedAt = ex.StartedAt

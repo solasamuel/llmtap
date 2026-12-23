@@ -282,6 +282,25 @@ pricing:              # USD per million tokens, for models llmtap has no price f
 
 `llmtap replay --print-config` prints the configuration in effect.
 
+### Several upstreams behind one listener
+
+`routes:` replaces `upstream:` when one llmtap sits in front of more than one server, such as a local model and a hosted API:
+
+```yaml
+routes:
+  - name: local
+    prefix: /local
+    upstream: http://127.0.0.1:8080
+    auth: none                # replay sends no credential
+    strip_credentials: true   # a key sent here by mistake is not forwarded
+  - name: anthropic
+    prefix: /anthropic
+    upstream: https://api.anthropic.com
+    auth: env:ANTHROPIC_API_KEY
+```
+
+A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
+
 ## Limitations
 
 - **Tools are not run again.** A recorded conversation that contains tool results is replayed with those results. A change that would make the model call a different tool is judged on the call it makes, not on what the tool would have returned.

@@ -128,6 +128,20 @@ type Request struct {
 	// headers only: nothing else in it is sent.
 	Override http.Header
 	Body     []byte
+	// Target sends the request somewhere other than the provider's own
+	// base URL and credential, such as a configured route. Nil: the
+	// client's BaseURL and Keys for the provider.
+	Target *Target
+}
+
+// Target is where a request goes and what credential it carries.
+type Target struct {
+	BaseURL *url.URL
+	// NoAuth sends no credential at all. Otherwise Key is sent in the
+	// provider's own way; an empty Key means the client's credential for
+	// the provider.
+	NoAuth bool
+	Key    string
 }
 
 // Response is a successful reply.
@@ -241,13 +255,19 @@ func retryAfter(h http.Header, now time.Time) (time.Duration, bool) {
 func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	s, known := specs[req.Provider]
 	base := c.BaseURL[req.Provider]
-	key := c.Keys[req.Provider]
+	key, bearer, noAuth := c.Keys[req.Provider], c.Bearer[req.Provider], false
+	if t := req.Target; t != nil {
+		base, noAuth = t.BaseURL, t.NoAuth
+		if t.Key != "" {
+			key, bearer = t.Key, false
+		}
+	}
 	switch {
 	case !known:
 		return Response{}, &Error{Kind: KindRejected, Message: fmt.Sprintf("llmtap cannot call provider %q", req.Provider)}
 	case base == nil:
 		return Response{}, &Error{Kind: KindRejected, Message: "no base URL for " + req.Provider}
-	case key == "":
+	case key == "" && !noAuth:
 		return Response{}, &Error{Kind: KindAuth, Message: "no credential for " + req.Provider}
 	case !strings.HasPrefix(req.Endpoint, "/"):
 		return Response{}, &Error{Kind: KindRejected, Message: "the case's endpoint is not a path"}
@@ -269,9 +289,11 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	}
 	header.Set("Content-Type", "application/json")
 	header.Set("User-Agent", UserAgent)
-	if c.Bearer[req.Provider] {
+	switch {
+	case noAuth:
+	case bearer:
 		header.Set("Authorization", "Bearer "+key)
-	} else {
+	default:
 		s.auth(header, key)
 	}
 
@@ -282,6 +304,9 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 		}
 		err.Attempts = attempt
 		err.Message = c.clean(err.Message)
+		if key != "" {
+			err.Message = strings.ReplaceAll(err.Message, key, "[api key]")
+		}
 		if ctx.Err() != nil {
 			return Response{}, &Error{Kind: KindCancelled, Attempts: attempt}
 		}

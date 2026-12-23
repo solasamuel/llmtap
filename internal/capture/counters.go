@@ -20,10 +20,11 @@ const (
 	SkipIncomplete                    // stream ended without its terminal event
 	SkipUnsupported                   // adapter does not support the request
 	SkipFiltered                      // left out by the session's capture filter
+	SkipNoRoute                       // no route matched the path; refused, not forwarded
 	numSkipReasons
 )
 
-var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported", "filter"}
+var skipNames = [numSkipReasons]string{"status", "endpoint", "aborted", "oversized", "undecodable", "incomplete", "unsupported", "filter", "no_route"}
 
 func (r SkipReason) String() string { return skipNames[r] }
 

@@ -49,6 +49,37 @@ type Case struct {
 	// deduplication off: 0 for the first, 1 for the next, and so on.
 	Copy int      `json:"copy,omitempty"`
 	Tags []string `json:"tags,omitempty"`
+	// Route names the route the request came through. Empty means the
+	// default route, which is what a configuration without a route table
+	// has, so cases from before routes existed read and export as they
+	// always did; RouteName gives the name either way. It comes from the
+	// configuration, never from the request.
+	Route string `json:"route,omitempty"`
+}
+
+// RouteName is the name of the route the case came through.
+func (c Case) RouteName() string {
+	if c.Route == "" {
+		return DefaultRoute
+	}
+	return c.Route
+}
+
+// DefaultRoute is the route of a case captured without a route table.
+const DefaultRoute = "default"
+
+// ValidRouteName reports whether s can name a route: 1 to 64 characters
+// of a-z, 0-9 and -.
+func ValidRouteName(s string) bool {
+	if s == "" || len(s) > 64 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 // NoPrompt is the prompt fingerprint of a request with no system prompt.

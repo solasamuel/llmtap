@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -61,7 +62,7 @@ func TestOpenCreatesSchemaWithPragmas(t *testing.T) {
 			t.Errorf("PRAGMA %s = %s, want %s", name, got, want)
 		}
 	}
-	if got, want := pragma(t, g, "user_version"), "2"; got != want {
+	if got, want := pragma(t, g, "user_version"), strconv.Itoa(len(goldenSchema.migrations)); got != want {
 		t.Errorf("user_version = %s, want %s", got, want)
 	}
 	if v, err := g.SchemaVersion(ctx); err != nil || v != len(goldenSchema.migrations) {
