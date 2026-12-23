@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 53,
+      "done": 54,
       "in_progress": 5,
-      "todo": 23
+      "todo": 22
     },
-    "hours_done": 201.0,
+    "hours_done": 204.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4750,7 +4750,7 @@
           "description": "On this hardware the binding constraint is prompt processing, not generation. The figures llama-server already reports are kept and shown, so a model or prompt swap that doubles prefill time is seen even when the judge finds nothing wrong.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.2",
@@ -4774,28 +4774,28 @@
               "title": "Throughput aggregation over stored timings",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.5.2",
               "title": "Captured against replayed throughput in stats --run and the report",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.5.3",
               "title": "JSON report field and schema update",
               "estimate_hours": 0.5,
               "type": "chore",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-254",
             "TC-255"
           ],
-          "status_note": "Needs F3.6: without it, streamed cases (all of Pi's traffic) carry no timings to aggregate."
+          "status_note": "Needs F3.6: without it, streamed cases (all of Pi's traffic) carry no timings to aggregate. Throughput from stored timings: median as nearest-rank 50th percentile of tokens a second, the slowest 5% as the rate 95% of calls reach or beat, cache share as cache_n over prompt_n plus cache_n. stats adds a table per model and served identity and a `throughput` array in --json; stats --run and the report compare captured with replayed over the cases the run has an answer for; the JSON report gains `throughput` (schema updated, version unchanged). Nothing is gated on it."
         },
         {
           "id": "F14.6",

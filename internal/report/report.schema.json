@@ -55,6 +55,48 @@
     "changes": {"type": "array", "items": {"type": "string"}, "description": "How the requests differed from the captured ones, for people."},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "notes": {"type": "array", "items": {"type": "string"}, "description": "How the run was sent where that differs from what was asked for: sampling that could not be pinned, what was done with thinking blocks."},
+    "throughput": {
+      "type": "object",
+      "description": "Prefill and decode speed as the server reported it (llama-server timings), for the cases the run has an answer for: when captured, and when replayed. Absent when neither side carries timings. It informs only: the gate and the exit code never depend on it.",
+      "properties": {
+        "captured": {
+          "type": "object",
+          "description": "The calls as they were captured.",
+          "required": ["timed", "prefill_timed", "decode_timed", "prefill_tps_p50", "prefill_tps_p95", "decode_tps_p50", "decode_tps_p95", "prompt_tokens", "cached_tokens", "cache_share"],
+          "properties": {
+            "timed": {"type": "integer", "minimum": 1, "description": "Calls that carried timings."},
+            "prefill_timed": {"type": "integer", "minimum": 0, "description": "Calls whose timings measured the reading of the prompt."},
+            "decode_timed": {"type": "integer", "minimum": 0, "description": "Calls whose timings measured the writing of the answer."},
+            "prefill_tps_p50": {"type": "number", "minimum": 0, "description": "Median prompt tokens read a second; 0 when prefill_timed is 0."},
+            "prefill_tps_p95": {"type": "number", "minimum": 0, "description": "The slowest 5%: 95% of the calls read the prompt at least this fast."},
+            "decode_tps_p50": {"type": "number", "minimum": 0, "description": "Median tokens written a second; 0 when decode_timed is 0."},
+            "decode_tps_p95": {"type": "number", "minimum": 0, "description": "The slowest 5%: 95% of the calls wrote at least this fast."},
+            "prompt_tokens": {"type": "integer", "minimum": 0, "description": "Prompt tokens of the timed calls, read or taken from the server's prompt cache."},
+            "cached_tokens": {"type": "integer", "minimum": 0},
+            "cache_share": {"type": "number", "minimum": 0, "maximum": 1, "description": "cached_tokens over prompt_tokens."}
+          }
+        },
+        "replayed": {
+          "type": "object",
+          "description": "Their replayed answers.",
+          "required": ["timed", "prefill_timed", "decode_timed", "prefill_tps_p50", "prefill_tps_p95", "decode_tps_p50", "decode_tps_p95", "prompt_tokens", "cached_tokens", "cache_share"],
+          "properties": {
+            "timed": {"type": "integer", "minimum": 1, "description": "Calls that carried timings."},
+            "prefill_timed": {"type": "integer", "minimum": 0, "description": "Calls whose timings measured the reading of the prompt."},
+            "decode_timed": {"type": "integer", "minimum": 0, "description": "Calls whose timings measured the writing of the answer."},
+            "prefill_tps_p50": {"type": "number", "minimum": 0, "description": "Median prompt tokens read a second; 0 when prefill_timed is 0."},
+            "prefill_tps_p95": {"type": "number", "minimum": 0, "description": "The slowest 5%: 95% of the calls read the prompt at least this fast."},
+            "decode_tps_p50": {"type": "number", "minimum": 0, "description": "Median tokens written a second; 0 when decode_timed is 0."},
+            "decode_tps_p95": {"type": "number", "minimum": 0, "description": "The slowest 5%: 95% of the calls wrote at least this fast."},
+            "prompt_tokens": {"type": "integer", "minimum": 0, "description": "Prompt tokens of the timed calls, read or taken from the server's prompt cache."},
+            "cached_tokens": {"type": "integer", "minimum": 0},
+            "cache_share": {"type": "number", "minimum": 0, "maximum": 1, "description": "cached_tokens over prompt_tokens."}
+          }
+        },
+        "prefill_ratio": {"type": "number", "minimum": 0, "description": "Replayed median prefill rate over the captured one: 0.5 is half as fast. Absent unless both sides measured it."},
+        "decode_ratio": {"type": "number", "minimum": 0, "description": "Replayed median decode rate over the captured one. Absent unless both sides measured it."}
+      }
+    },
     "skipped": {
       "type": "array",
       "description": "Selected cases left out of the run because the model would have rejected their request. They are not in cases and not in counts.",

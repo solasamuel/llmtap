@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 205,
-      "not_run": 94
+      "passed": 207,
+      "not_run": 92
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4456,7 +4456,8 @@
       "automated": true,
       "procedure": "Seed a store with cases carrying known timings under two identities and run stats and stats --json.",
       "expected": "Prefill and decode medians, slowest-5% figures and cache share match hand-computed values per identity; no request or response column is read.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/stats TestThroughputOf, internal/store TestMetricsCarryTimingsAndIdentityWithoutBodies, internal/cli TestStatsShowsThroughput"
     },
     {
       "id": "TC-255",
@@ -4472,7 +4473,8 @@
       "automated": true,
       "procedure": "Replay seeded cases against a fake twice as slow, render the report and --report-json, and apply the gate truth table with and without throughput present.",
       "expected": "The report shows both figures and the ratio; the JSON has a throughput object; every exit code is the same as without throughput.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/stats TestCompareThroughput, internal/report TestReportComparesThroughput, TestThroughputNeverChangesTheGate and TestJSONMatchesSchema, internal/cli TestThroughputCapturedAgainstReplayed"
     },
     {
       "id": "TC-256",

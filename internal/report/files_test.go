@@ -120,7 +120,9 @@ func TestJSONMatchesSchema(t *testing.T) {
 	running := fixture()
 	running.Results, running.Verdicts, running.Cases = nil, nil, nil
 	running.Run = store.Run{ID: "r", StartedAt: fixture().Run.StartedAt, Status: "running", Override: model.Override{}}
-	for name, in := range map[string]Input{"full": fixture(), "unjudged": unjudged, "empty running run": running} {
+	// TC-255: with timings the report has a throughput object, and the
+	// schema describes it (AC14.5.2).
+	for name, in := range map[string]Input{"full": fixture(), "unjudged": unjudged, "empty running run": running, "with throughput": timed(fixture())} {
 		var b bytes.Buffer
 		if err := JSON(&b, Build(in)); err != nil {
 			t.Fatal(err)

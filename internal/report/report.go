@@ -14,6 +14,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/gate"
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/stats"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -56,6 +57,11 @@ type Report struct {
 	// Served says which model a local server was serving when the cases
 	// were captured and when they were replayed. Nil when neither is known.
 	Served *Served `json:"served,omitempty"`
+	// Throughput sets the prefill and decode rates of the captured calls
+	// beside those of their replayed answers, for the cases the run has
+	// an answer for. Nil when neither side carries timings. Nothing is
+	// gated on it.
+	Throughput *stats.ThroughputComparison `json:"throughput,omitempty"`
 }
 
 // Served compares the served identity of the cases with that of the run.
@@ -273,6 +279,20 @@ func Build(in Input) Report {
 
 	r.Counts.Cases = len(ids)
 	r.Served = served(run, ids, cases)
+	var capturedTimings, replayedTimings []model.Timings
+	for _, id := range ids {
+		res, answered := results[id]
+		if !answered || res.Status != store.ResultOK {
+			continue
+		}
+		if c, known := cases[id]; known && c.Timings != nil {
+			capturedTimings = append(capturedTimings, *c.Timings)
+		}
+		if res.Timings != nil {
+			replayedTimings = append(replayedTimings, *res.Timings)
+		}
+	}
+	r.Throughput = stats.CompareThroughput(capturedTimings, replayedTimings)
 	var lowest *float64
 	for _, id := range ids {
 		c, known := cases[id]
