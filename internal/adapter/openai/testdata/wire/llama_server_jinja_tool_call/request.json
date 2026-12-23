@@ -1,0 +1,30 @@
+{
+  "model": "qwen3.5-4b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Read notes/today.md"
+    }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "read",
+        "description": "Read a file",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    }
+  ],
+  "tool_choice": "auto"
+}

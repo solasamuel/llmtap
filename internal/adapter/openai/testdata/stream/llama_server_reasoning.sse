@@ -1,0 +1,12 @@
+data: {"id":"chatcmpl-llama-1","object":"chat.completion.chunk","created":1798000000,"model":"qwen3.5-4b-q4_k_m.gguf","system_fingerprint":"b13556-07fd344e1","choices":[{"index":0,"delta":{"role":"assistant","content":null},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-llama-1","object":"chat.completion.chunk","created":1798000000,"model":"qwen3.5-4b-q4_k_m.gguf","system_fingerprint":"b13556-07fd344e1","choices":[{"index":0,"delta":{"reasoning_content":"The user asks "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-llama-1","object":"chat.completion.chunk","created":1798000000,"model":"qwen3.5-4b-q4_k_m.gguf","system_fingerprint":"b13556-07fd344e1","choices":[{"index":0,"delta":{"reasoning_content":"about the vault."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-llama-1","object":"chat.completion.chunk","created":1798000000,"model":"qwen3.5-4b-q4_k_m.gguf","system_fingerprint":"b13556-07fd344e1","choices":[{"index":0,"delta":{"content":"It is closed."},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-llama-1","object":"chat.completion.chunk","created":1798000000,"model":"qwen3.5-4b-q4_k_m.gguf","system_fingerprint":"b13556-07fd344e1","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"timings":{"cache_n":0,"prompt_n":16,"prompt_ms":412.5,"prompt_per_token_ms":25.78125,"prompt_per_second":38.78787878787879,"predicted_n":6,"predicted_ms":1200.0,"predicted_per_token_ms":200.0,"predicted_per_second":5.0}}
+
+data: [DONE]
+

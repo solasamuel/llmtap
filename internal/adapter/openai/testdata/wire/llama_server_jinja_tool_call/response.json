@@ -1,0 +1,43 @@
+{
+  "id": "chatcmpl-llama-1",
+  "object": "chat.completion",
+  "created": 1798000000,
+  "model": "qwen3.5-4b-q4_k_m.gguf",
+  "system_fingerprint": "b13556-07fd344e1",
+  "usage": {
+    "prompt_tokens": 40,
+    "completion_tokens": 12,
+    "total_tokens": 52
+  },
+  "timings": {
+    "cache_n": 24,
+    "prompt_n": 40,
+    "prompt_ms": 412.5,
+    "prompt_per_token_ms": 25.78125,
+    "prompt_per_second": 38.78787878787879,
+    "predicted_n": 12,
+    "predicted_ms": 1200.0,
+    "predicted_per_token_ms": 200.0,
+    "predicted_per_second": 5.0
+  },
+  "choices": [
+    {
+      "index": 0,
+      "message": {
+        "role": "assistant",
+        "content": null,
+        "tool_calls": [
+          {
+            "id": "call_0",
+            "type": "function",
+            "function": {
+              "name": "read",
+              "arguments": "{\"path\":\"notes/today.md\"}"
+            }
+          }
+        ]
+      },
+      "finish_reason": "tool_calls"
+    }
+  ]
+}
