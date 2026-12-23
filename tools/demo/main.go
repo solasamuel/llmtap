@@ -6,6 +6,10 @@
 // the edit broke. Nothing leaves the machine and no API key is needed.
 //
 //	go run ./tools/demo -bin ./llmtap
+//
+// With -local it runs the walk-through of docs/local-regression.md
+// instead: a private assistant on a local model, a model swap and a
+// change to one agent's prompt, against a fake llama-server.
 package main
 
 import (
@@ -31,6 +35,7 @@ import (
 func main() {
 	bin := flag.String("bin", "./llmtap", "the llmtap binary to demonstrate")
 	dir := flag.String("dir", "", "directory to work in (default: a new temporary directory, which is kept)")
+	local := flag.Bool("local", false, "run the local regression walk-through of docs/local-regression.md against a fake llama-server")
 	flag.Parse()
 	if *dir == "" {
 		d, err := os.MkdirTemp("", "llmtap-demo-")
@@ -40,7 +45,11 @@ func main() {
 		}
 		*dir = d
 	}
-	if err := run(os.Stdout, *bin, *dir); err != nil {
+	demo := run
+	if *local {
+		demo = runLocal
+	}
+	if err := demo(os.Stdout, *bin, *dir); err != nil {
 		fmt.Fprintln(os.Stderr, "demo:", err)
 		os.Exit(1)
 	}

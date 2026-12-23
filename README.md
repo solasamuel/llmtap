@@ -387,6 +387,8 @@ llmtap replay --filter agent=planner --prompt planner-v2.md --judge
 - The same request from two agents is two cases. A case without an agent is identified exactly as before, so stores and fixture files made by earlier versions are unchanged.
 - A label is a convenience for finding cases, not an identity: any client can send any label.
 
+[docs/local-regression.md](docs/local-regression.md) puts the pieces of this section together: a week of a private assistant's traffic as the regression suite for a model swap and for a change to one agent's prompt, all on one machine. `make demo-local` runs it offline against a fake llama-server.
+
 [docs/pi.md](docs/pi.md) is the whole set-up for Pi: a `models.json` whose providers point at llmtap routes, with each hat's label set from an environment variable.
 
 A change to one agent's prompt or skill is judged on that agent's traffic: `--filter agent=planner` selects the cases, so the check that a new prompt replaces only one captured prompt, and the gate, see the planner's cases alone, even when another agent uses the same system prompt. `llmtap stats --by agent` prints the per-model table once for each agent, with throughput where its cases carry timings. A run over the cases of several agents lists its verdict counts for each under `by agent` in the report, in the Markdown summary and as `agents` in the JSON report. Turns of one conversation are never joined across agents or routes, and `--last-turn` works within the filter. The MCP tools `cases` and `replay_regression` take an `agent` argument.

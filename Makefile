@@ -8,7 +8,7 @@ LDFLAGS := -s -w -X $(PKG).Version=$(VERSION) -X $(PKG).Commit=$(COMMIT) -X $(PK
 # not exist yet are skipped by covergate and start applying when they appear.
 COVER_RULES := internal/...=80 internal/redact=95 internal/judge=95 internal/gate=95
 
-.PHONY: build test lint cover vuln perf demo clean
+.PHONY: build test lint cover vuln perf demo demo-local clean
 
 build: ## Build a static llmtap binary
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o llmtap .
@@ -32,6 +32,9 @@ perf: ## The performance budget at full size: 11,000 calls, 100 streams, a 10-mi
 
 demo: build ## Capture, replay and a caught regression, offline, with no API key
 	go run ./tools/demo -bin ./llmtap
+
+demo-local: build ## The local regression walk-through of docs/local-regression.md, offline, against a fake llama-server
+	go run ./tools/demo -local -bin ./llmtap
 
 clean:
 	rm -f llmtap coverage.out

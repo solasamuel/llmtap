@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 225,
-      "not_run": 74
+      "passed": 226,
+      "not_run": 73
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4815,7 +4815,8 @@
       "automated": true,
       "procedure": "Run make demo-local on a clean checkout with no network and no API key.",
       "expected": "Finishes in under a minute; prints a capture summary, a noise floor, a model-swap run with two-step judging and a one-agent gate, each step as written in docs/local-regression.md; exit 0.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "tools/demo TestLocalDemoFollowsTheRecipe (make demo-local; every command shown is in docs/local-regression.md as written)"
     },
     {
       "id": "TC-276",
@@ -4831,7 +4832,8 @@
       "automated": false,
       "procedure": "On the target machine follow docs/local-regression.md for a model swap on at least 20 captured cases with --max-duration set.",
       "expected": "The run completes or stops at the time budget and resumes; observed times and any corrections are written back into the document.",
-      "status": "not_run"
+      "status": "not_run",
+      "status_note": "Manual: needs the target machine, a real llama-server and at least 20 captured cases."
     },
     {
       "id": "TC-277",
