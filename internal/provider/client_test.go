@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"net"
+	"net/netip"
+
+	"github.com/solasamuel/llmtap/internal/egress"
 	"github.com/solasamuel/llmtap/internal/fakellm"
 )
 
@@ -442,5 +446,28 @@ func TestHeaderOverride(t *testing.T) {
 	}
 	if h := up.Requests()[1].Header; strings.Join(h.Values("Anthropic-Beta"), ",") != "c-3" || h.Get("Anthropic-Version") != "2023-06-01" {
 		t.Errorf("beta %v, version %q", h.Values("Anthropic-Beta"), h.Get("Anthropic-Version"))
+	}
+}
+
+// TC-262, at the client: a connection refused by the egress check is its
+// own kind of failure and is not tried again: asking twice would be
+// refused twice (AC14.7.1).
+func TestEgressRefusalIsNotRetried(t *testing.T) {
+	up := fakellm.New(t)
+	c, s := client(t, up)
+	dials := 0
+	c.HTTP = HTTPClient(func(tr *http.Transport) {
+		tr.DialContext = func(context.Context, string, string) (net.Conn, error) {
+			dials++
+			return nil, &egress.Refused{Host: "cloud.test", Addr: netip.MustParseAddr("203.0.113.9")}
+		}
+	})
+	_, err := c.Do(ctx, messages())
+	pe := wantKind(t, err, KindEgressRefused)
+	if pe.Attempts > 1 || dials != 1 || len(s.all()) != 0 || len(up.Requests()) != 0 {
+		t.Errorf("%+v after %d dials and waits %v", pe, dials, s.all())
+	}
+	if !strings.Contains(pe.Error(), "egress_refused") || !strings.Contains(pe.Error(), "cloud.test") {
+		t.Errorf("the error: %v", pe)
 	}
 }

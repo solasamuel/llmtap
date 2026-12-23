@@ -1,6 +1,7 @@
 package config
 
 import (
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -190,6 +191,44 @@ judge:
 	for name, tc := range map[string]struct{ yaml, want string }{
 		"negative budget":    {"judge:\n  budget_tokens: -1", "judge.budget_tokens"},
 		"negative agreement": {"judge:\n  min_agreement: -1", "judge.min_agreement"},
+	} {
+		_, err := loadYAML(t, "upstream: \"http://127.0.0.1:1\"\n"+tc.yaml, nil)
+		if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error %v, want exit 2 naming %s", name, err, tc.want)
+		}
+	}
+}
+
+// AC14.7.1, AC14.7.3: the egress mode, the extra CIDRs counted as local
+// and a route's privacy are read and checked.
+func TestEgressSettings(t *testing.T) {
+	cfg, err := loadYAML(t, `upstream: "http://127.0.0.1:1"`, nil)
+	if err != nil || cfg.Egress != "any" || len(cfg.EgressAllow) != 0 || cfg.EgressPolicy().LocalOnly {
+		t.Fatalf("defaults: %q %v, %v", cfg.Egress, cfg.EgressAllow, err)
+	}
+	cfg, err = loadYAML(t, `egress: local-only
+egress_allow: [100.64.0.0/10, "fd7a:115c:a1e0::/48"]
+routes:
+  - {name: vault, prefix: /vault, upstream: "http://127.0.0.1:8080", private: true}
+  - {name: plain, prefix: /plain, upstream: "http://127.0.0.1:8081"}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := cfg.EgressPolicy()
+	if !policy.LocalOnly || len(policy.Allow) != 2 || !policy.Local(netip.MustParseAddr("100.100.1.1")) || policy.Local(netip.MustParseAddr("8.8.8.8")) {
+		t.Errorf("policy %+v", policy)
+	}
+	vault, _ := cfg.RouteTable().ByName("vault")
+	plain, _ := cfg.RouteTable().ByName("plain")
+	if !vault.Private || plain.Private {
+		t.Errorf("private: vault %v, plain %v", vault.Private, plain.Private)
+	}
+	if cfg, err := loadYAML(t, `upstream: "http://127.0.0.1:1"`, map[string]string{"LLMTAP_EGRESS": "local-only"}); err != nil || !cfg.EgressPolicy().LocalOnly {
+		t.Errorf("LLMTAP_EGRESS: %v", err)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"mode": {"egress: offline", "egress"},
+		"cidr": {"egress_allow: [100.64.0.0]", "egress_allow"},
 	} {
 		_, err := loadYAML(t, "upstream: \"http://127.0.0.1:1\"\n"+tc.yaml, nil)
 		if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), tc.want) {

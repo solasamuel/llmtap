@@ -75,6 +75,9 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 		if c.Route = ex.Route; c.Route == model.DefaultRoute {
 			c.Route = ""
 		}
+		if ex.Private {
+			c.Egress = model.EgressLocal
+		}
 		c.Headers = ex.Header
 		c.Stream = ex.Stream
 		c.CapturedAt = ex.StartedAt

@@ -41,6 +41,8 @@ func (a *app) claudeCredential(ctx context.Context) (credential, bool) {
 		c = credential{secret: a.cfg.Keys.Anthropic}
 	case a.cfg.Keys.AnthropicAuthToken != "":
 		c = credential{secret: a.cfg.Keys.AnthropicAuthToken, bearer: true}
+	case a.cfg.EgressPolicy().LocalOnly:
+		// The ant CLI may go to the network for a token: not asked.
 	default:
 		c = credential{secret: a.antToken(ctx), bearer: true}
 	}

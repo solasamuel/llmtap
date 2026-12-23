@@ -67,11 +67,23 @@ func (a *app) record(ctx context.Context) error {
 		}
 		return nil
 	}
+	// In local-only mode a route that leads off the machine's networks
+	// is refused before anything listens.
+	if err := a.checkRoutesLocal(ctx); err != nil {
+		_ = closeStore()
+		return err
+	}
 	counters := &capture.Counters{}
 	pipeline, opts, err := a.newRoutedCapture(routes, counters, a.storeSink(golden))
 	if err != nil {
 		_ = closeStore()
 		return err
+	}
+	if a.cfg.EgressPolicy().LocalOnly {
+		// And every connection is checked again where it is dialled.
+		t := proxy.NewTransport()
+		a.dialer(false).Guard(t)
+		opts.Transport = t
 	}
 	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", a.cfg.Listen)
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"regexp"
@@ -21,6 +22,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/solasamuel/llmtap/internal/egress"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/route"
@@ -35,6 +37,12 @@ type Config struct {
 	Upstream string `yaml:"upstream"`
 	Listen   string `yaml:"listen"`
 	Store    string `yaml:"store"`
+	// Egress is any, or local-only: llmtap then connects only to local
+	// addresses (loopback, private, or inside EgressAllow).
+	Egress string `yaml:"egress"`
+	// EgressAllow are extra CIDRs counted as local, such as a tailnet's.
+	EgressAllow []string `yaml:"egress_allow"`
+	egressAllow []netip.Prefix
 	// StateDir holds what llmtap keeps beside a project but never in the
 	// golden store: the redaction salt and, later, the run store.
 	StateDir string           `yaml:"state_dir"`
@@ -83,6 +91,9 @@ type Route struct {
 	// Concurrency is how many replay requests are in flight on the route
 	// at once; never more than the server's slots. 0: replay.concurrency.
 	Concurrency int `yaml:"concurrency,omitempty"`
+	// Private marks the cases captured through the route egress=local:
+	// they are never replayed against or judged by a hosted host.
+	Private bool `yaml:"private,omitempty"`
 }
 
 // RouteIdentity is the identity block of a route.
@@ -90,6 +101,11 @@ type RouteIdentity struct {
 	// GGUFSHA256 hashes the model file once and caches the result. It is
 	// slow on a rotational disk.
 	GGUFSHA256 bool `yaml:"gguf_sha256,omitempty"`
+}
+
+// EgressPolicy is what the configuration says llmtap may connect to.
+func (c *Config) EgressPolicy() egress.Policy {
+	return egress.Policy{LocalOnly: c.Egress == "local-only", Allow: c.egressAllow}
 }
 
 // RouteTable is the compiled route table: the configured routes, or the
@@ -129,7 +145,7 @@ func (c *Config) compileRoutes() error {
 			return exit.Usagef("routes[%d].price: %q must be table or free", i, r.Price)
 		}
 		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials,
-			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256, Free: r.Price == "free", Timeout: r.Timeout, Concurrency: r.Concurrency}
+			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256, Free: r.Price == "free", Timeout: r.Timeout, Concurrency: r.Concurrency, Private: r.Private}
 	}
 	table, err := route.New(routes)
 	if err != nil {
@@ -246,6 +262,7 @@ type Keys struct {
 func Default() *Config {
 	return &Config{
 		Listen:   "127.0.0.1:7070",
+		Egress:   "any",
 		StateDir: ".llmtap",
 		Log:      Log{Level: "info", Format: "text"},
 		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second, Models: []string{}, Rate: 1},
@@ -273,6 +290,7 @@ var setters = map[string]func(*Config, string) error{
 	"upstream":   func(c *Config, v string) error { c.Upstream = v; return nil },
 	"listen":     func(c *Config, v string) error { c.Listen = v; return nil },
 	"store":      func(c *Config, v string) error { c.Store = v; return nil },
+	"egress":     func(c *Config, v string) error { c.Egress = v; return nil },
 	"state_dir":  func(c *Config, v string) error { c.StateDir = v; return nil },
 	"log.level":  func(c *Config, v string) error { c.Log.Level = v; return nil },
 	"log.format": func(c *Config, v string) error { c.Log.Format = v; return nil },
@@ -479,6 +497,14 @@ func (c *Config) Validate() error {
 	if err := c.compileRoutes(); err != nil {
 		return err
 	}
+	if !oneOf(c.Egress, "any", "local-only") {
+		return exit.Usagef("egress: %q must be any or local-only", c.Egress)
+	}
+	allow, err := egress.ParseAllow(c.EgressAllow)
+	if err != nil {
+		return exit.Usagef("egress_allow: %v", err)
+	}
+	c.egressAllow = allow
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return exit.Usagef("listen: %q must be host:port", c.Listen)
 	}

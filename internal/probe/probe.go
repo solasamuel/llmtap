@@ -120,7 +120,9 @@ func Parse(props, models []byte) (Reading, error) {
 // Reader reads identities over HTTP.
 type Reader struct {
 	Client *http.Client // nil: a client with a short timeout
-	Log    *slog.Logger // nil: nothing is logged
+	// Transport is the transport of that client. Nil: the default one.
+	Transport http.RoundTripper
+	Log       *slog.Logger // nil: nothing is logged
 	// Key is sent as a bearer token when the server asks for one.
 	Key string
 	// HashFile adds the SHA-256 of the model file, cached under StateDir.
@@ -135,7 +137,7 @@ type Reader struct {
 func (r *Reader) get(ctx context.Context, upstream *url.URL, path string) ([]byte, error) {
 	client := r.Client
 	if client == nil {
-		client = &http.Client{Timeout: timeout}
+		client = &http.Client{Timeout: timeout, Transport: r.Transport}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, upstream.JoinPath(path).String(), nil)
 	if err != nil {

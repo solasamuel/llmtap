@@ -345,6 +345,24 @@ judge:
 - *Quality.* A small model is a weak judge. `llmtap judge-check --judge-model route:local` records how many of the labelled pairs the judge agreed on, by judge and version of the judge prompt; for a judge on a route the judge is the route together with the model it is serving. A run with such a judge prints the last agreement recorded (`11/14`) or that it was never measured, and `--strict-judge` refuses a judge that was never measured, one below `judge.min_agreement`, and one that is the model under test.
 
 
+**Nothing leaves the machine.** Some traffic must stay where it is. With `egress: local-only`, llmtap connects only to local addresses: loopback, private ranges (RFC 1918 and `fc00::/7`), and the ranges you list.
+
+```yaml
+egress: local-only            # or LLMTAP_EGRESS=local-only; the default is any
+egress_allow: [100.64.0.0/10] # counted as local too, such as a tailnet
+routes:
+  - name: vault
+    prefix: /vault
+    upstream: http://127.0.0.1:8080
+    auth: none
+    private: true             # cases from this route stay on local hosts in every mode
+```
+
+- The check is made on the address being dialled, after the name has resolved, for every connection: the proxy, replay, the judge and the question a llama-server route is asked. An address that is not local is refused before a connection is opened. Proxy settings in the environment (`HTTPS_PROXY` and the like) are ignored in this mode, and the `ant` CLI is not asked for a credential.
+- A route upstream, `--replay-upstream` or judge that is not local is a configuration error: `record` exits 2 at start-up, and `replay`, `judge` and `judge-check` exit 2 before sending anything. That includes the default Claude judge when `--judge` names none: name a judge on a local route with `--judge-model route:NAME`.
+- A name that resolves to a local address when it is checked and to another one later is refused when it is dialled: the client gets a 502 during `record` (counted as `egress_refused` in the summary), and during a replay the case fails with the error kind `egress_refused`. The log line gives the route and the host and nothing of the request.
+- A route marked `private: true` marks its cases `egress=local` (`llmtap cases --json` shows it). Whatever `egress` is set to, such a case is never replayed against, or judged by, a host that is not local: the command exits 2 before any request and says how many cases are affected. The marker comes from the configuration, never from a request, and `export` and `import` keep it.
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

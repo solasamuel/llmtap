@@ -81,6 +81,9 @@ type listedCase struct {
 	Provider   string    `json:"provider"`
 	Endpoint   string    `json:"endpoint"`
 	Route      string    `json:"route"` // the route it came through; "default" without a route table
+	// Egress is "local" for a case captured through a private route,
+	// which stays on local hosts.
+	Egress string `json:"egress,omitempty"`
 	// ServedModel is what the server was serving when the case was
 	// captured; null when the route could not say.
 	ServedModel   *model.ServedModel `json:"served_model"`
@@ -138,7 +141,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), ServedModel: c.ServedModel, Model: c.Model, Platform: c.Canonical.Platform,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), Egress: c.Egress, ServedModel: c.ServedModel, Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -391,6 +394,9 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
 	fmt.Fprintf(tw, "route\t%s\n", c.RouteName())
+	if c.Private() {
+		fmt.Fprintf(tw, "egress\tlocal (captured through a private route: replayed and judged on local hosts only)\n")
+	}
 	if c.ServedModel != nil {
 		fmt.Fprintf(tw, "served model\t%s\n", defang(c.ServedModel.String()))
 	}

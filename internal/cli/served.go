@@ -24,7 +24,7 @@ import (
 // with the route's own credential, if it has one, and hashing the model
 // file only where the route asks for that.
 func (a *app) identityReader(r route.Route) *probe.Reader {
-	reader := &probe.Reader{Log: a.log, HashFile: r.HashModelFile, StateDir: a.cfg.StateDir}
+	reader := &probe.Reader{Log: a.log, HashFile: r.HashModelFile, StateDir: a.cfg.StateDir, Transport: a.guardedTransport()}
 	if r.Auth.Mode == route.AuthEnv {
 		reader.Key, _ = a.env(r.Auth.Env)
 	}

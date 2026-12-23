@@ -17,6 +17,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/solasamuel/llmtap/internal/egress"
 )
 
 // UserAgent is sent with every request. The command line sets it to
@@ -92,6 +94,9 @@ const (
 	KindAuth        Kind = "auth"         // 401 or 403: the key was refused
 	KindRejected    Kind = "rejected"     // any other response that will not change if asked again
 	KindCancelled   Kind = "cancelled"    // the caller gave up
+	// KindEgressRefused: the connection was not opened, because the
+	// address is not local and egress is local-only.
+	KindEgressRefused Kind = "egress_refused"
 )
 
 // Error is a request that did not produce a response.
@@ -186,13 +191,18 @@ func (c *Client) retries() int {
 
 // defaultHTTP does not follow redirects: a request carries an API key, and
 // it goes to the host it was addressed to and no other.
-var defaultHTTP = &http.Client{
-	Transport: func() http.RoundTripper {
-		t := http.DefaultTransport.(*http.Transport).Clone()
-		t.MaxIdleConnsPerHost = 64
-		return t
-	}(),
-	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+var defaultHTTP = HTTPClient(nil)
+
+// HTTPClient returns an HTTP client as the Client uses by default, with
+// its transport changed by edit: for a dialler that checks where it
+// connects, say. It does not follow redirects either.
+func HTTPClient(edit func(*http.Transport)) *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConnsPerHost = 64
+	if edit != nil {
+		edit(t)
+	}
+	return &http.Client{Transport: t, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }
 
 func (c *Client) http() *http.Client {
@@ -392,6 +402,11 @@ func (c *Client) attempt(ctx context.Context, target string, header http.Header,
 func (c *Client) transportFailure(ctx context.Context, err error) *failure {
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 		return &failure{Error: Error{Kind: KindTimeout, Message: fmt.Sprintf("no complete response within %s", c.Timeout)}}
+	}
+	// A connection the egress check refused is refused every time.
+	var refused *egress.Refused
+	if errors.As(err, &refused) {
+		return &failure{Error: Error{Kind: KindEgressRefused, Message: refused.Error()}}
 	}
 	// The URL is left out: the reason is what matters, and it is the same
 	// for every case.

@@ -84,6 +84,9 @@ type Route struct {
 	// Concurrency is how many requests a replay keeps in flight on the
 	// route. 0: the replay concurrency.
 	Concurrency int
+	// Private marks the route's cases as ones that must stay on local
+	// hosts: they are never replayed against or judged by a hosted one.
+	Private bool
 }
 
 // The kinds of server a route can lead to.

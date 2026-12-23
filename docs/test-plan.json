@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 211,
-      "not_run": 88
+      "passed": 216,
+      "not_run": 83
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4575,7 +4575,8 @@
       "automated": true,
       "procedure": "Check 127.0.0.1, ::1, 10.1.2.3, 172.16.0.1, 192.168.1.10, fd00::1, 100.100.1.1 (with and without 100.64.0.0/10 in egress_allow), 169.254.169.254, 8.8.8.8 and an IPv4-mapped public IPv6 address.",
       "expected": "Loopback, RFC 1918, fd00::/8 and the allowed CIDR pass; link-local, public and mapped public addresses are refused.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/egress TestAddressClassification"
     },
     {
       "id": "TC-262",
@@ -4591,7 +4592,8 @@
       "automated": true,
       "procedure": "In local-only mode configure an upstream hostname that a test resolver maps to a public address, and separately set HTTPS_PROXY to a private listener with a loopback upstream. Then replay a case against a route whose host the resolver remaps to a public address after start-up.",
       "expected": "The first connection is refused before it is opened. The proxy listener receives nothing; the loopback upstream is reached directly. The remapped replay fails that case with kind egress_refused and no connection is opened.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/egress TestDialerChecksTheDialledAddress, TestGuardedTransportIgnoresProxies; internal/cli TestLocalOnlyRefusesAtDialTime, TestLocalOnlyRefusesAJudgeAtDialTime"
     },
     {
       "id": "TC-263",
@@ -4607,7 +4609,8 @@
       "automated": true,
       "procedure": "Validate local-only configurations with a public route upstream, a public replay.upstream, a hosted judge, and no judge at all.",
       "expected": "Each exits 2 naming the offending target; the last names the default Claude judge.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestLocalOnlyRefusesHostedTargets; internal/config TestEgressSettings"
     },
     {
       "id": "TC-264",
@@ -4623,7 +4626,8 @@
       "automated": true,
       "procedure": "With egress: any, capture through a private route, replay those cases with --route to a public fake and with --judge-model on a hosted provider, then export and import them.",
       "expected": "Both replays exit 2 before any request and give the count of private cases; the exported lines carry egress local and the imported cases keep it.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestPrivateCasesStayPrivate; internal/store TestCasesKeepTheirEgressMarker"
     },
     {
       "id": "TC-265",
@@ -4639,7 +4643,8 @@
       "automated": true,
       "procedure": "Run record and replay in local-only mode with a leak-test canary in the request and a public address that the configuration check cannot see (resolved at dial time), observing connections with a counting listener.",
       "expected": "Each refusal is logged with route and host only and counted; the canary is not in the logs; no connection attempt reaches the counting listener.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestLocalOnlyRefusesAtDialTime"
     },
     {
       "id": "TC-266",

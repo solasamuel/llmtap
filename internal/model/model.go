@@ -61,7 +61,18 @@ type Case struct {
 	// ServedModel is what the server was serving when the case was
 	// captured, for a route that can say; nil when unknown.
 	ServedModel *ServedModel `json:"served_model,omitempty"`
+	// Egress says where the case may be sent: EgressLocal for a case
+	// captured through a private route, which is never replayed against
+	// or judged by a host that is not local; empty for any other case.
+	// It comes from the configuration, never from the request.
+	Egress string `json:"egress,omitempty"`
 }
+
+// EgressLocal marks a case that must stay on local hosts.
+const EgressLocal = "local"
+
+// Private reports whether the case must stay on local hosts.
+func (c Case) Private() bool { return c.Egress == EgressLocal }
 
 // Timings is what a server says about how long a response took to
 // produce: tokens read from the prompt and tokens generated, with the

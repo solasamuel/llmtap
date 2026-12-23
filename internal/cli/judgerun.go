@@ -185,6 +185,10 @@ func (a *app) judgeRun(ctx context.Context, id string, f judgeRunFlags) error {
 	if err := a.checkCap(replay.Estimated{Unknown: map[string]int{}}, estimate, f.allowUnknownCost); err != nil {
 		return err
 	}
+	// The judge is shown the cases: the private ones only on a local host.
+	if err := a.checkEgress(ctx, nil, unjudged, jm); err != nil {
+		return err
+	}
 	if se.client, _, err = a.client(ctx, nil, jm); err != nil {
 		return err
 	}
