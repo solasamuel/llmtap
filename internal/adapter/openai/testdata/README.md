@@ -15,3 +15,7 @@ These were written by hand from the documented shapes of llama-server (its READM
 | `wire/llama_server_stream` | A streamed request, with the reply both stream layouts reassemble to |
 | `wire/llama_server_reasoning` | A reply with `reasoning_content` |
 | `wire/llama_server_jinja_tool_call` | A tool call under `--jinja`, assumed to have the standard Chat Completions `tool_calls` shape |
+| `wire/pi_stream_usage` | A request from Pi's `openai-completions` API: streamed, with `stream_options.include_usage`, offering the read, bash, edit and write tools; the reply is a call of `read` |
+| `wire/pi_stream_no_usage` | The next turn of the same session from a provider configured with `compat.supportsUsageInStreaming: false`: no `stream_options`, a tool result in the conversation, and a reply without `usage` |
+
+The two Pi fixtures were written from Pi's source and documentation as read in December 2026 (the request builder of its Chat Completions API and the schemas of its four built-in tools; tool descriptions are shortened). They are not recordings of a Pi session: replace them with recordings, and take them off this list.

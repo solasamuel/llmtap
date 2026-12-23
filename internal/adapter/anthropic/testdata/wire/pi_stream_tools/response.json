@@ -1,0 +1,29 @@
+{
+  "id": "msg_pi_1",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-sonnet-5-5",
+  "content": [
+    {
+      "type": "text",
+      "text": "I'll run the test suite."
+    },
+    {
+      "type": "tool_use",
+      "id": "toolu_pi_bash_1",
+      "name": "bash",
+      "input": {
+        "command": "go test ./...",
+        "timeout": 120
+      }
+    }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": {
+    "input_tokens": 640,
+    "output_tokens": 41,
+    "cache_creation_input_tokens": 612,
+    "cache_read_input_tokens": 0
+  }
+}
