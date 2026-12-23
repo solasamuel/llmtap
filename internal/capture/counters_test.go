@@ -23,8 +23,8 @@ func TestEachSkipReasonAndStageIsCountedSeparately(t *testing.T) {
 		c.Error(st)
 	}
 	s := c.Snapshot()
-	if len(SkipReasons()) != 8 {
-		t.Fatalf("want the 7 skip reasons from AC2.5.3 and the capture filter's (AC11.7.2), got %v", SkipReasons())
+	if len(SkipReasons()) != 9 {
+		t.Fatalf("want the 7 skip reasons from AC2.5.3, the capture filter's (AC11.7.2) and the unmatched path's (AC14.1.2), got %v", SkipReasons())
 	}
 	for _, r := range SkipReasons() {
 		if s.Skipped[r] != 1 {

@@ -75,10 +75,13 @@ func parseTime(s string) (time.Time, error) {
 
 const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
   headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags`
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route`
+
+// casePlaceholders has one placeholder for each of caseColumns.
+const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 const insertCase = `INSERT INTO cases (` + caseColumns + `)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (` + casePlaceholders + `)
 ON CONFLICT (request_hash, copy) DO UPDATE SET hit_count = hit_count + 1
 RETURNING id, hit_count`
 
@@ -119,12 +122,16 @@ func toRow(c model.Case, tags []string) (row, error) {
 		cost = *c.CostUSD
 	}
 	hits := max(c.HitCount, 1)
+	route := c.RouteName()
+	if !model.ValidRouteName(route) {
+		return row{}, errors.New("store: a case's route must be at most 64 characters of a-z, 0-9 and -")
+	}
 	return row{args: []any{
 		c.RequestHash, c.Copy, formatTime(c.CapturedAt), c.Provider, c.Endpoint, c.Model,
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
 		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
-		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4],
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route,
 	}}, nil
 }
 
@@ -242,11 +249,14 @@ func scanCase(s scanner) (model.Case, error) {
 	)
 	dest := append([]any{&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
 		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs}, usage.dest()...)
-	err := s.Scan(append(dest, &cost, &c.HitCount, &tags)...)
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route)...)
 	if err != nil {
 		return model.Case{}, err
 	}
 	usage.into(&c.Usage)
+	if c.Route == model.DefaultRoute {
+		c.Route = "" // the default route is the zero value; see Case.RouteName
+	}
 	if c.CapturedAt, err = parseTime(at); err != nil {
 		return model.Case{}, fmt.Errorf("case %d: captured_at: %w", c.ID, err)
 	}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/route"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -47,9 +48,72 @@ type Config struct {
 	// Models says what a model accepts, over llmtap's own table: for a
 	// model the table does not list, or one it has wrong.
 	Models map[string]Model `yaml:"models"`
+	// Routes replaces Upstream when more than one upstream is needed:
+	// each route is a path prefix and where requests under it go.
+	Routes []Route `yaml:"routes,omitempty"`
+
+	// routes is the compiled route table; see RouteTable.
+	routes *route.Table
 
 	// Keys come from the environment and are never serialised.
 	Keys Keys `yaml:"-"`
+}
+
+// Route is one entry of the route table.
+type Route struct {
+	Name     string `yaml:"name"`     // stored with each case; a-z, 0-9 and -
+	Prefix   string `yaml:"prefix"`   // a clean absolute path
+	Upstream string `yaml:"upstream"` // base URL requests under the prefix go to
+	// Auth is where a replay on this route gets its credential: "none",
+	// "env:VARIABLE", or empty for the provider's own resolution. It names
+	// a variable and never holds a key.
+	Auth string `yaml:"auth,omitempty"`
+	// StripCredentials removes credential headers from requests forwarded
+	// on this route.
+	StripCredentials bool `yaml:"strip_credentials,omitempty"`
+}
+
+// RouteTable is the compiled route table: the configured routes, or the
+// single default route to Upstream. It is nil when neither is set.
+func (c *Config) RouteTable() *route.Table { return c.routes }
+
+// compileRoutes builds the route table from the configuration.
+func (c *Config) compileRoutes() error {
+	c.routes = nil
+	if len(c.Routes) == 0 {
+		if c.Upstream != "" {
+			u, err := url.Parse(c.Upstream)
+			if err != nil {
+				return exit.Usagef("upstream: %v", err)
+			}
+			c.routes = route.Single(u)
+		}
+		return nil
+	}
+	if c.Upstream != "" {
+		return exit.Usagef("upstream: cannot be set together with routes; give each route its own upstream")
+	}
+	routes := make([]route.Route, len(c.Routes))
+	for i, r := range c.Routes {
+		u, err := url.Parse(r.Upstream)
+		if r.Upstream == "" || err != nil {
+			u = nil
+		}
+		if err != nil {
+			return exit.Usagef("routes[%d].upstream: %v", i, err)
+		}
+		auth, err := route.ParseAuth(r.Auth)
+		if err != nil {
+			return exit.Usagef("routes[%d].auth: %v", i, err)
+		}
+		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials}
+	}
+	table, err := route.New(routes)
+	if err != nil {
+		return exit.Usagef("%v", err)
+	}
+	c.routes = table
+	return nil
 }
 
 type Log struct {
@@ -355,6 +419,9 @@ func (c *Config) Validate() error {
 		case u.Host == "":
 			return exit.Usagef("%s: %q has no host", key, v)
 		}
+	}
+	if err := c.compileRoutes(); err != nil {
+		return err
 	}
 	if _, _, err := net.SplitHostPort(c.Listen); err != nil {
 		return exit.Usagef("listen: %q must be host:port", c.Listen)

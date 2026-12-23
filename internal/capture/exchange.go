@@ -12,8 +12,11 @@ import (
 // normalisation and body redaction. It never holds credential headers.
 type Exchange struct {
 	Provider string // adapter that matched the request, e.g. "anthropic"
-	Method   string
-	Path     string
+	// Route names the route the request matched. Path is the path the
+	// upstream was sent: the request path with the route's prefix removed.
+	Route  string
+	Method string
+	Path   string
 	// Header holds only the request headers the redaction allowlist lets
 	// through. Credentials are dropped at the proxy and never held beyond
 	// the request.

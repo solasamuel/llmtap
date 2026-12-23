@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/platform"
 	"github.com/solasamuel/llmtap/internal/proxy"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/route"
 	"github.com/solasamuel/llmtap/internal/store"
 )
 
@@ -30,8 +32,8 @@ func (a *app) recordCmd() *cobra.Command {
 		Short: "Run the capturing proxy in front of an LLM provider",
 		Args:  cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
-			if a.cfg.Upstream == "" {
-				return errRequired("upstream")
+			if a.cfg.RouteTable() == nil {
+				return exit.Usagef("%v; or declare routes: there", errRequired("upstream"))
 			}
 			if a.cfg.Store == "" {
 				return errRequired("store")
@@ -52,10 +54,7 @@ func (a *app) recordCmd() *cobra.Command {
 // record owns the proxy's lifecycle: listen, serve until ctx is cancelled,
 // shut down gracefully, then print the capture summary.
 func (a *app) record(ctx context.Context) error {
-	upstream, err := url.Parse(a.cfg.Upstream)
-	if err != nil { // config.Validate has already accepted it
-		return exit.Usagef("upstream: %v", err)
-	}
+	routes := a.cfg.RouteTable()
 	// Open the store first: a path that is not a golden store is the
 	// user's mistake, and they should hear of it before anything listens.
 	golden, err := store.OpenGolden(ctx, a.cfg.Store, store.ReadWrite)
@@ -69,7 +68,7 @@ func (a *app) record(ctx context.Context) error {
 		return nil
 	}
 	counters := &capture.Counters{}
-	pipeline, opts, err := a.newCapture(upstream, counters, a.storeSink(golden))
+	pipeline, opts, err := a.newRoutedCapture(routes, counters, a.storeSink(golden))
 	if err != nil {
 		_ = closeStore()
 		return err
@@ -91,7 +90,11 @@ func (a *app) record(ctx context.Context) error {
 	}
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
-	a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
+	if routes.Implicit() {
+		a.log.Info("listening", "addr", ln.Addr().String(), "upstream", a.cfg.Upstream, "store", a.cfg.Store)
+	} else {
+		a.log.Info("listening", "addr", ln.Addr().String(), "routes", strings.Join(routes.Names(), ","), "store", a.cfg.Store)
+	}
 	if !isLoopback(a.cfg.Listen) {
 		a.log.Warn("listening on an address that is not a loopback address: anyone who can reach it can send requests through this proxy", "listen", a.cfg.Listen)
 	}
@@ -155,6 +158,11 @@ func discard(context.Context, redact.Redacted) error { return nil }
 // takes only redacted cases, so there is no path from here to storage that
 // skips redaction.
 func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink capture.Sink) (*capture.Pipeline, proxy.Options, error) {
+	return a.newRoutedCapture(route.Single(upstream), counters, sink)
+}
+
+// newRoutedCapture is newCapture for a route table.
+func (a *app) newRoutedCapture(routes *route.Table, counters *capture.Counters, sink capture.Sink) (*capture.Pipeline, proxy.Options, error) {
 	engine, adapters, err := a.newEngine()
 	if err != nil {
 		return nil, proxy.Options{}, err
@@ -171,20 +179,24 @@ func (a *app) newCapture(upstream *url.URL, counters *capture.Counters, sink cap
 		return nil, proxy.Options{}, exit.Usagef("capture filter: %v", err)
 	}
 	process := capture.NewProcessor(providers, capture.Filtered(filter, capture.Redact(engine, sink)), maxDecodedFactor*a.cfg.Capture.MaxBytes)
-	process = capture.Platformed(upstream.Host, process)
+	hosts := map[string]string{}
+	for _, r := range routes.Routes() {
+		hosts[r.Name] = r.Upstream.Host
+	}
+	process = capture.PlatformedBy(func(name string) string { return hosts[name] }, process)
 	pipeline := capture.NewPipeline(a.cfg.Capture.Queue, captureWorkers, process, counters, a.log)
 	return pipeline, proxy.Options{
-		Upstream:        upstream,
+		Routes:          routes,
 		Log:             a.log,
 		Capture:         func(ex *capture.Exchange) { pipeline.TryEnqueue(ex) },
 		MaxCaptureBytes: a.cfg.Capture.MaxBytes,
 		Counters:        counters,
 		Headers:         engine.Headers().Filter,
-		Match: func(method, path string) (string, bool) {
+		MatchRoute: func(r route.Route, method, path string) (string, bool) {
 			if platform.Matches(method, path) {
 				return "anthropic", true // Claude, in a cloud platform's URL shape
 			}
-			ad, err := adapters.Detect(method, path, upstream.Host)
+			ad, err := adapters.Detect(method, path, r.Upstream.Host)
 			if err != nil {
 				return "", false
 			}

@@ -79,6 +79,7 @@ type listedCase struct {
 	CapturedAt    time.Time   `json:"captured_at"`
 	Provider      string      `json:"provider"`
 	Endpoint      string      `json:"endpoint"`
+	Route         string      `json:"route"` // the route it came through; "default" without a route table
 	Model         string      `json:"model"`
 	Platform      string      `json:"platform,omitempty"` // the cloud platform it was captured through, if any
 	PromptFP      string      `json:"prompt_fp"`
@@ -133,7 +134,7 @@ func listed(c model.Case) listedCase {
 		tags = []string{}
 	}
 	return listedCase{
-		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Model: c.Model, Platform: c.Canonical.Platform,
+		ID: c.ID, CapturedAt: c.CapturedAt, Provider: c.Provider, Endpoint: c.Endpoint, Route: c.RouteName(), Model: c.Model, Platform: c.Canonical.Platform,
 		PromptFP: c.PromptFP, RequestHash: c.RequestHash, Copy: c.Copy, Stream: c.Stream, HitCount: c.HitCount,
 		Tags: tags, LatencyMs: c.LatencyMs, TTFBMs: c.TTFBMs, Usage: c.Usage, CostUSD: c.CostUSD,
 		InputPreview:  store.Preview(lastUserText(c.Canonical), jsonPreview),
@@ -380,6 +381,7 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 		fmt.Fprintf(tw, "platform\t%s (stored as a Claude API request; a replay goes to the Claude API)\n", p)
 	}
 	fmt.Fprintf(tw, "captured\t%s\n", c.CapturedAt.Format("2006-01-02 15:04:05 MST"))
+	fmt.Fprintf(tw, "route\t%s\n", c.RouteName())
 	fmt.Fprintf(tw, "prompt\t%s\n", c.PromptFP)
 	fmt.Fprintf(tw, "request hash\t%s\n", c.RequestHash)
 	fmt.Fprintf(tw, "seen\t%d time(s), streamed: %s\n", c.HitCount, stream)

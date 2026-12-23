@@ -48,7 +48,7 @@ type ImportStats struct {
 }
 
 const importCase = `INSERT INTO cases (` + caseColumns + `)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+VALUES (` + casePlaceholders + `)
 ON CONFLICT (request_hash, copy) DO NOTHING`
 
 // ImportCases stores exported cases, in one transaction. Unlike SaveCases

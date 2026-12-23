@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 49,
+      "done": 50,
       "in_progress": 5,
-      "todo": 27
+      "todo": 26
     },
-    "hours_done": 176.0,
+    "hours_done": 182.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4422,7 +4422,7 @@
           "description": "One llmtap listener serves a fixed, config-declared table of routes, each a path prefix and an upstream, so that an agent harness can point every provider at llmtap (for example /local to llama-server and /anthropic to the Claude API). Nothing in a request can choose or change the upstream; the table is the constant that the single upstream used to be.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F2.1",
@@ -4458,35 +4458,35 @@
               "title": "Route configuration, validation and the implicit default route",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.1.2",
               "title": "Prefix matcher and proxy integration (Rewrite per route)",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.1.3",
               "title": "Route column in the golden store, with migration",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.1.4",
               "title": "Per-route replay dispatch and credential source, --route",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.1.5",
               "title": "Credential stripping per route",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4497,7 +4497,8 @@
             "TC-234",
             "TC-235",
             "TC-236"
-          ]
+          ],
+          "status_note": "New package `internal/route` compiles the table (unique names of a-z, 0-9 and -; unique clean absolute prefixes; http or https upstreams) and matches by longest prefix at a segment boundary. The proxy matches on the path only, answers an unmatched path with 404 `llmtap_no_route` and counts it as skip reason `no_route`, removes the prefix before `SetURL`, and on a `strip_credentials` route deletes every header `redact.DeniedHeader` refuses. Golden store schema v3 adds `cases.route`. The default route is the zero value of `Case.Route`: `cases --json` and `cases show` print `default`, and export lines carry `route` only when it is another route, so a store that never used routes exports the same bytes as before. Replay: with `routes:` each case goes to its route's upstream with `auth: none`, `auth: env:VARIABLE` or the provider's own resolution; `--route NAME` sends every case through one route; a case whose route is not configured, an unset route variable, an unknown `--route`, and `--route` with `--replay-upstream` all exit 2 before any request. Without `routes:` replay still goes to the providers' own APIs, as before."
         },
         {
           "id": "F14.2",

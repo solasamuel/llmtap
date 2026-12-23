@@ -32,7 +32,7 @@ func TestCaseRecordsItsRoute(t *testing.T) {
 	if err != nil || len(cases) != 2 {
 		t.Fatalf("%d cases, %v", len(cases), err)
 	}
-	if cases[0].Route != "local" || cases[1].Route != model.DefaultRoute {
+	if cases[0].RouteName() != "local" || cases[1].RouteName() != model.DefaultRoute || cases[1].Route != "" {
 		t.Errorf("routes %q, %q; want local, default", cases[0].Route, cases[1].Route)
 	}
 	one, err := g.Case(ctx, cases[0].ID)
@@ -114,7 +114,7 @@ func TestOlderStoreGainsTheDefaultRoute(t *testing.T) {
 		t.Fatalf("%d cases, %v", len(cases), err)
 	}
 	for _, c := range cases {
-		if c.Route != model.DefaultRoute {
+		if c.RouteName() != model.DefaultRoute {
 			t.Errorf("case %d: route %q", c.ID, c.Route)
 		}
 	}

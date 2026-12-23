@@ -1,6 +1,7 @@
 // Package proxy is llmtap's capturing reverse proxy. It forwards every
-// request to one fixed upstream and returns the upstream's response
-// unchanged. The client must not be able to tell it is there.
+// request to the upstream of the route its path matches, in a table fixed
+// at start-up, and returns the upstream's response unchanged. The client
+// must not be able to tell it is there.
 package proxy
 
 import (
@@ -16,14 +17,22 @@ import (
 	"github.com/solasamuel/llmtap/internal/capture"
 	"github.com/solasamuel/llmtap/internal/logging"
 	"github.com/solasamuel/llmtap/internal/redact"
+	"github.com/solasamuel/llmtap/internal/route"
 )
 
 // Options configures the proxy.
 type Options struct {
-	// Upstream is where every request goes. It is fixed for the life of the
-	// proxy: nothing in a request can change it.
+	// Upstream is where every request goes when there is no route table.
+	// It is fixed for the life of the proxy: nothing in a request can
+	// change it.
 	Upstream *url.URL
-	Log      *slog.Logger
+	// Routes is the route table. It is fixed for the life of the proxy,
+	// and only a request's path is matched against it: no header, host or
+	// request URI can choose a route or change where one goes. A path no
+	// route matches is answered with 404 and forwarded nowhere. Nil means
+	// one route, with prefix /, to Upstream.
+	Routes *route.Table
+	Log    *slog.Logger
 	// Transport overrides the outbound transport; nil uses NewTransport.
 	Transport http.RoundTripper
 
@@ -38,8 +47,12 @@ type Options struct {
 	Counters *capture.Counters
 	// Match says whether a request is a generation call worth capturing and
 	// which provider it belongs to. Requests it rejects are proxied without
-	// their bodies being copied. Nil captures every request.
+	// their bodies being copied. Nil captures every request. The path is
+	// the one the upstream is sent, with the route's prefix removed.
 	Match func(method, path string) (provider string, ok bool)
+	// MatchRoute is Match for a caller that needs to know the route. It
+	// is used in place of Match when set.
+	MatchRoute func(r route.Route, method, path string) (provider string, ok bool)
 	// Headers picks the request headers an exchange keeps. Nil keeps the
 	// default allowlist. Credentials must never pass it.
 	Headers func(http.Header) http.Header
@@ -62,6 +75,14 @@ func NewTransport() *http.Transport {
 
 type startKey struct{}
 type pendingKey struct{}
+type routeKey struct{}
+
+// matched is the route a request was matched to, and its path with the
+// route's prefix removed.
+type matched struct {
+	route route.Route
+	path  string
+}
 
 // pending is an exchange in flight.
 type pending struct {
@@ -81,8 +102,11 @@ func New(o Options) http.Handler {
 	if o.Headers == nil {
 		o.Headers = redact.Headers{}.Filter
 	}
-	if o.Capture != nil && o.Counters == nil {
+	if o.Counters == nil {
 		o.Counters = &capture.Counters{}
+	}
+	if o.Routes == nil {
+		o.Routes = route.Single(o.Upstream)
 	}
 	p := &proxy{o: o}
 	rp := &httputil.ReverseProxy{
@@ -90,8 +114,19 @@ func New(o Options) http.Handler {
 		// X-Forwarded-* headers and adds none, so the upstream sees a request
 		// indistinguishable from a direct one.
 		Rewrite: func(pr *httputil.ProxyRequest) {
-			pr.SetURL(o.Upstream) // overwrites scheme and host on every request
+			m := pr.In.Context().Value(routeKey{}).(matched)
+			// The upstream is sent the path without the route's prefix. The
+			// escaped form is dropped: it is derived again from the path.
+			pr.Out.URL.Path, pr.Out.URL.RawPath = m.path, ""
+			pr.SetURL(m.route.Upstream) // overwrites scheme and host on every request
 			narrowAcceptEncoding(pr.Out.Header)
+			if m.route.StripCredentials {
+				for name := range pr.Out.Header {
+					if redact.DeniedHeader(name) {
+						delete(pr.Out.Header, name)
+					}
+				}
+			}
 		},
 		Transport:      o.Transport,
 		FlushInterval:  -1, // flush every write: a token stream must not be batched
@@ -100,18 +135,30 @@ func New(o Options) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		rt, path, ok := o.Routes.Match(r.URL.Path)
+		if !ok {
+			p.noRoute(w, r)
+			return
+		}
 		ctx := context.WithValue(r.Context(), startKey{}, start)
+		ctx = context.WithValue(ctx, routeKey{}, matched{route: rt, path: path})
 		provider, eligible := "", o.Capture != nil
-		if eligible && o.Match != nil {
-			if provider, eligible = o.Match(r.Method, r.URL.Path); !eligible {
-				o.Counters.Skipped(capture.SkipEndpoint)
-			}
+		switch {
+		case !eligible:
+		case o.MatchRoute != nil:
+			provider, eligible = o.MatchRoute(rt, r.Method, path)
+		case o.Match != nil:
+			provider, eligible = o.Match(r.Method, path)
+		}
+		if o.Capture != nil && !eligible {
+			o.Counters.Skipped(capture.SkipEndpoint)
 		}
 		if eligible {
 			pd := &pending{ctx: r.Context(), ex: &capture.Exchange{
 				Provider:  provider,
+				Route:     rt.Name,
 				Method:    r.Method,
-				Path:      r.URL.Path,
+				Path:      path,
 				Header:    o.Headers(r.Header),
 				StartedAt: start,
 			}}
@@ -195,16 +242,32 @@ func (p *proxy) badGateway(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	p.logRequest(r, http.StatusBadGateway)
-	p.o.Log.Warn("upstream unreachable", "upstream", p.o.Upstream.Host, "error", err.Error())
+	m, _ := r.Context().Value(routeKey{}).(matched)
+	host := ""
+	if m.route.Upstream != nil {
+		host = m.route.Upstream.Host
+	}
+	p.o.Log.Warn("upstream unreachable", "route", m.route.Name, "upstream", host, "error", err.Error())
+	writeError(w, http.StatusBadGateway, "llmtap_upstream_unreachable", "llmtap could not reach the upstream "+host+": "+err.Error())
+}
+
+// noRoute answers a request whose path no route matches. It is not
+// forwarded: a default upstream would make the table advisory.
+func (p *proxy) noRoute(w http.ResponseWriter, r *http.Request) {
+	p.o.Counters.Skipped(capture.SkipNoRoute)
+	p.o.Log.Debug("no route for the path; the request was not forwarded", "method", r.Method)
+	writeError(w, http.StatusNotFound, "llmtap_no_route", "llmtap has no route for this path, so the request was not forwarded; routes are declared under routes: in llmtap.yaml")
+}
+
+// writeError answers with an error body that names llmtap, in the shape
+// both providers use for theirs.
+func writeError(w http.ResponseWriter, status int, kind, message string) {
 	body, _ := json.Marshal(map[string]any{
-		"type": "error",
-		"error": map[string]string{
-			"type":    "llmtap_upstream_unreachable",
-			"message": "llmtap could not reach the upstream " + p.o.Upstream.Host + ": " + err.Error(),
-		},
+		"type":  "error",
+		"error": map[string]string{"type": kind, "message": message},
 	})
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusBadGateway)
+	w.WriteHeader(status)
 	_, _ = w.Write(append(body, '\n'))
 }
 
