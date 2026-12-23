@@ -34,6 +34,7 @@ The first release, 0.1.0, will be cut from this section.
 - Agent labels: `control_headers.agent` names a request header (such as `x-llmtap-agent`) whose value labels the agent that sent a request, and a route can give its requests an `agent`. The header is validated, removed before forwarding unless `control_headers.forward` is set, and never stored as a header; an invalid or secret-shaped value is counted and stored nowhere. The label is stored with the case (golden store schema v7) and is part of the request hash only when set. `--filter agent=NAME` on `cases`, `prompts`, `stats`, `export` and `replay` (these commands now all take `--filter`), and `llmtap agents` lists each agent's cases, models and prompt fingerprints.
 - Per-agent results: conversation grouping and `--last-turn` never join cases of different agents or routes; `llmtap stats --by agent`; a run over several agents reports its verdict counts per agent in the text and Markdown reports and as `agents` in the JSON report (each case also carries its `agent`); the MCP tools `cases` and `replay_regression` take an `agent` argument.
 - `docs/pi.md`: recording Pi through llmtap by configuration alone, with each hat labelled; wire fixtures of Pi's request shapes for Chat Completions and Messages (hand-written, to be replaced by recordings).
+- `docs/local-regression.md`: a regression suite for a private assistant on a local model, from a week of capture to a gated model swap and a gated prompt change for one agent; `make demo-local` runs the walk-through offline.
 
 ### Fixed
 
