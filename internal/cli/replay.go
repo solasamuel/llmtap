@@ -126,7 +126,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	fs.BoolVar(&f.adapt, "adapt", false, "rewrite requests the new model would reject where there is an equivalent: sampling parameters removed, a thinking budget made adaptive, a forced tool choice made auto")
 
 	fs.StringVar(&f.promptID, "prompt-id", "", "only cases with this system prompt `FINGERPRINT` (see llmtap prompts)")
-	fs.StringArrayVar(&f.filters, "filter", nil, "only matching cases: `key=value` with key provider, model, tag, text, since or until (repeatable)")
+	filterFlag(fs, &f.filters)
 	fs.StringSliceVar(&f.ids, "ids", nil, "only these case `IDS`, comma-separated")
 	fs.BoolVar(&f.lastTurn, "last-turn", false, "of the selected cases that are turns of one conversation, replay only the last of each")
 	fs.IntVar(&f.limit, "limit", 0, "replay at most `N` cases (0: all)")
@@ -252,32 +252,8 @@ func (f replayFlags) selection(now time.Time) (replay.Selection, error) {
 		}
 		sel.Filter.IDs = append(sel.Filter.IDs, id)
 	}
-	for _, kv := range f.filters {
-		key, value, ok := strings.Cut(kv, "=")
-		key = strings.TrimSpace(key)
-		if !ok || value == "" {
-			return sel, exit.Usagef("--filter: %q is not key=value", kv)
-		}
-		var err error
-		switch key {
-		case "provider":
-			sel.Filter.Provider = value
-		case "model":
-			sel.Filter.Model = value
-		case "tag":
-			sel.Filter.Tag = value
-		case "text":
-			sel.Filter.Text = value
-		case "since":
-			sel.Filter.Since, err = parseWhen("filter since", value, now)
-		case "until":
-			sel.Filter.Until, err = parseWhen("filter until", value, now)
-		default:
-			return sel, exit.Usagef("--filter: unknown key %q; use provider, model, tag, text, since or until", key)
-		}
-		if err != nil {
-			return sel, err
-		}
+	if err := applyFilters(&sel.Filter, f.filters, now); err != nil {
+		return sel, err
 	}
 	return sel, nil
 }

@@ -78,6 +78,7 @@ func NewProcessor(providers map[string]Provider, next Handler, maxDecoded int64)
 		if ex.Private {
 			c.Egress = model.EgressLocal
 		}
+		c.Agent = ex.Agent
 		c.Headers = ex.Header
 		c.Stream = ex.Stream
 		c.CapturedAt = ex.StartedAt

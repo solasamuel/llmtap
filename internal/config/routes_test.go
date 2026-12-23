@@ -236,3 +236,43 @@ routes:
 		}
 	}
 }
+
+// TC-266: the agent header is off until named; its name may not be one
+// the hard-deny rules refuse; a route can give its cases an agent
+// (AC15.1.1).
+func TestControlHeaderSettings(t *testing.T) {
+	cfg, err := loadYAML(t, `upstream: "http://127.0.0.1:1"`, nil)
+	if err != nil || cfg.ControlHeaders.Agent != "" || cfg.ControlHeaders.Forward {
+		t.Fatalf("defaults: %+v, %v", cfg.ControlHeaders, err)
+	}
+	cfg, err = loadYAML(t, `control_headers: {agent: X-LLMTAP-Agent, forward: true}
+routes:
+  - {name: vault, prefix: /vault, upstream: "http://127.0.0.1:8080", agent: vault}
+  - {name: plain, prefix: /plain, upstream: "http://127.0.0.1:8081"}`, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ControlHeaders.Agent != "X-Llmtap-Agent" || !cfg.ControlHeaders.Forward {
+		t.Errorf("control headers: %+v", cfg.ControlHeaders)
+	}
+	vault, _ := cfg.RouteTable().ByName("vault")
+	plain, _ := cfg.RouteTable().ByName("plain")
+	if vault.Agent != "vault" || plain.Agent != "" {
+		t.Errorf("route agents: %q, %q", vault.Agent, plain.Agent)
+	}
+	for name, tc := range map[string]struct{ yaml, want string }{
+		"a credential header": {"control_headers: {agent: x-agent-token}", "control_headers.agent"},
+		"authorization":       {"control_headers: {agent: Authorization}", "control_headers.agent"},
+		"not a header name":   {"control_headers: {agent: \"x agent\"}", "control_headers.agent"},
+		"a route's agent":     {"routes:\n  - {name: a, prefix: /a, upstream: \"http://127.0.0.1:1\", agent: \"two words\"}", "routes[0].agent"},
+	} {
+		yaml := tc.yaml
+		if !strings.Contains(yaml, "routes:") {
+			yaml = "upstream: \"http://127.0.0.1:1\"\n" + yaml
+		}
+		_, err := loadYAML(t, yaml, nil)
+		if err == nil || exit.Code(err) != exit.Usage || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

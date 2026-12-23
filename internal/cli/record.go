@@ -204,6 +204,13 @@ func (a *app) newRoutedCapture(routes *route.Table, counters *capture.Counters, 
 		MaxCaptureBytes: a.cfg.Capture.MaxBytes,
 		Counters:        counters,
 		Headers:         engine.Headers().Filter,
+		Control: proxy.Control{
+			AgentHeader: a.cfg.ControlHeaders.Agent,
+			Forward:     a.cfg.ControlHeaders.Forward,
+			// A label the redaction rules match is a secret in the wrong
+			// place: it is refused, not stored.
+			Secret: func(v string) bool { _, found := engine.Text(v); return found.Total() > 0 },
+		},
 		MatchRoute: func(r route.Route, method, path string) (string, bool) {
 			if platform.Matches(method, path) {
 				return "anthropic", true // Claude, in a cloud platform's URL shape

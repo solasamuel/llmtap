@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -20,15 +21,21 @@ import (
 
 func (a *app) exportCmd() *cobra.Command {
 	var output string
+	var filters []string
 	cmd := &cobra.Command{
 		Use:   "export",
 		Short: "Export a store as deterministic JSONL fixtures",
-		Long: `Export writes every case in the store as one line of JSON, sorted so that
-two stores holding the same cases produce the same file. The file is text:
+		Long: `Export writes every case in the store, or with --filter every case that
+matches, as one line of JSON, sorted so that two stores holding the same
+cases produce the same file. The file is text:
 it can be reviewed, diffed and merged, and ` + "`llmtap import`" + ` turns it back
 into a store.`,
 		Args: cobra.NoArgs,
 		RunE: runE(func(cmd *cobra.Command, _ []string) error {
+			var f store.Filter
+			if err := applyFilters(&f, filters, time.Now()); err != nil {
+				return err
+			}
 			g, err := a.readGolden(cmd.Context())
 			if err != nil {
 				return err
@@ -36,7 +43,7 @@ into a store.`,
 			defer func() { _ = g.Close() }()
 			if output == "" {
 				w := bufio.NewWriter(a.stdout)
-				if _, err := g.Export(cmd.Context(), w); err != nil {
+				if _, err := g.ExportOf(cmd.Context(), w, f); err != nil {
 					return err
 				}
 				return w.Flush()
@@ -49,7 +56,7 @@ into a store.`,
 			}
 			defer func() { _ = os.Remove(tmp.Name()) }()
 			w := bufio.NewWriter(tmp)
-			n, err := g.Export(cmd.Context(), w)
+			n, err := g.ExportOf(cmd.Context(), w, f)
 			if err == nil {
 				err = w.Flush()
 			}
@@ -70,6 +77,7 @@ into a store.`,
 		}),
 	}
 	bind(cmd.Flags(), "store", "store", "golden store to export")
+	filterFlag(cmd.Flags(), &filters)
 	cmd.Flags().StringVarP(&output, "output", "o", "", "file to write (default: standard output)")
 	return cmd
 }

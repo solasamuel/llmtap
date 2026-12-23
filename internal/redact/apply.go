@@ -126,7 +126,18 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 		out.Tags = append(out.Tags, tag)
 	}
 
-	if out.RequestHash, err = requestHash(out.Provider, out.Endpoint, req); err != nil {
+	// An agent label is a label or it is nothing: one that is not, or
+	// that a detector matches, is never stored.
+	if out.Agent != "" {
+		if !model.ValidAgent(out.Agent) {
+			return Redacted{}, errors.New("redact: the agent is not a label of at most 64 letters, digits, '.', '_' and '-'; dropping the case")
+		}
+		if clean, _ := e.text(out.Agent, Findings{}, maxDepth); clean != out.Agent {
+			return Redacted{}, errors.New("redact: the agent label matches a redaction rule; dropping the case")
+		}
+	}
+
+	if out.RequestHash, err = requestHash(out.Provider, out.Endpoint, out.Agent, req); err != nil {
 		return Redacted{}, fmt.Errorf("redact: request hash: %w", err)
 	}
 	if err := e.verify(out); err != nil {
@@ -165,7 +176,11 @@ func (e *Engine) verify(c model.Case) error {
 // provider, the endpoint and the redacted request in a canonical encoding
 // (sorted keys, no insignificant whitespace). Being computed after
 // redaction, it says nothing about the values that were removed.
-func requestHash(provider, endpoint string, redacted []byte) (string, error) {
+//
+// The agent is part of it only when there is one, so the same request
+// from two agents is two cases, and a hash computed before agents existed
+// is the hash of the same request today.
+func requestHash(provider, endpoint, agent string, redacted []byte) (string, error) {
 	dec := json.NewDecoder(bytes.NewReader(redacted))
 	dec.UseNumber()
 	var v any
@@ -182,5 +197,13 @@ func requestHash(provider, endpoint string, redacted []byte) (string, error) {
 	h.Write([]byte(endpoint))
 	h.Write([]byte{0})
 	h.Write(canonical)
+	if agent != "" {
+		// Canonical JSON holds no NUL byte, so this cannot be confused
+		// with the end of a request.
+		h.Write([]byte{0})
+		h.Write([]byte("agent"))
+		h.Write([]byte{0})
+		h.Write([]byte(agent))
+	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

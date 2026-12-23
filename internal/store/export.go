@@ -17,7 +17,17 @@ import (
 // ids, which differ from store to store, are left out. Two stores holding
 // the same cases export the same bytes, so the file diffs line by line.
 func (g *Golden) Export(ctx context.Context, w io.Writer) (int, error) {
-	rows, err := g.db.r.QueryContext(ctx, selectCase+` ORDER BY request_hash, copy`)
+	return g.ExportOf(ctx, w, Filter{})
+}
+
+// ExportOf is Export for the cases a filter selects. The filter's limit
+// and offset are not used.
+func (g *Golden) ExportOf(ctx context.Context, w io.Writer, f Filter) (int, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return 0, err
+	}
+	rows, err := g.db.r.QueryContext(ctx, selectCase+where+` ORDER BY request_hash, copy`, args...)
 	if err != nil {
 		return 0, err
 	}

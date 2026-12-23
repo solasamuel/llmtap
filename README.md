@@ -363,6 +363,30 @@ routes:
 - A name that resolves to a local address when it is checked and to another one later is refused when it is dialled: the client gets a 502 during `record` (counted as `egress_refused` in the summary), and during a replay the case fails with the error kind `egress_refused`. The log line gives the route and the host and nothing of the request.
 - A route marked `private: true` marks its cases `egress=local` (`llmtap cases --json` shows it). Whatever `egress` is set to, such a case is never replayed against, or judged by, a host that is not local: the command exits 2 before any request and says how many cases are affected. The marker comes from the configuration, never from a request, and `export` and `import` keep it.
 
+**Several agents behind one llmtap.** When more than one agent sends traffic through the same llmtap, each can say which it is:
+
+```yaml
+control_headers:
+  agent: x-llmtap-agent   # the request header that carries the label; empty, the default, turns it off
+  forward: false          # true: send the header on to the upstream
+routes:
+  - name: vault
+    prefix: /vault
+    upstream: http://127.0.0.1:8080
+    agent: vault          # the label of this route's requests that carry no header
+```
+
+```sh
+llmtap agents                                  # each agent: cases, models, prompt fingerprints
+llmtap cases --filter agent=planner            # also on prompts, stats, export and replay
+llmtap replay --filter agent=planner --prompt planner-v2.md --judge
+```
+
+- A request's agent is the header's value when that is a label (at most 64 letters, digits, `.`, `_` and `-`), otherwise its route's `agent`, otherwise nothing. A header that is not a label, or that the redaction rules match, leaves the case without an agent; the value is stored nowhere, and the summary `record` prints counts such requests.
+- The header is llmtap's, not the model's: it is removed before the request is forwarded unless `forward` is set, and it is never among the headers stored with a case. A header name that could carry a credential (`x-agent-token`, `authorization`) is refused when the configuration is read.
+- The same request from two agents is two cases. A case without an agent is identified exactly as before, so stores and fixture files made by earlier versions are unchanged.
+- A label is a convenience for finding cases, not an identity: any client can send any label.
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

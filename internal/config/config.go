@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"net"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
@@ -24,6 +25,7 @@ import (
 
 	"github.com/solasamuel/llmtap/internal/egress"
 	"github.com/solasamuel/llmtap/internal/exit"
+	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/redact"
 	"github.com/solasamuel/llmtap/internal/route"
 	"github.com/solasamuel/llmtap/internal/store"
@@ -58,7 +60,9 @@ type Config struct {
 	Models map[string]Model `yaml:"models"`
 	// Routes replaces Upstream when more than one upstream is needed:
 	// each route is a path prefix and where requests under it go.
-	Routes []Route `yaml:"routes,omitempty"`
+	// ControlHeaders are llmtap's own request headers.
+	ControlHeaders ControlHeaders `yaml:"control_headers"`
+	Routes         []Route        `yaml:"routes,omitempty"`
 
 	// routes is the compiled route table; see RouteTable.
 	routes *route.Table
@@ -94,6 +98,9 @@ type Route struct {
 	// Private marks the cases captured through the route egress=local:
 	// they are never replayed against or judged by a hosted host.
 	Private bool `yaml:"private,omitempty"`
+	// Agent labels the cases of the route whose requests carry no agent
+	// header.
+	Agent string `yaml:"agent,omitempty"`
 }
 
 // RouteIdentity is the identity block of a route.
@@ -101,6 +108,17 @@ type RouteIdentity struct {
 	// GGUFSHA256 hashes the model file once and caches the result. It is
 	// slow on a rotational disk.
 	GGUFSHA256 bool `yaml:"gguf_sha256,omitempty"`
+}
+
+// ControlHeaders names the request headers that speak to llmtap, not to
+// the model. Each is off until named.
+type ControlHeaders struct {
+	// Agent names the header that labels the agent sending a request,
+	// such as x-llmtap-agent. Empty: off.
+	Agent string `yaml:"agent"`
+	// Forward sends the control headers on to the upstream. By default
+	// they are removed first.
+	Forward bool `yaml:"forward"`
 }
 
 // EgressPolicy is what the configuration says llmtap may connect to.
@@ -144,8 +162,11 @@ func (c *Config) compileRoutes() error {
 		if r.Price != "" && r.Price != "table" && r.Price != "free" {
 			return exit.Usagef("routes[%d].price: %q must be table or free", i, r.Price)
 		}
+		if r.Agent != "" && !model.ValidAgent(r.Agent) {
+			return exit.Usagef("routes[%d].agent: %q must be at most 64 letters, digits, '.', '_' and '-'", i, r.Agent)
+		}
 		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials,
-			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256, Free: r.Price == "free", Timeout: r.Timeout, Concurrency: r.Concurrency, Private: r.Private}
+			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256, Free: r.Price == "free", Timeout: r.Timeout, Concurrency: r.Concurrency, Private: r.Private, Agent: r.Agent}
 	}
 	table, err := route.New(routes)
 	if err != nil {
@@ -496,6 +517,14 @@ func (c *Config) Validate() error {
 	}
 	if err := c.compileRoutes(); err != nil {
 		return err
+	}
+	if name := strings.TrimSpace(c.ControlHeaders.Agent); name != "" {
+		// A control header's value is read, validated and kept: a header
+		// that carries credentials can never be one.
+		if err := redact.ValidateAllowHeaders([]string{name}); err != nil {
+			return exit.Usagef("control_headers.agent: %v", strings.Replace(err.Error(), "can never be stored", "cannot be a control header", 1))
+		}
+		c.ControlHeaders.Agent = http.CanonicalHeaderKey(name)
 	}
 	if !oneOf(c.Egress, "any", "local-only") {
 		return exit.Usagef("egress: %q must be any or local-only", c.Egress)

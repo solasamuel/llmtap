@@ -18,8 +18,10 @@ type Exchange struct {
 	// Private: the route is marked private, so the case must stay on
 	// local hosts.
 	Private bool
-	Method  string
-	Path    string
+	// Agent is the agent label of the request: validated, or empty.
+	Agent  string
+	Method string
+	Path   string
 	// Header holds only the request headers the redaction allowlist lets
 	// through. Credentials are dropped at the proxy and never held beyond
 	// the request.

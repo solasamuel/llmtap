@@ -20,6 +20,8 @@ type Filter struct {
 	Until    time.Time `json:"until,omitzero"`      // captured before
 	IDs      []int64   `json:"ids,omitempty"`
 	Tag      string    `json:"tag,omitempty"` // exact
+	// Agent is the agent label, exact.
+	Agent string `json:"agent,omitempty"`
 	// Text is a substring of what was said: the system prompt, the
 	// messages, tool inputs and results, and the output. Letter case is
 	// ignored for ASCII. JSON structure, field names and tool names are
@@ -76,6 +78,9 @@ func (f Filter) where() (string, []any, error) {
 			return "", nil, err
 		}
 		add("id IN (SELECT value FROM json_each(?))", string(list))
+	}
+	if f.Agent != "" {
+		add("agent = ?", f.Agent)
 	}
 	if f.Tag != "" {
 		add("EXISTS (SELECT 1 FROM json_each(cases.tags) WHERE value = ?)", f.Tag)
@@ -146,12 +151,25 @@ const previewLen = 80
 // Prompts lists the system prompts in the store, the one with the most
 // cases first.
 func (g *Golden) Prompts(ctx context.Context) ([]Prompt, error) {
+	return g.PromptsOf(ctx, Filter{})
+}
+
+// PromptsOf lists the system prompts of the cases a filter selects, the
+// one with the most cases first. The filter's limit and offset are not
+// used.
+func (g *Golden) PromptsOf(ctx context.Context, f Filter) ([]Prompt, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
+	// The selected cases, once, as the table every part of the query reads.
 	rows, err := g.db.r.QueryContext(ctx, `
+WITH sel AS (SELECT id, prompt_fp, model FROM cases`+where+`)
 SELECT p.prompt_fp, p.n, first.canonical,
-       (SELECT json_group_array(model) FROM (SELECT DISTINCT model FROM cases WHERE prompt_fp = p.prompt_fp ORDER BY model))
-FROM (SELECT prompt_fp, count(*) AS n, min(id) AS first_id FROM cases GROUP BY prompt_fp) AS p
+       (SELECT json_group_array(model) FROM (SELECT DISTINCT model FROM sel WHERE prompt_fp = p.prompt_fp ORDER BY model))
+FROM (SELECT prompt_fp, count(*) AS n, min(id) AS first_id FROM sel GROUP BY prompt_fp) AS p
 JOIN cases AS first ON first.id = p.first_id
-ORDER BY p.n DESC, p.prompt_fp`)
+ORDER BY p.n DESC, p.prompt_fp`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -183,4 +201,49 @@ func Preview(text string, n int) string {
 		return string(r[:n])
 	}
 	return flat
+}
+
+// AgentSummary is one agent's cases in brief.
+type AgentSummary struct {
+	Agent   string   `json:"agent"` // "" for the cases without a label
+	Cases   int      `json:"cases"`
+	Models  []string `json:"models"`
+	Prompts []string `json:"prompt_fingerprints"`
+}
+
+// Agents summarises the cases a filter selects by agent: labelled agents
+// by name, then the cases without a label, if there are any. The filter's
+// limit and offset are not used.
+func (g *Golden) Agents(ctx context.Context, f Filter) ([]AgentSummary, error) {
+	where, args, err := f.where()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := g.db.r.QueryContext(ctx, `
+WITH sel AS (SELECT agent, model, prompt_fp FROM cases`+where+`)
+SELECT a.agent, a.n,
+       (SELECT json_group_array(model) FROM (SELECT DISTINCT model FROM sel WHERE agent = a.agent ORDER BY model)),
+       (SELECT json_group_array(prompt_fp) FROM (SELECT DISTINCT prompt_fp FROM sel WHERE agent = a.agent ORDER BY prompt_fp))
+FROM (SELECT agent, count(*) AS n FROM sel GROUP BY agent) AS a
+ORDER BY a.agent = '', a.agent`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []AgentSummary
+	for rows.Next() {
+		var a AgentSummary
+		var models, prompts string
+		if err := rows.Scan(&a.Agent, &a.Cases, &models, &prompts); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(models), &a.Models); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(prompts), &a.Prompts); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }

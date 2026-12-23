@@ -76,10 +76,10 @@ func parseTime(s string) (time.Time, error) {
 
 const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
   headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings, served_model, egress`
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings, served_model, egress, agent`
 
 // casePlaceholders has one placeholder for each of caseColumns.
-const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 const insertCase = `INSERT INTO cases (` + caseColumns + `)
 VALUES (` + casePlaceholders + `)
@@ -103,7 +103,7 @@ func (r *row) resolve(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	r.args[len(r.args)-2] = id // served_model; the egress marker follows it
+	r.args[len(r.args)-3] = id // served_model; the egress marker and the agent follow it
 	return nil
 }
 
@@ -151,6 +151,9 @@ func toRow(c model.Case, tags []string) (row, error) {
 		strings.ContainsAny(s.FileBase, `/\`) || !hexOrEmpty(s.ChatTemplateSHA256) || !hexOrEmpty(s.GGUFSHA256)) {
 		return row{}, errors.New("store: a served identity holds a name, a file name without a directory, a build and hashes in hex")
 	}
+	if c.Agent != "" && !model.ValidAgent(c.Agent) {
+		return row{}, errors.New("store: a case's agent must be at most 64 letters, digits, '.', '_' and '-'")
+	}
 	egress := "any"
 	switch c.Egress {
 	case "", "any":
@@ -164,7 +167,7 @@ func toRow(c model.Case, tags []string) (row, error) {
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
 		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
-		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings, nil, egress,
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings, nil, egress, c.Agent,
 	}}, nil
 }
 
@@ -312,7 +315,7 @@ func scanCase(s scanner) (model.Case, error) {
 	var timings, served sql.NullString
 	var servedRow sql.NullInt64
 	var egress string
-	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings, &servedRow, &egress, &served)...)
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings, &servedRow, &egress, &c.Agent, &served)...)
 	if err != nil {
 		return model.Case{}, err
 	}
