@@ -235,7 +235,7 @@ func TestMCPToolsAcceptAnAgent(t *testing.T) {
 	}
 
 	var out mcpserver.ReplayOutput
-	decodeResult(t, m.call(mcpserver.ToolReplay, map[string]any{"prompt": "You plan, tersely.", "agent": "planner"}), &out)
+	decodeResult(t, m.call(mcpserver.ToolReplay, map[string]any{"prompt": "You plan, tersely.", "agent": "planner", "model": "claude-sonnet-5-5"}), &out)
 	if c := out.Counts; c.Cases != 3 || c.Replayed != 3 || c.Regressed != 1 || c.Equivalent != 2 {
 		t.Errorf("counts %+v", c)
 	}

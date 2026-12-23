@@ -169,6 +169,29 @@ func Markdown(w io.Writer, r Report) {
 		fmt.Fprintf(w, "| %d | %d | %d |\n\n", n.Cases, n.Replayed, n.ReplayErrors)
 	}
 
+	if len(r.Agents) > 0 {
+		fmt.Fprintln(w, "By agent:")
+		fmt.Fprintln(w)
+		if r.Run.Judged {
+			fmt.Fprintln(w, "| Agent | Cases | Replayed | Equivalent | Improved | Regressed | Errors |")
+			fmt.Fprintln(w, "|---|---:|---:|---:|---:|---:|---:|")
+		} else {
+			fmt.Fprintln(w, "| Agent | Cases | Replayed | Errors |")
+			fmt.Fprintln(w, "|---|---:|---:|---:|")
+		}
+		for _, a := range r.Agents {
+			c, name := a.Counts, cell(AgentName(a.Agent))
+			if r.Run.Judged {
+				// The same words as the text report, so that a search for
+				// "1 regressed" finds the agent in either.
+				fmt.Fprintf(w, "| %s | %d | %d | %d equivalent | %d improved | %d regressed | %d |\n", name, c.Cases, c.Replayed, c.Equivalent, c.Improved, c.Regressed, c.ReplayErrors+c.JudgeErrors)
+			} else {
+				fmt.Fprintf(w, "| %s | %d | %d | %d |\n", name, c.Cases, c.Replayed, c.ReplayErrors)
+			}
+		}
+		fmt.Fprintln(w)
+	}
+
 	facts := []string{fmt.Sprintf("Run `%s` (%s)", r.Run.ID, r.Run.Status)}
 	if r.Run.Judged {
 		facts = append(facts, fmt.Sprintf("judge `%s`", r.Run.JudgeModel))

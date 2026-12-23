@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 219,
-      "not_run": 80
+      "passed": 223,
+      "not_run": 76
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4711,7 +4711,8 @@
       "automated": true,
       "procedure": "Group a store where two agents send the same growing conversation and one agent sends it through two routes; select last turns with --filter agent=planner.",
       "expected": "Four separate conversations; last-turn selection returns only the planner's final turns.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/replay TestConversationGroupingRespectsAgentsAndRoutes; internal/cli TestOneAgentsPromptChangeIsGatedAlone (--last-turn with the agent filter)"
     },
     {
       "id": "TC-270",
@@ -4727,7 +4728,8 @@
       "automated": true,
       "procedure": "Seed cases for two agents and two models with timings on one route and run stats --by agent and --json.",
       "expected": "One block per agent with per-model rows matching hand-computed figures; throughput only where timings exist.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestStatsByAgent"
     },
     {
       "id": "TC-271",
@@ -4744,7 +4746,8 @@
       "automated": true,
       "procedure": "Capture cases from 'planner' and 'scribe' sharing one system prompt; replay --filter agent=planner --prompt planner-v2.md --judge with the scripted judge regressing one planner case; then replay without the filter and render the report.",
       "expected": "First run: only planner cases are replayed, exit 1, and the planner filter is in the run's filter. Second run: the report and JSON give verdict counts per agent.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestOneAgentsPromptChangeIsGatedAlone; internal/report TestVerdictCountsPerAgent"
     },
     {
       "id": "TC-272",
@@ -4760,7 +4763,8 @@
       "automated": true,
       "procedure": "Call cases and replay_regression over stdio with agent 'planner' against a seeded store and the fake provider.",
       "expected": "Results contain only the planner's cases; an unknown agent gives an isError result naming it.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestMCPToolsAcceptAnAgent"
     },
     {
       "id": "TC-273",

@@ -55,6 +55,33 @@
     "changes": {"type": "array", "items": {"type": "string"}, "description": "How the requests differed from the captured ones, for people."},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "notes": {"type": "array", "items": {"type": "string"}, "description": "How the run was sent where that differs from what was asked for: sampling that could not be pinned, what was done with thinking blocks."},
+    "agents": {
+      "type": "array",
+      "description": "The counts per agent, when the run's cases come from more than one agent: labelled agents by name, then the cases without a label. Absent otherwise. The counts add up to the report's.",
+      "items": {
+        "type": "object",
+        "required": ["agent", "counts"],
+        "properties": {
+          "agent": {"type": "string", "description": "The agent label; empty for the cases without one."},
+          "counts": {
+            "type": "object",
+            "description": "As the report's counts, for this agent's cases.",
+            "required": ["cases", "replayed", "replay_errors", "not_attempted", "equivalent", "improved", "regressed", "judge_errors", "not_judged"],
+            "properties": {
+              "cases": {"type": "integer", "minimum": 0},
+              "replayed": {"type": "integer", "minimum": 0},
+              "replay_errors": {"type": "integer", "minimum": 0},
+              "not_attempted": {"type": "integer", "minimum": 0},
+              "equivalent": {"type": "integer", "minimum": 0},
+              "improved": {"type": "integer", "minimum": 0},
+              "regressed": {"type": "integer", "minimum": 0},
+              "judge_errors": {"type": "integer", "minimum": 0},
+              "not_judged": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
     "throughput": {
       "type": "object",
       "description": "Prefill and decode speed as the server reported it (llama-server timings), for the cases the run has an answer for: when captured, and when replayed. Absent when neither side carries timings. It informs only: the gate and the exit code never depend on it.",
@@ -147,6 +174,7 @@
         "required": ["id", "status"],
         "properties": {
           "id": {"type": "integer", "minimum": 1},
+          "agent": {"type": "string", "description": "The agent label the case was captured with. Absent when it has none."},
           "model": {"type": "string", "description": "As captured. Absent when the case is no longer in the golden store."},
           "replay_model": {"type": "string"},
           "status": {"type": "string", "enum": ["equivalent", "improved", "regressed", "replay_error", "judge_error", "not_judged", "not_attempted"]},

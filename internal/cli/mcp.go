@@ -103,13 +103,17 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	if err := override.Validate(); err != nil {
 		return none, err
 	}
-	sel := replay.Selection{Filter: store.Filter{PromptFP: in.PromptID, Limit: in.Limit}}
+	sel := replay.Selection{Filter: store.Filter{PromptFP: in.PromptID, Limit: in.Limit, Agent: in.Agent}}
 	if f := in.Filter; f != nil {
 		sel.Filter.Provider, sel.Filter.Model, sel.Filter.Tag, sel.Filter.Text = f.Provider, f.Model, f.Tag, f.Text
 	}
 
 	golden, err := a.readGolden(ctx)
 	if err != nil {
+		return none, err
+	}
+	if err := knownAgent(ctx, golden, in.Agent); err != nil {
+		_ = golden.Close()
 		return none, err
 	}
 	cases, err := replay.Select(ctx, golden, sel)
@@ -271,7 +275,10 @@ func (b *mcpBackend) Cases(ctx context.Context, in mcpserver.CasesInput) (mcpser
 		return out, err
 	}
 	defer func() { _ = golden.Close() }()
-	f := store.Filter{Model: in.Model, PromptFP: in.PromptID, Text: in.Text}
+	if err := knownAgent(ctx, golden, in.Agent); err != nil {
+		return out, err
+	}
+	f := store.Filter{Model: in.Model, PromptFP: in.PromptID, Text: in.Text, Agent: in.Agent}
 	if out.Total, err = golden.Count(ctx, f); err != nil {
 		return out, err
 	}
@@ -283,7 +290,7 @@ func (b *mcpBackend) Cases(ctx context.Context, in mcpserver.CasesInput) (mcpser
 	}
 	for _, c := range slices.Backward(cases) {
 		shown := mcpserver.Case{
-			ID: c.ID, CapturedAt: c.CapturedAt.UTC().Format(time.RFC3339), Provider: c.Provider, Model: c.Model, PromptID: c.PromptFP,
+			ID: c.ID, CapturedAt: c.CapturedAt.UTC().Format(time.RFC3339), Provider: c.Provider, Model: c.Model, PromptID: c.PromptFP, Agent: c.Agent,
 			Tags: c.Tags, System: c.Canonical.SystemText(), Messages: []mcpserver.Message{}, Output: judge.RenderOutput(c.Output),
 		}
 		for _, m := range c.Canonical.Messages {
@@ -292,4 +299,34 @@ func (b *mcpBackend) Cases(ctx context.Context, in mcpserver.CasesInput) (mcpser
 		out.Cases = append(out.Cases, shown)
 	}
 	return out, golden.Close()
+}
+
+// knownAgent refuses an agent argument that no case in the store has: a
+// label that could not be one, or a name that was mistyped. The error
+// names it, with the agents the store does hold.
+func knownAgent(ctx context.Context, golden *store.Golden, agent string) error {
+	if agent == "" {
+		return nil
+	}
+	// The argument is text from outside: only a label is ever echoed.
+	if !model.ValidAgent(agent) {
+		return fmt.Errorf("agent %q is not an agent label: at most 64 letters, digits, '.', '_' and '-'", agent)
+	}
+	agents, err := golden.Agents(ctx, store.Filter{})
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, a := range agents {
+		if a.Agent == agent {
+			return nil
+		}
+		if a.Agent != "" {
+			names = append(names, a.Agent)
+		}
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no case in the store has the agent %q: its cases carry no agent labels", agent)
+	}
+	return fmt.Errorf("no case in the store has the agent %q; the agents it holds are %s", agent, strings.Join(names, ", "))
 }

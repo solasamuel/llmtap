@@ -62,6 +62,16 @@ type Report struct {
 	// an answer for. Nil when neither side carries timings. Nothing is
 	// gated on it.
 	Throughput *stats.ThroughputComparison `json:"throughput,omitempty"`
+	// Agents gives the counts per agent when the run's cases come from
+	// more than one: labelled agents by name, then the cases without a
+	// label. Nil when they all come from one agent, or from none.
+	Agents []AgentCounts `json:"agents,omitempty"`
+}
+
+// AgentCounts are the cases of one agent in a run by what became of them.
+type AgentCounts struct {
+	Agent  string `json:"agent"` // "" for the cases without a label
+	Counts Counts `json:"counts"`
 }
 
 // Served compares the served identity of the cases with that of the run.
@@ -178,6 +188,7 @@ type Gate struct {
 // Case is one case of the run.
 type Case struct {
 	ID           int64    `json:"id"`
+	Agent        string   `json:"agent,omitempty"`        // the agent label it was captured with
 	Model        string   `json:"model,omitempty"`        // as captured
 	ReplayModel  string   `json:"replay_model,omitempty"` // as replayed
 	Status       string   `json:"status"`
@@ -298,6 +309,7 @@ func Build(in Input) Report {
 		c, known := cases[id]
 		out := Case{ID: id}
 		if known {
+			out.Agent = c.Agent
 			out.Model, out.ReplayModel = c.Model, replay.ReplayModel(c, run.Override)
 			for _, tool := range c.Canonical.Tools {
 				out.ServerTools = out.ServerTools || tool.Type != ""
@@ -377,6 +389,7 @@ func Build(in Input) Report {
 		}
 		r.Cases = append(r.Cases, out)
 	}
+	r.Agents = byAgent(r.Cases)
 	if n := r.Counts.Equivalent + r.Counts.Improved + r.Counts.Regressed; r.Run.Judged && r.Run.Baseline && n > 0 {
 		floor := float64(r.Counts.Regressed) / float64(n)
 		r.NoiseFloor = &floor
@@ -407,3 +420,64 @@ func excerpt(s string) string {
 
 // Judged is how many cases have a valid verdict.
 func (c Counts) Judged() int { return c.Equivalent + c.Improved + c.Regressed }
+
+// byAgent counts the cases per agent. It returns nil unless they come
+// from more than one agent, counting the cases without a label as one.
+func byAgent(cases []Case) []AgentCounts {
+	counts := map[string]*Counts{}
+	for _, c := range cases {
+		n := counts[c.Agent]
+		if n == nil {
+			n = &Counts{}
+			counts[c.Agent] = n
+		}
+		n.Cases++
+		switch c.Status {
+		case NotAttempted:
+			n.NotAttempted++
+			continue
+		case ReplayError:
+			n.ReplayErrors++
+			continue
+		case Equivalent:
+			n.Equivalent++
+		case Improved:
+			n.Improved++
+		case Regressed:
+			n.Regressed++
+		case JudgeError:
+			n.JudgeErrors++
+		case NotJudged:
+			n.NotJudged++
+		}
+		n.Replayed++
+	}
+	if len(counts) < 2 {
+		return nil
+	}
+	names := make([]string, 0, len(counts))
+	for name := range counts {
+		names = append(names, name)
+	}
+	// By name, the cases without a label last.
+	sort.Slice(names, func(a, b int) bool {
+		if (names[a] == "") != (names[b] == "") {
+			return names[b] == ""
+		}
+		return names[a] < names[b]
+	})
+	out := make([]AgentCounts, len(names))
+	for i, name := range names {
+		out[i] = AgentCounts{Agent: name, Counts: *counts[name]}
+	}
+	return out
+}
+
+// AgentName is how an agent is shown: its label, or "(none)" for the
+// cases without one.
+func AgentName(agent string) string {
+	if agent == "" {
+		return "(none)"
+	}
+	return agent
+}
