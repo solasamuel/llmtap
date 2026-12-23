@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -75,10 +76,10 @@ func parseTime(s string) (time.Time, error) {
 
 const caseColumns = `request_hash, copy, captured_at, provider, endpoint, model, prompt_fp, stream,
   headers, params, request, canonical, response, output, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route`
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, hit_count, tags, route, timings`
 
 // casePlaceholders has one placeholder for each of caseColumns.
-const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
+const casePlaceholders = `?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?`
 
 const insertCase = `INSERT INTO cases (` + caseColumns + `)
 VALUES (` + casePlaceholders + `)
@@ -122,6 +123,10 @@ func toRow(c model.Case, tags []string) (row, error) {
 		cost = *c.CostUSD
 	}
 	hits := max(c.HitCount, 1)
+	timings, err := timingsColumn(c.Timings)
+	if err != nil {
+		return row{}, fmt.Errorf("store: encode case: %w", err)
+	}
 	route := c.RouteName()
 	if !model.ValidRouteName(route) {
 		return row{}, errors.New("store: a case's route must be at most 64 characters of a-z, 0-9 and -")
@@ -131,7 +136,7 @@ func toRow(c model.Case, tags []string) (row, error) {
 		model.PromptFingerprint(c.Canonical.SystemText()), c.Stream,
 		enc[0], enc[1], string(c.Request), enc[2], string(c.Response), enc[3], c.LatencyMs, c.TTFBMs,
 		tokens(c.Usage, c.Usage.InputTokens), tokens(c.Usage, c.Usage.OutputTokens),
-		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route,
+		tokens(c.Usage, c.Usage.CacheReadTokens), tokens(c.Usage, c.Usage.CacheWriteTokens), cost, hits, enc[4], route, timings,
 	}}, nil
 }
 
@@ -239,6 +244,30 @@ func (u usageColumns) into(dst *model.Usage) {
 	dst.InputTokens, dst.OutputTokens, dst.CacheReadTokens, dst.CacheWriteTokens = u[0].Int64, u[1].Int64, u[2].Int64, u[3].Int64
 }
 
+// timingsColumn is a response's timings as a column value: NULL when the
+// server reported none.
+func timingsColumn(t *model.Timings) (any, error) {
+	if t == nil {
+		return nil, nil
+	}
+	b, err := jsonx.Marshal(t)
+	if err != nil {
+		return nil, err
+	}
+	return string(bytes.TrimSpace(b)), nil
+}
+
+func scanTimings(col sql.NullString) (*model.Timings, error) {
+	if !col.Valid {
+		return nil, nil
+	}
+	var t model.Timings
+	if err := json.Unmarshal([]byte(col.String), &t); err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 func scanCase(s scanner) (model.Case, error) {
 	var (
 		c                                       model.Case
@@ -249,9 +278,13 @@ func scanCase(s scanner) (model.Case, error) {
 	)
 	dest := append([]any{&c.ID, &c.RequestHash, &c.Copy, &at, &c.Provider, &c.Endpoint, &c.Model, &c.PromptFP, &c.Stream,
 		&headers, &params, &request, &canonical, &response, &output, &c.LatencyMs, &c.TTFBMs}, usage.dest()...)
-	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route)...)
+	var timings sql.NullString
+	err := s.Scan(append(dest, &cost, &c.HitCount, &tags, &c.Route, &timings)...)
 	if err != nil {
 		return model.Case{}, err
+	}
+	if c.Timings, err = scanTimings(timings); err != nil {
+		return model.Case{}, fmt.Errorf("case %d: timings: %w", c.ID, err)
 	}
 	usage.into(&c.Usage)
 	if c.Route == model.DefaultRoute {

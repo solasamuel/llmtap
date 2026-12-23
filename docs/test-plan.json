@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 188,
-      "not_run": 111
+      "passed": 193,
+      "not_run": 106
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4167,7 +4167,8 @@
       "automated": true,
       "procedure": "Feed the accumulator a stream with usage and timings on the finish_reason chunk, and one with them on a separate empty-choices chunk before [DONE].",
       "expected": "Both give the same non-streaming response with usage, timings and system_fingerprint present.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/adapter/openai TestBothLlamaServerStreamLayoutsReassemble"
     },
     {
       "id": "TC-238",
@@ -4183,7 +4184,8 @@
       "automated": true,
       "procedure": "Normalise a complete reply and a streamed reply that carry reasoning_content and content, then render the judge prompt for the case.",
       "expected": "The canonical output has a thinking block followed by text; the judge prompt contains the text and none of the reasoning.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/adapter/openai TestReasoningContentIsAThinkingBlock; internal/judge TestReasoningIsNeverShownToTheJudge"
     },
     {
       "id": "TC-239",
@@ -4199,7 +4201,8 @@
       "automated": true,
       "procedure": "Normalise replies with and without timings; run a case with timings through redact.Apply.",
       "expected": "Timings fields match the body; a reply without timings gives null; the Redacted case carries the same timings, derived from the redacted body.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/adapter/openai TestTimingsAreParsedAndNullWhenAbsent; internal/store TestTimingsAreDerivedAfterRedactionAndStored, TestResultKeepsItsTimings; internal/cli TestLlamaServerExchangeIsRecordedWithTimings"
     },
     {
       "id": "TC-240",
@@ -4215,7 +4218,8 @@
       "automated": true,
       "procedure": "Run the wiretest harness over the llama-server fixtures: non-streaming, both stream layouts, a --jinja tool call, a reasoning reply.",
       "expected": "Every fixture normalises to its golden file with no diff.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/adapter/openai TestWireFixturesNormalise (llama_server_text, llama_server_stream, llama_server_reasoning, llama_server_jinja_tool_call)"
     },
     {
       "id": "TC-241",
@@ -4231,7 +4235,8 @@
       "automated": true,
       "procedure": "Start fakellm in llama-server mode at 20 tok/s prefill and 5 tok/s decode with one slot; send two requests at once and query /props and /v1/models.",
       "expected": "The second request waits for the first; durations follow the configured rates within 10%; /props and /v1/models return the configured identity.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/fakellm TestLlamaServerMode, TestLlamaServerStreamLayouts"
     },
     {
       "id": "TC-242",

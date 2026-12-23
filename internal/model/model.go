@@ -55,6 +55,20 @@ type Case struct {
 	// always did; RouteName gives the name either way. It comes from the
 	// configuration, never from the request.
 	Route string `json:"route,omitempty"`
+	// Timings are the prefill and decode figures the server reported for
+	// this response, or nil when it reported none.
+	Timings *Timings `json:"timings,omitempty"`
+}
+
+// Timings is what a server says about how long a response took to
+// produce: tokens read from the prompt and tokens generated, with the
+// time each took. llama-server reports them; hosted APIs do not.
+type Timings struct {
+	PromptN     int     `json:"prompt_n"`     // prompt tokens processed
+	PredictedN  int     `json:"predicted_n"`  // tokens generated
+	CacheN      int     `json:"cache_n"`      // prompt tokens served from the server's cache
+	PromptMs    float64 `json:"prompt_ms"`    // time spent on the prompt
+	PredictedMs float64 `json:"predicted_ms"` // time spent generating
 }
 
 // RouteName is the name of the route the case came through.
@@ -208,6 +222,10 @@ type Output struct {
 	// StopCategory is why the provider's safeguards declined, when the
 	// stop reason is a refusal and the provider says: "cyber", for one.
 	StopCategory string `json:"stop_category,omitempty"`
+	// Timings are the server's own figures for this response, when it
+	// sends any. ParseResponse sets them; they are stored with the case
+	// or the result, not as part of the output.
+	Timings *Timings `json:"-"`
 }
 
 // Usage counts tokens. InputTokens excludes cached tokens on every

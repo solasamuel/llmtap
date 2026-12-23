@@ -388,11 +388,11 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 	}
 	res.LatencyMs = resp.Latency.Milliseconds()
 
-	_, usage, err := ad.ParseResponse(resp.Body)
+	answer, usage, err := ad.ParseResponse(resp.Body)
 	if err != nil {
 		return fail(KindBadResponse, "the provider's reply could not be read: "+err.Error())
 	}
-	res.Status, res.Response, res.Usage = store.ResultOK, resp.Body, usage
+	res.Status, res.Response, res.Usage, res.Timings = store.ResultOK, resp.Body, usage, answer.Timings
 	if o.Price != nil {
 		if cost, known := o.Price(ReplayModel(c, o.Override), usage); known {
 			res.CostUSD = &cost

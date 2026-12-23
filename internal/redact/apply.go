@@ -86,6 +86,8 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 	out.Request, out.Response = bytes.Clone(req), bytes.Clone(resp)
 	out.Model, out.Params = derived.Model, derived.Params
 	out.Canonical, out.Output = derived.Canonical, derived.Output
+	// Like every derived field, the timings come from the redacted body.
+	out.Timings = derived.Timings
 	// Token counts are numbers, not captured text. They come from the
 	// response; when it carries none, counts the case already has (an
 	// exported case from before counts could be unknown) are kept.

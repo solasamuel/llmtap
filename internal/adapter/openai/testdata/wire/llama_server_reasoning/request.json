@@ -1,0 +1,18 @@
+{
+  "model": "qwen3.5-4b",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You keep the vault."
+    },
+    {
+      "role": "user",
+      "content": "Is the vault open?"
+    }
+  ],
+  "temperature": 0,
+  "cache_prompt": true,
+  "chat_template_kwargs": {
+    "enable_thinking": true
+  }
+}

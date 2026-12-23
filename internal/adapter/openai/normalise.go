@@ -115,6 +115,7 @@ func (a Adapter) Normalise(req, resp []byte) (model.Case, error) {
 	if c.Output, c.Usage, err = a.ParseResponse(resp); err != nil {
 		return c, err
 	}
+	c.Timings = c.Output.Timings
 	return c, nil
 }
 
@@ -189,7 +190,38 @@ func (Adapter) ParseResponse(resp []byte) (model.Output, model.Usage, error) {
 		// A stream sent without stream_options.include_usage has none.
 		usage.Unknown = true
 	}
+	out.Timings = timings(top["timings"])
 	return out, usage, nil
+}
+
+// timings reads llama-server's timings object. A response without one, or
+// with one that carries no token counts, has no timings: nil, never zeros.
+// A malformed object is treated the same way; it is not a reason to lose
+// the exchange.
+func timings(raw json.RawMessage) *model.Timings {
+	if jsonx.Kind(raw) != '{' {
+		return nil
+	}
+	var t struct {
+		PromptN     *float64 `json:"prompt_n"`
+		PredictedN  *float64 `json:"predicted_n"`
+		CacheN      *float64 `json:"cache_n"`
+		PromptMs    *float64 `json:"prompt_ms"`
+		PredictedMs *float64 `json:"predicted_ms"`
+	}
+	if json.Unmarshal(raw, &t) != nil || (t.PromptN == nil && t.PredictedN == nil) {
+		return nil
+	}
+	num := func(p *float64) float64 {
+		if p == nil || *p < 0 || *p != *p || *p > 1e15 {
+			return 0
+		}
+		return *p
+	}
+	return &model.Timings{
+		PromptN: int(num(t.PromptN)), PredictedN: int(num(t.PredictedN)), CacheN: int(num(t.CacheN)),
+		PromptMs: num(t.PromptMs), PredictedMs: num(t.PredictedMs),
+	}
 }
 
 func stopReason(s string) string {

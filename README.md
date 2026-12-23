@@ -299,6 +299,8 @@ routes:
     auth: env:ANTHROPIC_API_KEY
 ```
 
+A local model served by llama-server (llama.cpp) is recorded through the OpenAI adapter. Its `timings` (prompt and output tokens with the time each took) are stored with the case and with each replayed answer, whether a stream carries them on its last content chunk or on a separate usage chunk; `llmtap cases show` prints them. `reasoning_content` is stored as thinking, which the judge is never shown. A case records the model the request asked for, not the file name llama-server answers with.
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

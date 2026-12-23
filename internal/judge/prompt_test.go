@@ -352,3 +352,30 @@ func TestJudgeRequestShape(t *testing.T) {
 		t.Error("an unknown provider was given a request")
 	}
 }
+
+// TC-238, the judge's half: reasoning, which llama-server sends as
+// reasoning_content and the adapter turns into a thinking block, is not
+// in the judge prompt, in the answers or in the conversation (AC14.2.2).
+func TestReasoningIsNeverShownToTheJudge(t *testing.T) {
+	think := func(thought, said string) []model.Block {
+		return []model.Block{{Type: model.BlockThinking, Text: thought}, {Type: model.BlockText, Text: said}}
+	}
+	in := Input{
+		Request: model.Conversation{Messages: []model.Message{
+			user("Is the vault open?"),
+			{Role: model.RoleAssistant, Content: think("REASONING-IN-HISTORY", "Let me check.")},
+			user("Well?"),
+		}},
+		Original: model.Output{Blocks: think("REASONING-ORIGINAL", "It is closed."), StopReason: model.StopEndTurn},
+		New:      model.Output{Blocks: think("REASONING-NEW", "It is shut."), StopReason: model.StopEndTurn},
+	}
+	prompt := Render(in, DefaultLimits)
+	if strings.Contains(prompt, "REASONING-") {
+		t.Errorf("the judge prompt carries reasoning:\n%s", prompt)
+	}
+	for _, said := range []string{"It is closed.", "It is shut.", "Let me check."} {
+		if !strings.Contains(prompt, said) {
+			t.Errorf("the judge prompt lacks %q", said)
+		}
+	}
+}
