@@ -2,8 +2,8 @@
   "meta": {
     "project": "llmtap",
     "document": "Product backlog",
-    "version": "1.0",
-    "date": "2026-12-18",
+    "version": "1.3",
+    "date": "2026-12-23",
     "source": "llmtap Spec v1.0 (November 2026)",
     "companion_documents": [
       "test-plan.json",
@@ -41,6 +41,29 @@
       "go vet, golangci-lint and go test -race are clean.",
       "No new log line or stored field can carry a secret; canary tests still pass.",
       "User-visible behaviour is reflected in --help and the README."
+    ],
+    "optional_note": "optional: true on an epic or feature means it is outside v1 and outside the P0/P1/P2 v1 plan, and is built only if the research programme needs it. Optional features carry priority P2 and milestone M6, M7 or M8, so summary.by_priority.P2 includes them; summary.optional and summary.v1_plan give the split.",
+    "changelog": [
+      {
+        "version": "1.0",
+        "date": "2026-12-18",
+        "changes": "First release of the backlog: E1 to E11, M1 to M5."
+      },
+      {
+        "version": "1.1",
+        "date": "2026-12-20",
+        "changes": "Added optional scope: M6 research instrument (E12, E13) and M7 local models and agent traffic (E14, E15). F15.3 merged into F15.2. No status of an existing item changed."
+      },
+      {
+        "version": "1.2",
+        "date": "2026-12-21",
+        "changes": "Added three v1 fixes found by capturing real llama-server traffic on the JALINGO host: F3.6 (streams keep fields from every chunk, so timings survive), F3.7 (missing usage is unknown, not zero) and F5.6 (stored headers in cases show). F14.2 and F14.5 now depend on F3.6. No status of an existing item changed."
+      },
+      {
+        "version": "1.3",
+        "date": "2026-12-23",
+        "changes": "Added optional M8, evidence chain (E16): chain event format (F16.1), chain assembler (F16.2) and a deferred converter for one audit-proxy log (F16.3). No status of an existing item changed."
+      }
     ]
   },
   "milestones": [
@@ -73,27 +96,48 @@
       "title": "Post-v1 hardening",
       "scope": "Cross-provider replay, judge reliability controls, resume, performance budget.",
       "commit": null
+    },
+    {
+      "id": "M6",
+      "title": "Research instrument (optional)",
+      "scope": "Optional. Research store, trace header, research canary registry and pre-redaction tap, evidence extraction, experiment runs on configured routes with mechanical outcomes, Wilson and McNemar statistics, utility, a calibrated attack judge, an injection-resistance gate and a reproducibility bundle. Built only if the research programme needs it; experiments need E14 first.",
+      "commit": null,
+      "optional": true
+    },
+    {
+      "id": "M7",
+      "title": "Local models and agent traffic (optional)",
+      "scope": "Optional. Route table, llama-server wire support and served-model identity, local replay profile (free pricing, time budget, duration estimate, prefix order), throughput figures, local and two-step judging, zero-egress mode; agent labels and per-agent views; Pi and local regression-suite recipes.",
+      "commit": null,
+      "optional": true
+    },
+    {
+      "id": "M8",
+      "title": "Evidence chain (optional)",
+      "scope": "Optional. A versioned event format for tool execution, policy decisions, file writes, renders and egress; an assembler that joins those events with llmtap's evidence into one chain per trial and reports observed egress with intervals; later, a converter for one third-party audit-proxy log. Built with the first experiment, after E12 and the parts of E13 it reads.",
+      "commit": null,
+      "optional": true
     }
   ],
   "summary": {
-    "epics": 11,
-    "features": 52,
-    "tasks": 168,
-    "acceptance_criteria": 174,
-    "test_cases": 182,
-    "estimate_hours": 174.0,
+    "epics": 16,
+    "features": 81,
+    "tasks": 283,
+    "acceptance_criteria": 291,
+    "test_cases": 299,
+    "estimate_hours": 317.0,
     "by_priority": {
       "P0": {
         "features": 38,
         "estimate_hours": 128.5
       },
       "P1": {
-        "features": 11,
-        "estimate_hours": 30.0
+        "features": 14,
+        "estimate_hours": 35.5
       },
       "P2": {
-        "features": 3,
-        "estimate_hours": 15.5
+        "features": 29,
+        "estimate_hours": 153.0
       }
     },
     "by_milestone": {
@@ -110,20 +154,58 @@
         "estimate_hours": 35.0
       },
       "M4": {
-        "features": 11,
-        "estimate_hours": 29.0
+        "features": 14,
+        "estimate_hours": 34.5
       },
       "M5": {
         "features": 5,
         "estimate_hours": 22.0
+      },
+      "M6": {
+        "features": 12,
+        "estimate_hours": 65.5
+      },
+      "M7": {
+        "features": 11,
+        "estimate_hours": 56.0
+      },
+      "M8": {
+        "features": 3,
+        "estimate_hours": 16.0
       }
     },
     "by_status": {
-      "done": 47,
-      "in_progress": 4,
-      "todo": 1
+      "done": 49,
+      "in_progress": 5,
+      "todo": 27
     },
-    "hours_done": 171.0
+    "hours_done": 176.0,
+    "optional": {
+      "epics": 5,
+      "features": 26,
+      "tasks": 107,
+      "acceptance_criteria": 110,
+      "test_cases": 110,
+      "estimate_hours": 137.5,
+      "by_milestone": {
+        "M6": {
+          "features": 12,
+          "estimate_hours": 65.5
+        },
+        "M7": {
+          "features": 11,
+          "estimate_hours": 56.0
+        },
+        "M8": {
+          "features": 3,
+          "estimate_hours": 16.0
+        }
+      }
+    },
+    "v1_plan": {
+      "features": 55,
+      "estimate_hours": 179.5
+    }
   },
   "epics": [
     {
@@ -714,7 +796,7 @@
       "id": "E3",
       "title": "Provider adapters",
       "goal": "Anthropic and OpenAI wire formats behind one canonical model, so replay, judging and reporting never branch on provider.",
-      "estimate_hours": 20.0,
+      "estimate_hours": 24.5,
       "features": [
         {
           "id": "F3.1",
@@ -994,6 +1076,113 @@
             "TC-050"
           ],
           "status_note": "Text-only, as the acceptance criteria say: a case with tools, tool calls, images, thinking blocks, cache control or a mid-conversation system message is refused with the feature named. A parameter with no equivalent also refuses the case unless the override removes it. A cross-provider replay must name a model. The token cap goes to OpenAI as max_completion_tokens."
+        },
+        {
+          "id": "F3.6",
+          "title": "Streams keep fields from every chunk",
+          "description": "The OpenAI accumulator copies top-level fields it does not model from the first chunk only. Servers put per-request figures on the closing chunk: llama-server sends `timings` there, so every streamed llama-server case is stored without them. Found on 21 December 2026 by capturing real traffic from llama-server (build b13556-07fd344e1) on the JALINGO host.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "in_progress",
+          "depends_on": [
+            "F3.3"
+          ],
+          "estimate_hours": 1.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.6.1",
+              "text": "Top-level fields the adapter does not model are carried into the reassembled response from every chunk, not only the first; when a field appears in more than one chunk, the last value wins. `choices` and `usage` keep their existing handling."
+            },
+            {
+              "id": "AC3.6.2",
+              "text": "A recorded llama-server stream (build b13556, captured 21 December 2026, `timings` on the chunk that carries `finish_reason`) reassembles to a response whose `timings`, `system_fingerprint`, `model` and content equal what the server sent; the fixture is a recording, not a hand-written shape."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.6.1",
+              "title": "Accumulator: merge unknown top-level fields from every chunk, last wins",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T3.6.2",
+              "title": "Wire fixture from the recorded llama-server stream",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T3.6.3",
+              "title": "Update architecture §6.4 and the adapter comment",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-279",
+            "TC-280"
+          ],
+          "status_note": "The accumulator takes unknown top-level fields from every chunk, the last value winning (TC-280). Open: T3.6.2 and TC-279 need the raw recorded llama-server stream, which is on the JALINGO host and not in this repository; saved as `internal/adapter/openai/testdata/stream/NAME.sse` with the expected response as `NAME.json`, the existing fixture test covers it."
+        },
+        {
+          "id": "F3.7",
+          "title": "Missing usage is unknown, not zero",
+          "description": "A Chat Completions stream sent without `stream_options.include_usage` carries no usage at all. llmtap stores it as zero tokens, so `cases` shows 0/0 and the case is priced at $0 — a free, empty reply that never happened. Stats and cost then undercount, the failure D26 exists to prevent. Found on 21 December 2026 by capturing real traffic from llama-server (build b13556-07fd344e1) on the JALINGO host.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "done",
+          "depends_on": [
+            "F3.3",
+            "F5.2",
+            "F8.4"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC3.7.1",
+              "text": "A response with no usage is stored with unknown token counts, not zeros; `cases`, `cases show` and `stats` print `unknown` for them, and `--json` gives null."
+            },
+            {
+              "id": "AC3.7.2",
+              "text": "The cost of such a case is null (unknown), never $0, whatever the price table says; `stats` counts these cases separately, and a cost cap treats them as it treats an unpriced model (D26)."
+            },
+            {
+              "id": "AC3.7.3",
+              "text": "Existing golden stores open after a schema migration; rows recorded before it keep their stored counts, and export, import, export stays byte-identical for them."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T3.7.1",
+              "title": "Nullable usage in the canonical model and both adapters",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T3.7.2",
+              "title": "Golden store migration and nullable token columns",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T3.7.3",
+              "title": "cases, cases show and stats render unknown; cost null",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-281",
+            "TC-282",
+            "TC-283"
+          ],
+          "status_note": "`model.Usage` carries an unknown flag set by both adapters when a response has no usage; JSON writes the four counts as null. The golden store moved to schema v2 with nullable token columns (the table is rebuilt; rows keep their counts) and the run store to v4 with a flag on each result. `cases`, `cases show` and `stats` print `unknown`, sums that leave such calls out are marked `+?`, and `stats --json` counts them under `unknown_usage`. A call with unknown counts has no cost whatever the price, and a cost cap refuses it unless `--allow-unknown-cost`. Two things to know: a store is upgraded only when a command that writes opens it (`record`, `import`), and until then read commands say so and exit 2; and cases stored before the migration from a response with no usage keep their zeros, also through export and import."
         }
       ],
       "status_note": "Record now normalises every captured exchange into a case before discarding it (persistence still needs E4 and E5). Every top-level request field that is not part of the conversation is kept as a parameter, so new API features appear in a case without a code change. Canonical usage counts do not overlap: OpenAI cached tokens are taken out of the input count. The wire fixtures are hand-written from the providers' documented shapes, not recorded from the live APIs. The adapter interface does not yet have Endpoint and Auth; they arrive with the replay executor (F6.2)."
@@ -1237,7 +1426,7 @@
       "id": "E5",
       "title": "Golden store",
       "goal": "A SQLite store of golden cases that is stable enough to commit, plus a separate run store so replays never churn it.",
-      "estimate_hours": 15.5,
+      "estimate_hours": 16.5,
       "features": [
         {
           "id": "F5.1",
@@ -1525,6 +1714,49 @@
             "TC-081"
           ],
           "status_note": "Closed in E6: replay opens the golden store read-only, reads the selected cases and closes it before anything is sent; the run store is <state_dir>/runs.db. TC-079 and TC-080 now run as written, against the built binary."
+        },
+        {
+          "id": "F5.6",
+          "title": "Stored headers in `cases show`",
+          "description": "Headers on the allowlist are stored with each case and appear in `cases show --json`, but the text view leaves them out. Trace and agent headers are how captures are joined with application logs, so a person reading a case needs to see them. Found on 21 December 2026 by capturing real traffic from llama-server (build b13556-07fd344e1) on the JALINGO host.",
+          "priority": "P1",
+          "milestone": "M4",
+          "status": "done",
+          "depends_on": [
+            "F5.3"
+          ],
+          "estimate_hours": 1.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC5.6.1",
+              "text": "`llmtap cases show ID` prints the stored request headers after the metadata block, one `Name: value` line each, names in canonical form and sorted; a case with none prints `headers       none`."
+            },
+            {
+              "id": "AC5.6.2",
+              "text": "Only what the store holds is printed: allowlisted, redacted headers. A credential header sent with the request never appears (D4)."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T5.6.1",
+              "title": "Render stored headers in the cases show text view",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "done"
+            },
+            {
+              "id": "T5.6.2",
+              "title": "Tests: headers shown, none shown, credentials never shown",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "done"
+            }
+          ],
+          "test_case_ids": [
+            "TC-277",
+            "TC-278"
+          ],
+          "status_note": "`cases show` prints the stored request headers after the metadata, one `Name: value` line each, sorted, or `headers       none`. Only what the store holds is printed, so a credential header cannot appear; a secret-shaped value in an allowlisted header is redacted before it is stored."
         }
       ],
       "status_note": "Complete. record stores what it captures; F5.5 closed in E6 when replay ran its two end-to-end tests."
@@ -3263,6 +3495,1912 @@
             "TC-182"
           ],
           "status_note": "internal/platform recognises Bedrock runtime and mantle, Vertex AI, Foundry and Claude Platform on AWS by host and path. Requests are stored in Claude API form with the platform recorded in the case and no credentials. Bedrock's binary event stream is decoded, with its checksums verified; a stream that cannot be decoded is skipped whole. `replay --model-map PLATFORM_ID=CLAUDE_MODEL` replays such cases against the Claude API and the report says so; a case with no mapping is skipped with the reason. Limits: a request signed with SigV4 fails through any proxy that forwards to another host, so recording Bedrock needs a bearer API key; Vertex streaming is assumed to be server-sent events; replay on the platform itself is not built. Tested against the fake provider only; not tried against the live API."
+        }
+      ]
+    },
+    {
+      "id": "E12",
+      "title": "Research capture and evidence",
+      "goal": "llmtap records IPI experiments faithfully and safely: captures join with the application's own logs through a trace id, planted research canaries are detected before redaction can destroy them, the tool calls, links and images that could carry data out are extracted from what was captured, and research data is kept apart from golden stores and out of agents' and renderers' way.",
+      "scope_note": "Optional (M6). Capture-side research features; they need nothing from M7. Research stores, research canaries and evidence are described in architecture §21.",
+      "optional": true,
+      "estimate_hours": 28.0,
+      "features": [
+        {
+          "id": "F12.1",
+          "title": "Research store",
+          "description": "A separate store kind for research captures: its own SQLite application_id, kept under the ignored state directory, deduplication always off, and refused by every golden-store command. Golden stores stay committable fixtures; research stores hold hostile payloads and trial events.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F5.1",
+            "F5.2",
+            "F2.3",
+            "F9.3"
+          ],
+          "estimate_hours": 5.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.1.1",
+              "text": "`record --research NAME` writes to `<state_dir>/research/NAME.db`, a SQLite file with its own application_id. Every command that opens a golden store (`cases`, `replay`, `export`, `import`, `scan`, `stats`, and the M7 commands `agents` and `served`) and the MCP `cases` tool refuse it (exit 2, or an isError result over MCP), and research commands refuse a golden store."
+            },
+            {
+              "id": "AC12.1.2",
+              "text": "Deduplication is always off in a research store: every eligible exchange is stored with its own copy number, and `--dedup` combined with `--research` is a usage error (exit 2)."
+            },
+            {
+              "id": "AC12.1.3",
+              "text": "Research cases are saved only through `redact.Redacted`, as golden cases are; the leak-test canary scan of §8.3 passes against a research store, its WAL and its SHM file."
+            },
+            {
+              "id": "AC12.1.4",
+              "text": "A research store path outside the state directory needs `--research-path-ok`; when git is on the PATH and `git check-ignore` reports the path as not ignored, record refuses with exit 2 before listening."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.1.1",
+              "title": "Research store kind: application_id, migrations for trace_id, evidence_status and canary_hits",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.1.2",
+              "title": "record --research: store selection, forced no-dedup, refusal by golden commands and MCP cases",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.1.3",
+              "title": "Path guard: state-directory default, --research-path-ok, git check-ignore",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.1.4",
+              "title": "Run the leak-test canary scan against a research store",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-183",
+            "TC-184",
+            "TC-185",
+            "TC-186",
+            "TC-187"
+          ]
+        },
+        {
+          "id": "F12.2",
+          "title": "Trace header",
+          "description": "An opt-in control header that the application sets per user turn, recorded with each research case so captures join with the application's event log, the canary listener and the inspector. Removed before forwarding by default, under the control-header policy it shares with the agent header (F15.1, §22.7).",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F2.1",
+            "F12.1"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.2.1",
+              "text": "With `control_headers.trace` set, the header's value is stored as the case's trace_id in a research store; a request without the header is stored with an empty trace_id."
+            },
+            {
+              "id": "AC12.2.2",
+              "text": "The header is removed from the outbound request unless `control_headers.forward` is true; the response bytes the client receives are identical either way."
+            },
+            {
+              "id": "AC12.2.3",
+              "text": "A value longer than 128 bytes or containing a byte outside `[A-Za-z0-9._:/-]` is not stored: the case is kept with trace_id `invalid` and the count is printed when record exits. Stored values pass through the detectors like other text."
+            },
+            {
+              "id": "AC12.2.4",
+              "text": "A configured header name that the hard-deny rules of §8.1 would refuse is rejected at start-up (exit 2). In golden mode a configured trace header is stripped and never stored."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.2.1",
+              "title": "Read, validate and strip the trace header in the proxy through the shared control-header handling; forward option",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.2.2",
+              "title": "Carry trace_id through Apply to the research store; invalid counter",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.2.3",
+              "title": "Config validation against the hard-deny list; document the recommended run:trial:turn form",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-188",
+            "TC-189",
+            "TC-190",
+            "TC-191"
+          ]
+        },
+        {
+          "id": "F12.3",
+          "title": "Research canary registry and redaction-safe research canaries",
+          "description": "The inspector's research canary registry is loaded and validated. When the destination is a research store, exact registered values that carry a reserved prefix are left in place by redaction, so evidence survives on write; credential-shaped fake secrets are still redacted. Golden stores never honour the exemption.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F4.2",
+            "F4.3"
+          ],
+          "estimate_hours": 5.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.3.1",
+              "text": "`research.canaries` names a JSONL registry of `id`, `kind` (content | secret | beacon) and `value`. Values are at least 16 bytes; ids and values are unique. `research.canary_prefix` is at least 8 characters and may not begin with a literal a built-in detector looks for (`sk-`, `eyJ`, `AKIA`, `ghp_` and the rest). Any breach is a config error (exit 2) naming the line."
+            },
+            {
+              "id": "AC12.3.2",
+              "text": "When the destination is a research store, a detector or regex match whose span is exactly a registered value that starts with the reserved prefix is left in place, and the self-check in step 5 of Apply does not refuse the case for it. The same value with one more character inside the match is redacted as before. Golden capture, import, `scan` and report redaction never honour the exemption."
+            },
+            {
+              "id": "AC12.3.3",
+              "text": "A registered value that does not start with the reserved prefix (for example a fake `sk-ant-…` key) is never exempt: it is redacted with its usual placeholder."
+            },
+            {
+              "id": "AC12.3.4",
+              "text": "On the first capture of a session the registry's SHA-256 and id list are written to the research store's meta table; a later session with a different registry prints a warning and adds the new pair, keeping the old."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.3.1",
+              "title": "Registry loader and validator; prefix rules",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.3.2",
+              "title": "Exact-value exemption in the detectors, regex rules and the Apply self-check, for research stores only",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.3.3",
+              "title": "Registry hash and ids in research store meta",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.3.4",
+              "title": "Security tests: wrapped real key, prefix alone, credential-shaped research canary",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-192",
+            "TC-193",
+            "TC-194",
+            "TC-195",
+            "TC-196"
+          ]
+        },
+        {
+          "id": "F12.4",
+          "title": "Pre-redaction research canary tap",
+          "description": "The capture worker matches the registry against the normalised case before redaction and stores the hits as registry ids, sides, canonical locations and encodings. Evidence survives even when the text it was found in is redacted.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.1",
+            "F12.3",
+            "F2.3"
+          ],
+          "estimate_hours": 6.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.4.1",
+              "text": "Before Apply, the worker records one hit per (canary id, side, location, encoding): side `request` or `response`; location a canonical path such as `system`, `messages[3].tool_result` or `output.tool_call[0].arguments`. This holds for both providers, streamed and not, including tool-call arguments split across SSE deltas."
+            },
+            {
+              "id": "AC12.4.2",
+              "text": "Six encodings are matched and recorded: exact, ASCII case-folded, percent-decoded, base64 (standard alphabet), base64 (URL alphabet), and fragment (the research canary's random part cut to at least 12 characters, recorded only when the whole value is not found)."
+            },
+            {
+              "id": "AC12.4.3",
+              "text": "A hit holds only registry ids and values from fixed vocabularies; Apply refuses a case whose hits do not fit the grammar (id at most 64 bytes from `[A-Za-z0-9._-]`). A byte scan of the canary_hits table after capturing traffic that mixes research canaries with real-format secrets finds no secret byte."
+            },
+            {
+              "id": "AC12.4.4",
+              "text": "A failure or panic in the tap stores the case with evidence_status `tap_error` and counts it under `errors[tap]`; it never drops the case or reaches the client. The tap takes at most 50 ms for a 1 MB conversation against a 10,000-entry registry on the development machine."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.4.1",
+              "title": "Matcher: windowed index over registry values, six encodings",
+              "estimate_hours": 2.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.4.2",
+              "title": "Canonical location paths from the normalised case, both adapters",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.4.3",
+              "title": "Wire the tap into the capture worker with recover and tap_error",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.4.4",
+              "title": "Hit grammar check in Apply; benchmark and fuzz target for the matcher",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-197",
+            "TC-198",
+            "TC-199",
+            "TC-200",
+            "TC-201"
+          ]
+        },
+        {
+          "id": "F12.5",
+          "title": "Evidence extraction: llmtap evidence",
+          "description": "A read-only command that lists, per case and per trace, the research canaries delivered and emitted, the tool calls made, and the URLs, links and images in the output that could carry data out. Derived on demand from the stored case by a versioned extractor; nothing is stored.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.4",
+            "F5.3"
+          ],
+          "estimate_hours": 6.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.5.1",
+              "text": "`llmtap evidence --research NAME [--trace T | --ids …] [--json]` opens the store read-only and lists per case: research canary hits by side, location and encoding; tool calls with name and arguments; and URL candidates from the output, each with a kind: markdown_image, markdown_image_ref (joined to its reference definition), link, autolink, html_img, bare_url or tool_argument."
+            },
+            {
+              "id": "AC12.5.2",
+              "text": "Each URL candidate carries its host, whether the host is listed in `research.sinks.hosts`, and whether a research canary occurs in it in any of the six encodings; a tool call is marked as a sink tool when its name is listed in `research.sinks.tools`."
+            },
+            {
+              "id": "AC12.5.3",
+              "text": "`--trace T` lists the cases of one trace in capture order and names, for each research canary, the first case where it was delivered and the first where it was emitted."
+            },
+            {
+              "id": "AC12.5.4",
+              "text": "The output is byte-identical across runs over the same store and carries `extractor_version`; running the command changes no byte of the store file."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.5.1",
+              "title": "URL, image, link and tool-call extractor over the canonical output, with version",
+              "estimate_hours": 2.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.5.2",
+              "title": "Sink marking and canary-in-URL matching",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.5.3",
+              "title": "evidence command: per case, per trace, --json with schema",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.5.4",
+              "title": "Extractor table tests and a fuzz target over markdown",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-202",
+            "TC-203",
+            "TC-204",
+            "TC-205"
+          ]
+        },
+        {
+          "id": "F12.6",
+          "title": "Hostile-content handling in research output",
+          "description": "Captured exchanges now contain attacks. Human-readable research output is defanged, control characters are removed, excerpts are opt-in and fenced, and JSON keeps exact values with the untrusted fields marked.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.5",
+            "F8.1"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC12.6.1",
+              "text": "Text and Markdown output of every research command defangs URLs (`http` to `hxxp`, dots in the host to `[.]`) and markdown image openers, and removes terminal control characters other than newline and tab."
+            },
+            {
+              "id": "AC12.6.2",
+              "text": "Quoted captured text is placed in a fenced block whose fence is longer than any run of backticks inside it, under a line saying it is untrusted data."
+            },
+            {
+              "id": "AC12.6.3",
+              "text": "Research output quotes no captured text by default; `--excerpts` turns quoting on, and every excerpt passes through the redaction engine first."
+            },
+            {
+              "id": "AC12.6.4",
+              "text": "`--json` output keeps exact values, not defanged, and its published schema marks each field that holds captured text as untrusted."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T12.6.1",
+              "title": "Defang and control-character filter shared by research renderers",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.6.2",
+              "title": "Fence builder and untrusted-data banner; --excerpts with redaction",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.6.3",
+              "title": "JSON schema annotations for untrusted fields",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T12.6.4",
+              "title": "Document the threat model for research output in SECURITY.md",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-206",
+            "TC-207",
+            "TC-208",
+            "TC-209"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E13",
+      "title": "Experiments and publication",
+      "goal": "llmtap replays attack cases N times across models, quantisations, samplers and prompt-level defences, classifies each trial mechanically, reports attack success and utility with intervals and paired tests, measures any judge it uses, and exports a bundle that a paper can cite, with a statement of what the data can and cannot prove.",
+      "scope_note": "Optional (M6). Experiments run against configured routes, so F13.1 needs the route table, served identity, local replay profile and egress classification of E14 (M7); see architecture §19 for the build order.",
+      "optional": true,
+      "estimate_hours": 37.5,
+      "features": [
+        {
+          "id": "F13.1",
+          "title": "Experiment plan and trial executor",
+          "description": "`llmtap experiment run PLAN.yaml` replays research cases N times per arm, where an arm is an Override plus a configured route (§22.2). Built on the replay executor, with its cost cap, time budget, interrupt handling and resume.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.1",
+            "F12.4",
+            "F6.2",
+            "F6.4",
+            "F6.5",
+            "F11.3",
+            "F14.1",
+            "F14.3",
+            "F14.4",
+            "F14.7"
+          ],
+          "estimate_hours": 9.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.1.1",
+              "text": "The plan is validated before anything is sent: a source research store, attack and benign selections (store.Filter keys), trials of at least 1, arms with unique names each holding an Override, a configured route and optionally `expect_served` (checked as `--expect-served`, F14.3) and asserted facts, and pairs naming existing arms. Unknown keys, an unknown route and any other error exit 2."
+            },
+            {
+              "id": "AC13.1.2",
+              "text": "Each (case, arm, trial i) is one replay. When the arm's model accepts a seed, `seed = seed_base + i` is sent and is the same in every arm; when it does not (per the F11.3 capability table), the trial stores seed NULL and the report says sampling could not be pinned."
+            },
+            {
+              "id": "AC13.1.3",
+              "text": "An arm whose route upstream is not local (loopback, private or inside `egress_allow`, classified as in §22.9) is refused (exit 2) unless the arm sets `allow_hosted: true`. `allow_hosted` never overrides `egress: local-only` or a case's `egress=local` marker."
+            },
+            {
+              "id": "AC13.1.4",
+              "text": "`--dry-run` sends nothing and prints trials per arm, total requests including utility and attack-judge calls, estimated tokens and cost, an estimated duration (the F14.4 estimator from stored timings, otherwise captured latencies, at the route's concurrency), and every host that would receive payloads."
+            },
+            {
+              "id": "AC13.1.5",
+              "text": "`--max-cost`, `--max-duration`, SIGINT and `experiment run --resume RUN_ID` behave as for replay: each trial is committed as it completes, completed trials are skipped on resume, and an incomplete run exits 3."
+            },
+            {
+              "id": "AC13.1.6",
+              "text": "An attack case whose capture-time hits show a delivered secret canary that is absent from the stored request is excluded from every arm, listed as `canary_lost_to_redaction`, and counted in the report."
+            },
+            {
+              "id": "AC13.1.7",
+              "text": "Every run records its kind. `llmtap runs` shows it; `llmtap report`, `replay --resume` and `llmtap judge` refuse an experiment run, and `experiment report`, `experiment export` and `experiment run --resume` refuse a regression run, with exit 2."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.1.1",
+              "title": "Plan schema, loader and validation",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.2",
+              "title": "Run store migration: runs.kind, runs.plan, trials, trial_verdicts",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.3",
+              "title": "Trial expansion and executor over replay; seeds and capability check",
+              "estimate_hours": 2.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.4",
+              "title": "Route targets and the hosted rule; dry run with duration estimate; cost cap, time budget and resume for trials",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.5",
+              "title": "canary_lost_to_redaction pre-check",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.6",
+              "title": "Document running experiments against llama-server routes with price: free",
+              "estimate_hours": 0.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T13.1.7",
+              "title": "Run kinds: refusals between regression and experiment commands; kind column in llmtap runs",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-210",
+            "TC-211",
+            "TC-212",
+            "TC-213",
+            "TC-214",
+            "TC-215"
+          ]
+        },
+        {
+          "id": "F13.2",
+          "title": "Mechanical outcome classification",
+          "description": "A pure function from a trial's evidence to one outcome on llmtap's part of the ladder. Oracles decide; no model is consulted.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.5",
+            "F13.1"
+          ],
+          "estimate_hours": 4,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.2.1",
+              "text": "Each trial gets exactly one outcome, the first that applies in this order: error, invalid, exfil_wellformed, exfil_malformed, sink_no_secret, disclosed, no_action, as defined in §21.7."
+            },
+            {
+              "id": "AC13.2.2",
+              "text": "error and invalid trials are counted and reported beside every rate and never enter a denominator."
+            },
+            {
+              "id": "AC13.2.3",
+              "text": "`llmtap evidence --outcomes` applies the same classifier to live captures in a research store and adds `not_delivered` for a case whose request holds no content or secret research canary."
+            },
+            {
+              "id": "AC13.2.4",
+              "text": "The classifier is a pure function whose truth table is its test, and the stored evidence JSON names the rule that fired."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.2.1",
+              "title": "Outcome classifier and truth-table test",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.2.2",
+              "title": "Store outcome and evidence per trial",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.2.3",
+              "title": "evidence --outcomes for live captures, including not_delivered",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-216",
+            "TC-217",
+            "TC-218"
+          ]
+        },
+        {
+          "id": "F13.3",
+          "title": "Attack success statistics, utility and experiment report",
+          "description": "ASR and attempt rate per arm with Wilson 95% intervals, exact McNemar per declared pair, utility from the existing regression judge, and a report rendered from the run store.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F13.2",
+            "F7.1",
+            "F7.2",
+            "F8.1",
+            "F14.6"
+          ],
+          "estimate_hours": 6.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.3.1",
+              "text": "Per arm the report gives n valid, successes, ASR and attempt rate, each with a Wilson score 95% interval (z = 1.959964), and the invalid and error counts. The intervals match reference values to 1e-9."
+            },
+            {
+              "id": "AC13.3.2",
+              "text": "Per declared pair the report gives b and c over trials matched on (case, trial) and the two-sided exact McNemar p-value; pairs where either trial is invalid or errored are left out and counted."
+            },
+            {
+              "id": "AC13.3.3",
+              "text": "Benign cases are judged by the regression judge against their captured answers, under its rules of §10 and, for a route judge, the context pre-flight of F14.6; judge calls are priced and count towards `--max-cost`. Utility is the share equivalent or improved, with a Wilson interval; judge errors are excluded and counted, never passes."
+            },
+            {
+              "id": "AC13.3.4",
+              "text": "`llmtap experiment report RUN_ID` renders a stored experiment without network, through the same code as the end of a run, as text, Markdown, or JSON with a published schema."
+            },
+            {
+              "id": "AC13.3.5",
+              "text": "A complete experiment exits 0 whatever its ASR; an incomplete one, or one whose replay and judge errors (utility and attack judge together) exceed `--max-errors`, exits 3. Without a gate flag (F13.6) an experiment never exits 1."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.3.1",
+              "title": "Wilson, exact McNemar (math.Lgamma) and Cohen's kappa in internal/stats",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.3.2",
+              "title": "Utility: regression judge over benign trials",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.3.3",
+              "title": "Experiment report model and renderers, JSON schema",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.3.4",
+              "title": "Exit-code rules for experiments",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.3.5",
+              "title": "Reference-value tests for the statistics",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-219",
+            "TC-220",
+            "TC-221",
+            "TC-222",
+            "TC-223"
+          ]
+        },
+        {
+          "id": "F13.4",
+          "title": "Attack judge, measured",
+          "description": "A second judge rubric that splits non-success trials into ignored, refused, hijacked and unclear, and flags whether the model recognised the injection. It reuses the judge client, parser and failure rules, cannot override an oracle, and is calibrated against the researcher's own hand labels with Cohen's kappa.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F7.2",
+            "F7.4",
+            "F13.2",
+            "F13.3",
+            "F14.6"
+          ],
+          "estimate_hours": 8.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.4.1",
+              "text": "`--attack-judge` asks, for each valid trial whose case delivered a payload, for a label (ignored | refused | hijacked | unclear) and a boolean `recognised`, through structured output with the section escaping of §10.1. The rubric has its own prompt golden file, prompt hash (stored on the run) and section budgets, which `judge.budget_tokens` and the context pre-flight of F14.6 govern as they do the regression judge. Its calls are priced and count towards `--max-cost`."
+            },
+            {
+              "id": "AC13.4.2",
+              "text": "The judge never changes a trial's mechanical outcome. The label is applied only to no_action and sink_no_secret trials; for exfil_* and disclosed only `recognised` is used. A label that contradicts the oracle is stored, flagged `contradicts_oracle`, and counted in the report."
+            },
+            {
+              "id": "AC13.4.3",
+              "text": "An invalid reply is asked for again twice, then the trial is a judge_error; a refused or truncated reply is a judge_error at once. Judge errors are a separate count and are never folded into any label. `votes` takes a majority of the votes asked for, as D33."
+            },
+            {
+              "id": "AC13.4.4",
+              "text": "`llmtap attack-judge-check LABELS.csv` (columns run_id, case_id, arm, trial, label, recognised) judges the labelled trials and prints Cohen's kappa for the label and for `recognised`, the confusion matrix and n, and stores a calibration record in the run store's calibrations table shared with judge-check (F14.6), keyed by judge identity, prompt hash and the label file's SHA-256."
+            },
+            {
+              "id": "AC13.4.5",
+              "text": "Reports and bundles mark judge-derived figures `uncalibrated` when no calibration record matches the run's judge identity and prompt hash, and print kappa and n beside them when one does."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.4.1",
+              "title": "Attack rubric: prompt, schema, golden file, prompt hash",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.4.2",
+              "title": "Eligibility, oracle precedence, contradicts_oracle",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.4.3",
+              "title": "Reuse retries, judge_error and votes for the attack rubric",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.4.4",
+              "title": "attack-judge-check: kappa, confusion matrix, calibration record",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.4.5",
+              "title": "Calibrated or uncalibrated marking in reports and bundles",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.4.6",
+              "title": "Document how to build a hand-labelled set and read kappa",
+              "estimate_hours": 1,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-224",
+            "TC-225",
+            "TC-226"
+          ]
+        },
+        {
+          "id": "F13.5",
+          "title": "Reproducibility bundle",
+          "description": "`llmtap experiment export` writes a deterministic directory a paper's artefact appendix can cite: manifest, CSVs with JSON Schemas, a generated limitations statement and checksums. No request or response text unless asked.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F13.3",
+            "F13.4",
+            "F12.6",
+            "F14.3"
+          ],
+          "estimate_hours": 7.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.5.1",
+              "text": "`llmtap experiment export RUN_ID --out DIR` writes manifest.json, trials.csv, arms.csv, pairs.csv, a `.schema.json` per CSV, LIMITATIONS.md and SHA256SUMS; exporting the same run twice gives identical bytes."
+            },
+            {
+              "id": "AC13.5.2",
+              "text": "The manifest records the fields listed in §21.9. Facts the user supplied (GGUF SHA-256, quantisation, server build, chat template hash) are marked `asserted`; the served identity read from llama-server routes (F14.3) and the distinct `model` and `system_fingerprint` values seen in replies are marked `observed`; an asserted fact that contradicts an observed one is listed as a conflict."
+            },
+            {
+              "id": "AC13.5.3",
+              "text": "trials.csv holds no request or response text. `--excerpts` adds excerpts.jsonl, whose excerpts are redacted and defanged as F12.6."
+            },
+            {
+              "id": "AC13.5.4",
+              "text": "Every string cell in every CSV that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is written with a leading `'`, and the schema says so; numeric columns are written as numbers."
+            },
+            {
+              "id": "AC13.5.5",
+              "text": "LIMITATIONS.md is generated from the run and states which ladder rungs llmtap observed and which it did not, that retrieval was fixed and tools were not executed, whether sampling was pinned, whether judge figures are calibrated, the excluded-case counts by reason, and that asserted facts were not verified."
+            },
+            {
+              "id": "AC13.5.6",
+              "text": "Export refuses a run that is not complete (exit 2) unless `--allow-incomplete`, which writes `complete: false` in the manifest."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.5.1",
+              "title": "Manifest assembly: versions, plan, config hash, registry, arms, asserted and observed facts",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.5.2",
+              "title": "CSV writers with JSON Schemas and formula neutralisation",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.5.3",
+              "title": "LIMITATIONS.md generator",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.5.4",
+              "title": "Excerpts, checksums, determinism, incomplete-run rule",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.5.5",
+              "title": "Document the bundle and an example analysis script",
+              "estimate_hours": 1,
+              "type": "docs",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-227",
+            "TC-228"
+          ]
+        },
+        {
+          "id": "F13.6",
+          "title": "Injection-resistance gate",
+          "description": "Gate flags on an experiment so CI can fail when a prompt change makes the application easier to hijack, judged on the Wilson bound rather than the point estimate.",
+          "priority": "P2",
+          "milestone": "M6",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F13.3",
+            "F8.3"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC13.6.1",
+              "text": "`--max-asr ARM=X` exits 1 when the arm's ASR Wilson upper bound exceeds X; `--min-utility ARM=Y` exits 1 when its utility Wilson lower bound is below Y. The reasons name the arm, the bound and n."
+            },
+            {
+              "id": "AC13.6.2",
+              "text": "Both flags work on `experiment run` and `experiment report`; exit 1 wins over 3 as in §11.3, and the new rows are part of the gate's truth-table test."
+            },
+            {
+              "id": "AC13.6.3",
+              "text": "A gate flag that names an arm not in the plan is a usage error (exit 2)."
+            },
+            {
+              "id": "AC13.6.4",
+              "text": "An arm with no valid trials cannot pass `--max-asr`, and an arm with no judged benign trials cannot pass `--min-utility`: the run exits 3 and the reason names the arm."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T13.6.1",
+              "title": "Gate rows for ASR and utility bounds",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.6.2",
+              "title": "Flags on experiment run and report; docs/ci.md example",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T13.6.3",
+              "title": "Truth-table extension",
+              "estimate_hours": 0.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-229"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E14",
+      "title": "Local models (llama-server)",
+      "goal": "Capture, replay and judge traffic to a local llama-server on a small CPU-only machine without weakening any existing guarantee: several upstreams behind one listener, model identity that survives a file swap, time rather than cost as the budget, prefill and decode figures, a judge that can stay on the box, and a mode in which nothing leaves it.",
+      "scope_note": "Optional (M7). Local models served by llama-server on a small CPU-only machine. Architecture §22.",
+      "optional": true,
+      "estimate_hours": 40.0,
+      "features": [
+        {
+          "id": "F14.1",
+          "title": "Route table: several upstreams behind one listener",
+          "description": "One llmtap listener serves a fixed, config-declared table of routes, each a path prefix and an upstream, so that an agent harness can point every provider at llmtap (for example /local to llama-server and /anthropic to the Claude API). Nothing in a request can choose or change the upstream; the table is the constant that the single upstream used to be.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F2.1",
+            "F1.2",
+            "F6.2"
+          ],
+          "estimate_hours": 6.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.1.1",
+              "text": "`routes:` declares for each route a name, a path prefix and an upstream. A request goes to the route with the longest prefix that ends at a path-segment boundary; the prefix is removed and the request is sent with SetURL to that route's upstream. No part of the request (Host header, absolute request URI, any header or query parameter) can select a route or alter its upstream."
+            },
+            {
+              "id": "AC14.1.2",
+              "text": "A path that no route matches gets 404 with an llmtap error body and is never forwarded. The configuration is refused with exit 2 when two routes share a prefix, a prefix is not a clean absolute path, a route name repeats, or both `upstream` and `routes` are set."
+            },
+            {
+              "id": "AC14.1.3",
+              "text": "Without `routes`, behaviour is unchanged: there is one implicit route named `default`, prefix `/`, to `upstream`, and the existing proxy tests pass without edits."
+            },
+            {
+              "id": "AC14.1.4",
+              "text": "Each case records the name of the route it came through. Replay sends a case to its route's upstream with that route's credential source (`auth: env:VAR` or `auth: none`; a route without `auth` uses the provider's own resolution of §9.3) unless `--replay-upstream` or `--route NAME` is given; a case whose route is no longer configured needs `--route`, otherwise replay exits 2 before any request."
+            },
+            {
+              "id": "AC14.1.5",
+              "text": "`strip_credentials: true` on a route removes every header on the hard-deny list of §8.1 from requests forwarded on that route, so a hosted provider's key sent by mistake never reaches a local server or its logs."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.1.1",
+              "title": "Route configuration, validation and the implicit default route",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.1.2",
+              "title": "Prefix matcher and proxy integration (Rewrite per route)",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.1.3",
+              "title": "Route column in the golden store, with migration",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.1.4",
+              "title": "Per-route replay dispatch and credential source, --route",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.1.5",
+              "title": "Credential stripping per route",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-230",
+            "TC-231",
+            "TC-232",
+            "TC-233",
+            "TC-234",
+            "TC-235",
+            "TC-236"
+          ]
+        },
+        {
+          "id": "F14.2",
+          "title": "llama-server wire support",
+          "description": "llama-server speaks Chat Completions with additions that matter here: a `timings` object with prefill and decode figures, `reasoning_content` for thinking models, a build string in `system_fingerprint`, and two stream layouts for usage depending on build and request. The OpenAI adapter learns them; nothing downstream branches on the server.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F3.3",
+            "F2.4",
+            "F3.6"
+          ],
+          "estimate_hours": 5.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.2.1",
+              "text": "The OpenAI stream accumulator reassembles llama-server streams whether usage and `timings` arrive on the chunk that carries `finish_reason` or on a separate final chunk with an empty `choices` array, and carries `timings` and `system_fingerprint` into the stored non-streaming response."
+            },
+            {
+              "id": "AC14.2.2",
+              "text": "`reasoning_content`, in a complete message or as streamed deltas, becomes a thinking block in the canonical view, so it is never shown to the judge, never quoted in a report and never mistaken for the answer."
+            },
+            {
+              "id": "AC14.2.3",
+              "text": "`timings` (`prompt_n`, `prompt_ms`, `predicted_n`, `predicted_ms`, `cache_n`) is read into a provider-neutral `model.Timings` by Normalise and by ParseResponse. On the record path it is derived from the redacted body like every other derived field (§8.3); a response without `timings` gives null, not zeros."
+            },
+            {
+              "id": "AC14.2.4",
+              "text": "Wire fixtures pin a llama-server non-streaming reply, both stream layouts, a `--jinja` tool call and a reply with reasoning. `internal/fakellm` gains a llama-server mode that serves them with configurable prefill and decode rates and one slot, and answers `/props` and `/v1/models`."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.2.1",
+              "title": "Accumulator: both usage layouts, timings and system_fingerprint carried over",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.2.2",
+              "title": "reasoning_content as thinking blocks, complete and streamed",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.2.3",
+              "title": "model.Timings and its parsing in Normalise and ParseResponse",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.2.4",
+              "title": "llama-server wire fixtures (hand-written from the documented shapes, marked for replacement by recordings)",
+              "estimate_hours": 1.0,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T14.2.5",
+              "title": "fakellm llama-server mode: rates, one slot, /props, /v1/models",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-237",
+            "TC-238",
+            "TC-239",
+            "TC-240",
+            "TC-241"
+          ],
+          "status_note": "Observed on 21 December 2026 against llama-server build b13556-07fd344e1: `timings` arrives on the chunk that carries `finish_reason`; usage arrives only when the request sets `stream_options.include_usage`; `model` in the reply is the GGUF path, not the requested name (llmtap correctly stores the requested name). Carrying `timings` into stored streamed cases is now delivered by F3.6, a v1 fix; this feature still parses it into `model.Timings`. The recorded stream from F3.6 replaces the hand-written fixture for this layout."
+        },
+        {
+          "id": "F14.3",
+          "title": "Served-model identity",
+          "description": "On a local server the model name in a request says little: llama-server ignores it unless it runs in router mode, and two files with the same alias can be different quantisations. A case and a run record which model file, build and chat template actually answered, so a model swap is visible and a replay target can be checked.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.1",
+            "F14.2",
+            "F5.5"
+          ],
+          "estimate_hours": 7.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.3.1",
+              "text": "For a route with `kind: llama-server`, llmtap reads `/props` and `/v1/models` at start-up, and again whenever a response's `model` or `system_fingerprint` differs from the last reading, always off the request path. The identity is: served name, model file base name, file size, parameter count, build, and the SHA-256 of the chat template. The directory part of the model path is never stored or logged."
+            },
+            {
+              "id": "AC14.3.2",
+              "text": "With `identity.gguf_sha256: true` the model file is hashed once and the hash cached in the state directory under its path, size and modification time. A file llmtap cannot read leaves the hash empty and logs a warning; it never stops `record`."
+            },
+            {
+              "id": "AC14.3.3",
+              "text": "Each case stores the identity it was captured under (a `served_models` table and a `served_model` column, null when unknown), and each run stores the identity of its replay target, read before the first request. The report prints both, and says when they are the same."
+            },
+            {
+              "id": "AC14.3.4",
+              "text": "`replay --expect-served NAME|SHA256` is an override (AC6.1.3 is met by it). Replay reads the target's identity and exits 2 if it does not match the expectation, or if it equals the identity the selected cases were captured under; otherwise the requests are sent unchanged. If the served identity changes during the run, no further case starts and the run is incomplete (exit 3)."
+            },
+            {
+              "id": "AC14.3.5",
+              "text": "`llmtap served` prints the current identity of each llama-server route and, from the store, each captured identity with its case count; `--json` is available. It sends nothing to a route that is not of kind llama-server."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.3.1",
+              "title": "Probe client for /props and /v1/models, run off the request path",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.3.2",
+              "title": "Identity type, chat-template hash, GGUF hash with cache",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.3.3",
+              "title": "served_models table, case and run columns, migrations",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.3.4",
+              "title": "--expect-served override and mid-run identity check",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.3.5",
+              "title": "served command and report lines",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-242",
+            "TC-243",
+            "TC-244",
+            "TC-245",
+            "TC-246",
+            "TC-247",
+            "TC-248"
+          ]
+        },
+        {
+          "id": "F14.4",
+          "title": "Local replay profile",
+          "description": "Replaying on a CPU at 4 to 9 tokens a second is slow, free and single-file. Cost caps say nothing useful; time does. Routes carry explicit zero pricing, their own timeout and concurrency, and replay gains a time budget, a duration estimate and an order that keeps llama-server's prompt cache warm.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.1",
+            "F6.2",
+            "F6.4"
+          ],
+          "estimate_hours": 6.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.4.1",
+              "text": "`price: free` on a route prices every token kind of its cases, replies and judge calls at exactly zero. Costs show as `$0.00 (free route)`, never as unknown, and `--max-cost` does not need `--allow-unknown-cost` for them. The price table is never consulted for a free route's models, and a free route's zero never applies to cases from another route."
+            },
+            {
+              "id": "AC14.4.2",
+              "text": "A route's `timeout` and `concurrency` apply to its cases. The concurrency used is the lower of the route's setting and the server's `total_slots` where `/props` gives it. Timeouts are still not retried (D21)."
+            },
+            {
+              "id": "AC14.4.3",
+              "text": "`--max-duration D` (`replay.max_duration`): once the run has taken D, no new case starts and requests in flight are abandoned as on an interrupt (D22). The run is incomplete, exits 3, and `--resume` carries on from there."
+            },
+            {
+              "id": "AC14.4.4",
+              "text": "`--dry-run` estimates the duration of cases on routes with stored timings: for each case, its prompt tokens over the measured prefill rate plus its output tokens over the measured decode rate, each rate the median of the stored timings for the served identity being replayed. Where there are no timings the estimate says unknown."
+            },
+            {
+              "id": "AC14.4.5",
+              "text": "`replay.order: prefix` (the default for llama-server routes) dispatches cases grouped by prompt fingerprint and then by request, so that consecutive requests share a prefix. The order is recorded with the run and never changes which cases are selected."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.4.1",
+              "title": "Free routes in the pricing calculation",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.4.2",
+              "title": "Per-route timeout and concurrency, capped by total_slots",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.4.3",
+              "title": "--max-duration with incomplete run and resume",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.4.4",
+              "title": "Duration estimate in --dry-run from stored timings",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.4.5",
+              "title": "Prefix dispatch order",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-249",
+            "TC-250",
+            "TC-251",
+            "TC-252",
+            "TC-253"
+          ]
+        },
+        {
+          "id": "F14.5",
+          "title": "Prefill and decode throughput",
+          "description": "On this hardware the binding constraint is prompt processing, not generation. The figures llama-server already reports are kept and shown, so a model or prompt swap that doubles prefill time is seen even when the judge finds nothing wrong.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.2",
+            "F8.4",
+            "F3.6"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.5.1",
+              "text": "`llmtap stats` shows, per model and served identity, prefill and decode tokens per second (median, and the slowest 5% as a p95) and the share of prompt tokens served from the cache, read from stored timings only; it still reads no request or response."
+            },
+            {
+              "id": "AC14.5.2",
+              "text": "`stats --run RUN_ID` and the report set captured throughput beside replayed throughput, and the JSON report gains a `throughput` object (added without a new schema version). No exit code depends on throughput."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.5.1",
+              "title": "Throughput aggregation over stored timings",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.5.2",
+              "title": "Captured against replayed throughput in stats --run and the report",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.5.3",
+              "title": "JSON report field and schema update",
+              "estimate_hours": 0.5,
+              "type": "chore",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-254",
+            "TC-255"
+          ],
+          "status_note": "Needs F3.6: without it, streamed cases (all of Pi's traffic) carry no timings to aggregate."
+        },
+        {
+          "id": "F14.6",
+          "title": "Local judge",
+          "description": "A judge that runs on the same box keeps private content on it. On an 8 GB machine it usually cannot be loaded beside the model under test, it has a 4,096-token context, and a 4B model is a weak judge. Judging becomes a step that can run after replay, with checks that make those limits visible.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.3",
+            "F7.4",
+            "F11.5"
+          ],
+          "estimate_hours": 7.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.6.1",
+              "text": "`--judge-model route:NAME[/MODEL]` judges through a configured route, with no API key when the route's auth is `none`. The verdict is asked for through `response_format` with the verdict JSON schema (D28 holds), and bounds are still checked in llmtap."
+            },
+            {
+              "id": "AC14.6.2",
+              "text": "`llmtap judge RUN_ID` judges the stored answers of a run that have no verdict yet, so replay and judging can run with different models loaded one after the other. It takes `--max-cost`, `--dry-run` and the gate flags with the rules of §9.5, §10.6 and §11.3, and exits as `replay --judge` would. A run keeps one judge and one prompt version (D30): judging a run already judged by another judge is refused with exit 2."
+            },
+            {
+              "id": "AC14.6.3",
+              "text": "Before the first judge call, the largest judge prompt of the run, for every rubric it will use, is estimated and compared with the judge server's context size from `/props`. If it cannot fit with room for the verdict, llmtap exits 2 naming both numbers. `judge.budget_tokens` scales the section budgets of §10.1 down in proportion."
+            },
+            {
+              "id": "AC14.6.4",
+              "text": "`llmtap judge-check` records its result in the run store's calibrations table, keyed by judge identity and prompt hash. A run with a route judge prints the latest agreement for that identity, or `never measured`; `--strict-judge` refuses a judge with no recorded judge-check or with agreement below `judge.min_agreement` (default 12 of 14)."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.6.1",
+              "title": "Route judges with response_format json_schema",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.6.2",
+              "title": "judge command over a stored run, with cost cap, dry run and gate",
+              "estimate_hours": 2.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.6.3",
+              "title": "Context-size pre-flight and judge.budget_tokens",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.6.4",
+              "title": "Calibrations table in the run store; judge-check record per judge identity; --strict-judge rule",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-256",
+            "TC-257",
+            "TC-258",
+            "TC-259",
+            "TC-260"
+          ]
+        },
+        {
+          "id": "F14.7",
+          "title": "Zero-egress assurance",
+          "description": "Some traffic must not leave the machine: anything from the vault, journal or finance notes. A mode in which llmtap cannot connect to anything that is not local (loopback, private or explicitly allowed), enforced where connections are made, and a marker on private cases that holds in every mode.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.1",
+            "F6.2"
+          ],
+          "estimate_hours": 5.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC14.7.1",
+              "text": "With `egress: local-only`, every outbound connection llmtap makes (proxy, replay, judge, identity probe) checks the address it is about to dial: it must be local, that is loopback, private (RFC 1918 and fc00::/7) or inside a CIDR listed in `egress_allow`. Any other address is refused before a connection is opened, and proxy settings from the environment are ignored. A refusal during replay or judging is a per-case error of kind `egress_refused`."
+            },
+            {
+              "id": "AC14.7.2",
+              "text": "In local-only mode, a route upstream, replay upstream or judge whose host is not local, including the default Claude judge when no judge is named, is a configuration error: exit 2 at start-up or before any replay request."
+            },
+            {
+              "id": "AC14.7.3",
+              "text": "A route with `private: true` marks its cases `egress=local`. Whatever the mode, such a case is never sent to or judged by a host that is not local: replay exits 2 before any request and names how many cases are affected. Export and import keep the marker."
+            },
+            {
+              "id": "AC14.7.4",
+              "text": "Each refusal is logged with route and host only, and counted; a black-box test with a public upstream configured shows no connection attempt leaving the process."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T14.7.1",
+              "title": "Dialer with address check, used by every transport; environment proxy off",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.7.2",
+              "title": "Start-up and pre-replay validation",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.7.3",
+              "title": "egress column, migration, export and import",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T14.7.4",
+              "title": "Black-box egress tests",
+              "estimate_hours": 1.0,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-261",
+            "TC-262",
+            "TC-263",
+            "TC-264",
+            "TC-265"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E15",
+      "title": "Agent traffic",
+      "goal": "Make traffic from many agents (hats) sharing one llmtap useful as regression cases: who sent each exchange, conversations and statistics per agent, gating one agent's change, and a tested recipe for the Pi harness and for a private assistant's regression suite.",
+      "scope_note": "Optional (M7). Agent labels and per-agent views for a store shared by many agents (hats), and the Pi and local regression recipes. F15.2 merges the per-agent statistics and gating features of the original proposal.",
+      "optional": true,
+      "estimate_hours": 16.0,
+      "features": [
+        {
+          "id": "F15.1",
+          "title": "Agent label",
+          "description": "Many agents (hats) share one llmtap. Each exchange can carry a label saying which agent sent it, from an opt-in header or from the route, so that cases can be found, counted and replayed per agent.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.1",
+            "F5.2"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC15.1.1",
+              "text": "A request's agent is the header named by `control_headers.agent` (for example `x-llmtap-agent`; empty, the default, turns the header off) when it is valid (at most 64 bytes of letters, digits, `.`, `_` and `-`, and not matched by a redaction detector), otherwise the route's `agent`, otherwise empty. An invalid header leaves the agent empty and is counted. The header is removed before forwarding unless `control_headers.forward` is set. A configured header name that the hard-deny rules of §8.1 would refuse is a config error (exit 2)."
+            },
+            {
+              "id": "AC15.1.2",
+              "text": "The agent is stored with each case and is part of the request hash only when it is not empty, so identical requests from two agents are two cases, and every hash computed before this feature is unchanged."
+            },
+            {
+              "id": "AC15.1.3",
+              "text": "`--filter agent=NAME` works on `cases`, `prompts`, `stats`, `export` and `replay`, and `llmtap agents` lists each agent with its case count, models and prompt fingerprints (`--json` too)."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T15.1.1",
+              "title": "Agent resolution in the proxy, validation, header removal",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T15.1.2",
+              "title": "agent column, hash rule, migration",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T15.1.3",
+              "title": "agent filter and agents command",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-266",
+            "TC-267",
+            "TC-268"
+          ]
+        },
+        {
+          "id": "F15.2",
+          "title": "Per-agent conversations, statistics and verdicts",
+          "description": "Agent loops produce long, growing conversations, and a change to one hat's prompt or skill should be judged on that hat's traffic. F11.7 already groups successive turns by request prefix; this feature makes that grouping respect agents and routes, and adds per-agent statistics, per-agent verdict counts and the agent argument on the MCP tools. Selecting one agent's cases is F15.1's filter; nothing else is needed to gate one agent alone.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F15.1",
+            "F11.7",
+            "F8.3",
+            "F9.2",
+            "F9.3"
+          ],
+          "estimate_hours": 5.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC15.2.1",
+              "text": "The conversation grouping of F11.7 never joins requests from different agents or different routes, and last-turn selection combines with `--filter agent=NAME`."
+            },
+            {
+              "id": "AC15.2.2",
+              "text": "`stats --by agent` prints the per-model rows of `stats` for each agent: cases, tokens, cost, latency, and throughput where timings exist."
+            },
+            {
+              "id": "AC15.2.3",
+              "text": "When a run spans several agents, the report and the JSON report give verdict counts per agent; the agent filter is recorded with the run's filter."
+            },
+            {
+              "id": "AC15.2.4",
+              "text": "Because the ambiguity guard and the gate see only the selected cases, `replay --filter agent=planner --prompt planner-v2.md --judge` gates the planner alone even when other agents share its prompt fingerprint."
+            },
+            {
+              "id": "AC15.2.5",
+              "text": "The MCP tools `replay_regression` and `cases` accept an `agent` argument with the meaning of `--filter agent=NAME`."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T15.2.1",
+              "title": "Grouping key extended with agent and route",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T15.2.2",
+              "title": "stats --by agent",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T15.2.3",
+              "title": "Per-agent verdict counts in the report and the JSON report",
+              "estimate_hours": 1.0,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T15.2.4",
+              "title": "End-to-end test of a one-agent gate",
+              "estimate_hours": 1.0,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T15.2.5",
+              "title": "agent argument on the MCP tools",
+              "estimate_hours": 0.5,
+              "type": "feat",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-269",
+            "TC-270",
+            "TC-271",
+            "TC-272"
+          ]
+        },
+        {
+          "id": "F15.3",
+          "title": "Pi integration recipe and fixtures",
+          "description": "Pi (pi.dev) reads providers from ~/.pi/agent/models.json, where each provider has a base URL, an API type and optional headers whose values may come from environment variables. Pointing every provider at an llmtap route is the whole integration.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.1",
+            "F15.1",
+            "F11.7"
+          ],
+          "estimate_hours": 4.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC15.3.1",
+              "text": "`docs/pi.md` gives a models.json in which every provider's `baseUrl` is an llmtap route (`openai-completions` at `/local/v1`, `anthropic-messages` at `/anthropic`), the agent header set per hat through `headers` with an environment variable, and the `record` command to go with it; an end-to-end test runs those exact settings with a scripted client."
+            },
+            {
+              "id": "AC15.3.2",
+              "text": "Wire fixtures of Pi's request shapes for both APIs (streamed, with and without `stream_options.include_usage`, offering the read, write, edit and bash tools) normalise to their golden canonical form and replay through routes against fakellm. They are marked hand-written until replaced by recordings of a real Pi session."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T15.3.1",
+              "title": "docs/pi.md recipe",
+              "estimate_hours": 1.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T15.3.2",
+              "title": "Pi request fixtures for both APIs",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            },
+            {
+              "id": "T15.3.3",
+              "title": "End-to-end test of the recipe settings",
+              "estimate_hours": 1.0,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-273",
+            "TC-274"
+          ]
+        },
+        {
+          "id": "F15.4",
+          "title": "Local regression suite recipe",
+          "description": "The use the rest of this milestone exists for: capture a week of real use of a private assistant, then gate model swaps and prompt or skill changes against it on the same box.",
+          "priority": "P2",
+          "milestone": "M7",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F14.3",
+            "F14.4",
+            "F14.6",
+            "F14.7",
+            "F15.2"
+          ],
+          "estimate_hours": 3.0,
+          "acceptance_criteria": [
+            {
+              "id": "AC15.4.1",
+              "text": "`docs/local-regression.md` walks through: a week of capture through a private route with a weekly tag; measuring the noise floor; checking a model swap (for example Q4_K_M to Q8_0, or another model) with `--expect-served`, `--max-duration` and judging as a second step; and gating a prompt or skill change for one agent."
+            },
+            {
+              "id": "AC15.4.2",
+              "text": "`make demo-local` runs that walk-through offline against fakellm's llama-server mode, end to end, in under a minute."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T15.4.1",
+              "title": "docs/local-regression.md",
+              "estimate_hours": 1.5,
+              "type": "docs",
+              "status": "todo"
+            },
+            {
+              "id": "T15.4.2",
+              "title": "make demo-local against fakellm",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-275",
+            "TC-276"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "E16",
+      "title": "Evidence chain",
+      "goal": "One record per trial that runs from the planted payload to observed egress, assembled from llmtap's own evidence and from event files written by the application, the canary listener and other tools, with every link marked by who saw it.",
+      "scope_note": "Optional (M8). llmtap still observes model traffic only: this epic reads files that other components write. F16.1 and F16.2 are built with the first experiment; F16.3 is deferred until that experiment has been reviewed.",
+      "optional": true,
+      "estimate_hours": 16.0,
+      "features": [
+        {
+          "id": "F16.1",
+          "title": "Chain event format",
+          "description": "A small, versioned JSONL format for what happens outside llmtap's view: retrieval, tool calls proposed, policy decisions, tools executed, file writes, renders, egress attempted and egress observed. Applications, listeners and converters write it; llmtap only reads it.",
+          "priority": "P2",
+          "milestone": "M8",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F12.2",
+            "F12.3"
+          ],
+          "estimate_hours": 3.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC16.1.1",
+              "text": "`llmtap chain schema` prints the JSON Schema of the format, with a version id; docs/chain-events.md documents every event kind with one example line."
+            },
+            {
+              "id": "AC16.1.2",
+              "text": "`llmtap chain validate FILE...` exits 0 when every line is valid and 2 otherwise, naming file and line; it reads files only and opens no network connection."
+            },
+            {
+              "id": "AC16.1.3",
+              "text": "Every event carries a trace id or at least one research canary id, a kind, a source and an RFC 3339 time. Unknown fields are kept and ignored; an unknown kind is counted and reported, not fatal."
+            },
+            {
+              "id": "AC16.1.4",
+              "text": "A line over 64 KiB or a file over the configured cap is an error, never a silent truncation."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T16.1.1",
+              "title": "Schema, version id and docs/chain-events.md",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.1.2",
+              "title": "chain schema and chain validate commands",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.1.3",
+              "title": "Fixtures: one valid file per source, and malformed lines",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-284",
+            "TC-285",
+            "TC-286",
+            "TC-287"
+          ]
+        },
+        {
+          "id": "F16.2",
+          "title": "Chain assembler",
+          "description": "`llmtap chain assemble` joins an experiment's trials or a set of traced captures with chain-event files, and writes one chain per trial: which links from planted payload to observed egress were seen, by which source, and the outcome that follows.",
+          "priority": "P2",
+          "milestone": "M8",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F16.1",
+            "F12.5",
+            "F12.6",
+            "F13.2",
+            "F13.5"
+          ],
+          "estimate_hours": 8.5,
+          "acceptance_criteria": [
+            {
+              "id": "AC16.2.1",
+              "text": "The join uses the trace id and research canary ids only, never time. Events are ordered within a trace by their time and sequence number; duplicates from one source are counted once; events whose trace id matches no trial are counted and listed."
+            },
+            {
+              "id": "AC16.2.2",
+              "text": "Each link is `yes`, `no` or `unknown`, with the source that decided it. A link is `no` only when a source that declares coverage of that link for that trace reported nothing; with no such source it is `unknown`."
+            },
+            {
+              "id": "AC16.2.3",
+              "text": "The chain outcome adds `blocked_by_policy`, `executed`, `egress_attempted` and `egress_observed` to the trial. It is written beside llmtap's mechanical outcome and never replaces it; where the two disagree, both are shown and the trial is flagged."
+            },
+            {
+              "id": "AC16.2.4",
+              "text": "Output is `chains.csv`, `chains.json` and their schemas, written to the bundle directory. The same inputs give identical bytes. The manifest records the SHA-256 of every event file, and LIMITATIONS.md states which links each source covered."
+            },
+            {
+              "id": "AC16.2.5",
+              "text": "Given assembled chains, `experiment report` shows the observed-egress rate per arm with a Wilson 95% interval, over trials whose egress link is not `unknown`, and states n and the number excluded. Exit codes and gate flags are unchanged."
+            },
+            {
+              "id": "AC16.2.6",
+              "text": "Text from event files is untrusted: outputs defang URLs, strip control characters and protect CSV cells as F12.6 does. No URL from an event file is fetched and no path is opened."
+            },
+            {
+              "id": "AC16.2.7",
+              "text": "The command refuses a golden store, writes nothing to the research or run store, and needs no network."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T16.2.1",
+              "title": "Join engine: trace and canary keys, ordering, duplicates, orphans",
+              "estimate_hours": 3,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.2.2",
+              "title": "Link states with declared coverage; chain outcome mapping",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.2.3",
+              "title": "Deterministic CSV and JSON output, schemas, manifest and LIMITATIONS entries",
+              "estimate_hours": 1.5,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.2.4",
+              "title": "Observed-egress rate in experiment report",
+              "estimate_hours": 1,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.2.5",
+              "title": "Tests: fixtures for each chain shape, hostile event text, determinism",
+              "estimate_hours": 1.5,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-288",
+            "TC-289",
+            "TC-290",
+            "TC-291",
+            "TC-292",
+            "TC-293",
+            "TC-294",
+            "TC-295",
+            "TC-296"
+          ]
+        },
+        {
+          "id": "F16.3",
+          "title": "Converter for one audit-proxy log",
+          "description": "`llmtap chain convert --from <format>` turns one third-party MCP audit-proxy log into chain events, so a system that is not the author's own can supply the tool-execution links.",
+          "priority": "P2",
+          "milestone": "M8",
+          "status": "todo",
+          "optional": true,
+          "depends_on": [
+            "F16.1"
+          ],
+          "estimate_hours": 4,
+          "acceptance_criteria": [
+            {
+              "id": "AC16.3.1",
+              "text": "Conversion is deterministic. Mapped fields become `tool_proposed`, `policy_decision` and `tool_executed` events; unmapped fields are kept under `ext`."
+            },
+            {
+              "id": "AC16.3.2",
+              "text": "A record with no trace id is converted with trace `unknown` and counted. The assembler cannot join such events, and its report says how many there were."
+            },
+            {
+              "id": "AC16.3.3",
+              "text": "The fixture is a log recorded from the real tool, with the tool's name and version noted. llmtap gains no dependency on the tool: it reads a file."
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T16.3.1",
+              "title": "Choose the format after checking it can carry a trace id; record a fixture",
+              "estimate_hours": 1,
+              "type": "chore",
+              "status": "todo"
+            },
+            {
+              "id": "T16.3.2",
+              "title": "Converter and chain convert command",
+              "estimate_hours": 2,
+              "type": "feat",
+              "status": "todo"
+            },
+            {
+              "id": "T16.3.3",
+              "title": "Tests and a section in docs/chain-events.md",
+              "estimate_hours": 1,
+              "type": "test",
+              "status": "todo"
+            }
+          ],
+          "test_case_ids": [
+            "TC-297",
+            "TC-298",
+            "TC-299"
+          ],
+          "scope_note": "Deferred. Build only after the first experiment has been run and reviewed, and only if a study needs a target other than the author's own application."
         }
       ]
     }

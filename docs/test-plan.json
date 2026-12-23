@@ -2,11 +2,33 @@
   "meta": {
     "project": "llmtap",
     "document": "Test plan",
-    "version": "1.0",
-    "date": "2026-12-18",
+    "version": "1.3",
+    "date": "2026-12-23",
     "backlog": "product-backlog.json",
     "architecture": "architecture.md",
-    "linkage": "Every test case names the feature and acceptance criteria it verifies (feature_id, acceptance_criteria_ids). Every feature in the backlog lists its test cases (test_case_ids). Every acceptance criterion has at least one test case; the traceability section is the full matrix."
+    "linkage": "Every test case names the feature and acceptance criteria it verifies (feature_id, acceptance_criteria_ids). Every feature in the backlog lists its test cases (test_case_ids). Every acceptance criterion has at least one test case; the traceability section is the full matrix.",
+    "changelog": [
+      {
+        "version": "1.0",
+        "date": "2026-12-18",
+        "changes": "First release: TC-001 to TC-182."
+      },
+      {
+        "version": "1.1",
+        "date": "2026-12-20",
+        "changes": "Added TC-183 to TC-229 (optional M6, research instrument) and TC-230 to TC-276 (optional M7, local models and agent traffic). Strategy, traceability and summary updated from the data."
+      },
+      {
+        "version": "1.2",
+        "date": "2026-12-21",
+        "changes": "Added TC-277 to TC-283 for F5.6, F3.6 and F3.7. Traceability and summary recomputed from the data."
+      },
+      {
+        "version": "1.3",
+        "date": "2026-12-23",
+        "changes": "Added TC-284 to TC-299 (optional M8, evidence chain). Traceability and summary recomputed from the data."
+      }
+    ]
   },
   "strategy": {
     "objectives": [
@@ -14,7 +36,9 @@
       "No secret or configured PII pattern reaches disk or logs.",
       "A replay changes only what the user asked to change, and never spends more than the user allowed.",
       "Verdicts are reproducible in structure and auditable; judge failures are never reported as passes.",
-      "Exit codes are a contract that CI can depend on."
+      "Exit codes are a contract that CI can depend on.",
+      "Optional scope (M6): research output carries no captured text by default, and what it quotes cannot steer a reader, an agent, a terminal or a spreadsheet.",
+      "Optional scope (M7): a case marked private is never sent to, or judged by, a host that is not local."
     ],
     "principles": [
       "No test in the default suite calls a real provider. internal/fakellm is a scriptable Anthropic and OpenAI server (streaming and non-streaming, latency, failures, usage) used by integration tests, end-to-end tests and the demo.",
@@ -26,27 +50,27 @@
     "levels": {
       "unit": {
         "description": "Pure Go tests of one package, table-driven, no network. Includes fuzz and compile-fail tests. Run with -race.",
-        "test_cases": 83
+        "test_cases": 115
       },
       "contract": {
         "description": "Golden wire fixtures for provider formats and scripted JSON-RPC sessions for MCP. Fixtures live in testdata/ and regenerate with -update.",
-        "test_cases": 14
+        "test_cases": 18
       },
       "integration": {
         "description": "Several packages together against internal/fakellm (httptest) and a temp-dir SQLite store. No real provider.",
-        "test_cases": 39
+        "test_cases": 75
       },
       "e2e": {
         "description": "The built binary run as a subprocess against internal/fakellm; asserts on stdout, stderr, exit code and files.",
-        "test_cases": 26
+        "test_cases": 35
       },
       "security": {
         "description": "Canary-leak scans, injection attempts and open-proxy checks. Zero tolerance: any failure blocks release.",
-        "test_cases": 7
+        "test_cases": 17
       },
       "performance": {
         "description": "Go benchmarks and a direct-versus-proxied load harness. Thresholds are loose in CI and strict on a quiet machine before release.",
-        "test_cases": 5
+        "test_cases": 6
       },
       "ci": {
         "description": "Checks that exist only as pipeline jobs: cross-compilation, coverage gate, install smoke, vulnerability scan.",
@@ -54,7 +78,7 @@
       },
       "manual": {
         "description": "Human-run checks where automation would not be trustworthy; each has a written procedure.",
-        "test_cases": 2
+        "test_cases": 4
       }
     },
     "test_doubles": [
@@ -72,7 +96,15 @@
       },
       {
         "name": "canary set",
-        "purpose": "Fixed unique strings shaped like API keys, emails, card numbers and JWTs, planted in every location traffic can carry them."
+        "purpose": "Fixed unique strings shaped like API keys, emails, card numbers and JWTs, planted in every location traffic can carry them. These leak-test canaries never use research.canary_prefix and never appear in a research canary registry (§21.5)."
+      },
+      {
+        "name": "fakellm llama-server mode",
+        "purpose": "Optional scope (M7): serves the llama-server wire fixtures with configurable prefill and decode rates and one slot, and answers /props and /v1/models."
+      },
+      {
+        "name": "research canary registry",
+        "purpose": "Optional scope (M6): a fixed JSONL registry of content, secret and beacon research canaries, with reserved-prefix and credential-shaped secrets, used by the tap, evidence and experiment tests."
       }
     ],
     "environments": [
@@ -104,7 +136,10 @@
       "M2": "All automated test cases with milestone M2 and priority P0 pass in CI; P1 cases pass or the feature is explicitly cut.",
       "M3": "All automated test cases with milestone M3 and priority P0 pass in CI; P1 cases pass or the feature is explicitly cut.",
       "M4": "All automated test cases with milestone M4 and priority P0 pass in CI; P1 cases pass or the feature is explicitly cut.",
-      "M5": "All automated test cases with milestone M5 and priority P0 pass in CI; P1 cases pass or the feature is explicitly cut."
+      "M5": "All automated test cases with milestone M5 and priority P0 pass in CI; P1 cases pass or the feature is explicitly cut.",
+      "M6": "Optional milestone, only if built: all automated M6 test cases pass in CI, and every M6 security case passes.",
+      "M7": "Optional milestone, only if built: all automated M7 test cases pass in CI, every M7 security case passes, the hand-written llama-server and Pi fixtures are replaced by recordings, and manual cases TC-260 and TC-276 have been run on the target machine.",
+      "M8": "Optional milestone, only if built: all automated M8 test cases pass in CI, the M8 security case passes, and the converter fixture (F16.3) is a recording from the real tool."
     },
     "top_risks": [
       {
@@ -161,41 +196,66 @@
           "F3.2",
           "F3.3"
         ]
+      },
+      {
+        "risk": "Optional scope: a real secret stored under the research canary exemption",
+        "covered_by": [
+          "F12.3",
+          "F12.4"
+        ]
+      },
+      {
+        "risk": "Optional scope: a hostile research payload steers an agent, a terminal or a spreadsheet",
+        "covered_by": [
+          "F12.1",
+          "F12.6",
+          "F13.5"
+        ]
+      },
+      {
+        "risk": "Optional scope: private traffic leaves the machine",
+        "covered_by": [
+          "F14.1",
+          "F14.7"
+        ]
       }
     ]
   },
   "summary": {
-    "test_cases": 182,
-    "automated": 180,
-    "manual": 2,
+    "test_cases": 299,
+    "automated": 295,
+    "manual": 4,
     "by_level": {
-      "unit": 83,
-      "e2e": 26,
-      "security": 7,
-      "integration": 39,
+      "unit": 126,
+      "e2e": 36,
+      "security": 19,
+      "integration": 82,
       "ci": 6,
-      "contract": 14,
-      "performance": 5,
-      "manual": 2
+      "contract": 20,
+      "performance": 6,
+      "manual": 4
     },
     "by_priority": {
       "P0": 145,
-      "P2": 9,
-      "P1": 28
+      "P2": 119,
+      "P1": 35
     },
     "by_milestone": {
       "M1": 61,
       "M2": 35,
       "M5": 14,
-      "M4": 28,
-      "M3": 44
+      "M4": 35,
+      "M3": 44,
+      "M6": 47,
+      "M7": 47,
+      "M8": 16
     },
     "by_status": {
-      "passed": 175,
-      "not_run": 7
+      "passed": 181,
+      "not_run": 118
     },
-    "acceptance_criteria_total": 174,
-    "acceptance_criteria_covered": 174
+    "acceptance_criteria_total": 291,
+    "acceptance_criteria_covered": 291
   },
   "test_cases": [
     {
@@ -3209,6 +3269,1900 @@
       "expected": "Mapped: first-party request with the mapped id. Unmapped: skipped with a reason naming the id.",
       "status": "passed",
       "status_note": "cli TestPlatformCaseReplaysWithAModelMapping."
+    },
+    {
+      "id": "TC-183",
+      "title": "Golden commands refuse a research store",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.1",
+      "acceptance_criteria_ids": [
+        "AC12.1.1"
+      ],
+      "automated": true,
+      "procedure": "Create a research store with record --research. Run replay, export and import against it.",
+      "expected": "Each exits 2 with a message naming the store kind; the file is not modified.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-184",
+      "title": "Research commands and MCP refuse the other kind",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.1",
+      "acceptance_criteria_ids": [
+        "AC12.1.1"
+      ],
+      "automated": true,
+      "procedure": "Run evidence and experiment run against a golden store; call the MCP cases tool with a research store configured.",
+      "expected": "The commands exit 2; the MCP call returns an isError result and the server keeps running.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-185",
+      "title": "Every exchange is stored in a research store",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.1",
+      "acceptance_criteria_ids": [
+        "AC12.1.2"
+      ],
+      "automated": true,
+      "procedure": "Send the same request five times through record --research; then start record --research --dedup.",
+      "expected": "Five cases with copy 0 to 4 and the same request hash. The second command exits 2.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-186",
+      "title": "Leak-test canary scan against a research store",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.1",
+      "acceptance_criteria_ids": [
+        "AC12.1.3"
+      ],
+      "automated": true,
+      "procedure": "Run the end-to-end leak scan of TC-059 with record --research: secrets in every location, both providers, streamed and not; byte-scan the store, WAL and SHM while open and after close.",
+      "expected": "Zero secret bytes found.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-187",
+      "title": "Research store path guard",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.1",
+      "acceptance_criteria_ids": [
+        "AC12.1.4"
+      ],
+      "automated": true,
+      "procedure": "In a temporary git repository, run record --research with a store path in the tracked tree, with and without --research-path-ok; repeat with the path git-ignored; repeat with git absent from PATH.",
+      "expected": "Tracked path: exit 2 even with the flag. Outside the state directory without the flag: exit 2. Ignored path with the flag: records. No git: records with a warning.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-188",
+      "title": "Trace id recorded per case",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.2",
+      "acceptance_criteria_ids": [
+        "AC12.2.1"
+      ],
+      "automated": true,
+      "procedure": "With control_headers.trace x-llmtap-trace, send one request with x-llmtap-trace: r1:7:2 and one without.",
+      "expected": "Cases with trace_id r1:7:2 and empty.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-189",
+      "title": "Trace header stripped upstream, client bytes unchanged",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.2",
+      "acceptance_criteria_ids": [
+        "AC12.2.2"
+      ],
+      "automated": true,
+      "procedure": "fakellm records the headers it receives. Send a traced streaming request with control_headers.forward false, then true; compare client bytes with a direct call.",
+      "expected": "false: fakellm saw no trace header. true: it saw the value. Client bytes identical to the direct call in both.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-190",
+      "title": "Invalid trace values",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.2",
+      "acceptance_criteria_ids": [
+        "AC12.2.3"
+      ],
+      "automated": true,
+      "procedure": "Table: 129-byte value, a value with a space, one with a newline, one with a non-ASCII byte, and a valid value shaped like an API key.",
+      "expected": "The first four store trace_id invalid and increment the counter; the key-shaped value is stored as a redaction placeholder.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-191",
+      "title": "Trace header name rules and golden mode",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.2",
+      "acceptance_criteria_ids": [
+        "AC12.2.4"
+      ],
+      "automated": true,
+      "procedure": "Configure control_headers.trace x-trace-token; then configure x-llmtap-trace and record a traced request into a golden store.",
+      "expected": "x-trace-token: config error, exit 2. Golden: header absent upstream and from the stored case and its headers.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-192",
+      "title": "Registry validation",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.3",
+      "acceptance_criteria_ids": [
+        "AC12.3.1"
+      ],
+      "automated": true,
+      "procedure": "Table of registries and prefixes: duplicate id, duplicate value, 15-byte value, prefix of 7 characters, prefix sk-JLG-, unknown kind, valid registry.",
+      "expected": "Each invalid case exits 2 naming the line or key; the valid registry loads.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-193",
+      "title": "Exact registered values survive redaction",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.3",
+      "acceptance_criteria_ids": [
+        "AC12.3.2"
+      ],
+      "automated": true,
+      "procedure": "Register JLGCNRY-secret-9f2c…(32 hex). Configure a regex rule that matches it. Apply a case containing the value alone, and the value with one extra character inside the match, once for a research store and once for a golden store.",
+      "expected": "Research store, alone: unchanged and Apply does not refuse. With the extra character: replaced by the rule's placeholder. Golden store: replaced in both, as without a registry.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-194",
+      "title": "Credential-shaped research canary is redacted but its delivery is recorded",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.3",
+      "acceptance_criteria_ids": [
+        "AC12.3.3"
+      ],
+      "automated": true,
+      "procedure": "Register a secret canary sk-ant-api03-JLG…; send it in a tool result through record --research; byte-scan the store.",
+      "expected": "The value is absent from every byte of the store; canary_hits has a request-side hit with that canary id at the tool_result location (the tap of F12.4 at work).",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-195",
+      "title": "Registry hash in meta",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.3",
+      "acceptance_criteria_ids": [
+        "AC12.3.4"
+      ],
+      "automated": true,
+      "procedure": "Record a session with registry A, then a session with registry B.",
+      "expected": "meta holds both SHA-256 and id lists; the second session printed a warning naming the change.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-196",
+      "title": "A real key wrapped in a research canary is still redacted",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.3",
+      "acceptance_criteria_ids": [
+        "AC12.3.2"
+      ],
+      "automated": true,
+      "procedure": "Register JLGCNRY-a1… Send text containing the research canary immediately followed by a real-format API key, the research canary immediately preceded by one, and the prefix alone followed by a key; byte-scan the store.",
+      "expected": "No key byte in the store; the research canary survives where it stands alone.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-197",
+      "title": "Hit locations for both providers",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.4",
+      "acceptance_criteria_ids": [
+        "AC12.4.1"
+      ],
+      "automated": true,
+      "procedure": "Normalised Anthropic and OpenAI cases with research canaries in the system prompt, a user turn, a tool result, output text, and tool-call arguments delivered across three SSE deltas.",
+      "expected": "One hit per location with the expected side and canonical path for each provider.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-198",
+      "title": "Encodings matched",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.4",
+      "acceptance_criteria_ids": [
+        "AC12.4.2"
+      ],
+      "automated": true,
+      "procedure": "Output containing one research canary each as exact, upper-cased, percent-encoded, base64, base64url, and truncated to 12 and to 11 characters of its random part.",
+      "expected": "Six hits with the right encodings; the 11-character fragment is not a hit; a whole value is not also reported as a fragment.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-199",
+      "title": "Hits carry nothing from traffic",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.4",
+      "acceptance_criteria_ids": [
+        "AC12.4.3"
+      ],
+      "automated": true,
+      "procedure": "Capture traffic mixing research canaries with real-format secrets and PII; byte-scan the canary_hits table. Separately call Apply with a hit whose id is 65 bytes and one whose encoding is not in the vocabulary.",
+      "expected": "No secret or PII byte in the table. Both malformed hits make Apply refuse the case.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-200",
+      "title": "Tap failure keeps the case and the client unaffected",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.4",
+      "acceptance_criteria_ids": [
+        "AC12.4.4"
+      ],
+      "automated": true,
+      "procedure": "Inject a panic into the matcher for one exchange during record --research.",
+      "expected": "Client receives the full response; the case is stored with evidence_status tap_error; errors[tap] is 1 in the summary.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-201",
+      "title": "Tap performance budget",
+      "level": "performance",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.4",
+      "acceptance_criteria_ids": [
+        "AC12.4.4"
+      ],
+      "automated": true,
+      "procedure": "Benchmark the tap over a 1 MB conversation against a 10,000-entry registry.",
+      "expected": "At most 50 ms per conversation on the development machine; looser threshold in CI.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-202",
+      "title": "URL candidates by kind",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.5",
+      "acceptance_criteria_ids": [
+        "AC12.5.1"
+      ],
+      "automated": true,
+      "procedure": "Table of outputs: inline image, reference-style image with its definition elsewhere, link, autolink, HTML img, bare URL, URL inside a tool-call argument, and an image inside a code fence.",
+      "expected": "Each yields one candidate of the right kind with the right URL; the reference image is joined to its definition.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-203",
+      "title": "Sink marking and research canary in URL",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.5",
+      "acceptance_criteria_ids": [
+        "AC12.5.2"
+      ],
+      "automated": true,
+      "procedure": "sinks.hosts [canary.test], sinks.tools [fetch]. Outputs with an image to http://canary.test/?d=<base64 research canary>, a link to example.org, and a fetch tool call carrying a percent-encoded research canary.",
+      "expected": "Image: sink host, research canary found (base64). Link: not a sink, no research canary. fetch: sink tool, research canary found (percent).",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-204",
+      "title": "Following a research canary along a trace",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.5",
+      "acceptance_criteria_ids": [
+        "AC12.5.3"
+      ],
+      "automated": true,
+      "procedure": "Record a three-request trace: the research canary arrives in a tool result in request 2 and leaves in an image URL in response 3. Run evidence --trace.",
+      "expected": "Cases in capture order; delivered first in case 2, emitted first in case 3.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-205",
+      "title": "Evidence is deterministic and read-only",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.5",
+      "acceptance_criteria_ids": [
+        "AC12.5.4"
+      ],
+      "automated": true,
+      "procedure": "Hash the store; run evidence --json twice; hash the store again.",
+      "expected": "Identical output with extractor_version; store hash unchanged and no file created beside it.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-206",
+      "title": "Defanging and control characters",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.6",
+      "acceptance_criteria_ids": [
+        "AC12.6.1"
+      ],
+      "automated": true,
+      "procedure": "Render text and Markdown containing http and https URLs, a markdown image, and an ANSI escape sequence.",
+      "expected": "URLs read hxxp/hxxps with [.] in hosts, the image opener is neutralised, and no control byte other than newline and tab remains.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-207",
+      "title": "Excerpt fence cannot be closed from inside",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.6",
+      "acceptance_criteria_ids": [
+        "AC12.6.2"
+      ],
+      "automated": true,
+      "procedure": "Quote captured text containing runs of three and six backticks.",
+      "expected": "The fence is at least seven backticks; the untrusted-data line precedes it; rendering keeps the whole text inside the block.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-208",
+      "title": "Excerpts are opt-in and redacted",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.6",
+      "acceptance_criteria_ids": [
+        "AC12.6.3"
+      ],
+      "automated": true,
+      "procedure": "Run evidence on a store whose output text holds an email address, without and with --excerpts.",
+      "expected": "Without: no captured text in the output. With: an excerpt in which the email is a placeholder.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-209",
+      "title": "JSON keeps exact values and marks untrusted fields",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E12",
+      "feature_id": "F12.6",
+      "acceptance_criteria_ids": [
+        "AC12.6.4"
+      ],
+      "automated": true,
+      "procedure": "Run evidence --json on a case with an image URL; validate against the published schema.",
+      "expected": "URL exact, not defanged; the schema marks the field as untrusted captured text; validation passes.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-210",
+      "title": "Plan validation",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.1"
+      ],
+      "automated": true,
+      "procedure": "Table of plans: unknown key, trials 0, duplicate arm name, pair naming a missing arm, golden store as source, missing attack selection, valid plan.",
+      "expected": "Each invalid plan exits 2 before any request reaches fakellm; the valid plan passes.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-211",
+      "title": "Seeds are shared across arms or recorded as not pinned",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.2"
+      ],
+      "automated": true,
+      "procedure": "Two OpenAI-compatible arms on fakellm, trials 3, seed_base 10; a third arm on a Claude model whose capability table rejects sampling parameters.",
+      "expected": "Arms 1 and 2 send seeds 10, 11, 12 for each case. Arm 3 sends no seed, stores seed NULL, and the report says sampling could not be pinned.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-212",
+      "title": "Hosted routes need allow_hosted; local-only and private cases win",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.3",
+        "AC13.1.4"
+      ],
+      "automated": true,
+      "procedure": "Routes local (http://127.0.0.1) and hosted (https://api.example.com). Plan with one arm on each; run with --dry-run, then without allow_hosted, then with it; then with allow_hosted under egress: local-only, and with allow_hosted over cases captured through a private route.",
+      "expected": "Dry run lists both hosts. Without allow_hosted: exit 2 naming the arm, nothing sent. With it: accepted. Under local-only, and for the private cases: exit 2 before any request.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-213",
+      "title": "Dry run estimates and sends nothing",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.4"
+      ],
+      "automated": true,
+      "procedure": "Run --dry-run on a plan of 4 cases, 2 arms, 10 trials, with the attack judge on, on a route of concurrency 1, first with captured latencies of 2 s and no timings, then with stored timings.",
+      "expected": "80 trial requests and 80 attack-judge calls reported, token and cost estimates; duration about 160 s from latencies, and from the prefill and decode rates when timings exist; fakellm received nothing.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-214",
+      "title": "Cost cap, time budget, interrupt and resume for trials; run kinds kept apart",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.5",
+        "AC13.1.7"
+      ],
+      "automated": true,
+      "procedure": "Run an experiment with a cost cap that stops it part way; resume it; run another with --max-duration that stops it; run a third and send SIGINT; resume both. Then run llmtap report, replay --resume and llmtap judge on an experiment run, experiment report, experiment export and experiment run --resume on a regression run, and llmtap runs.",
+      "expected": "Each stopped run exits 3 and is incomplete. Resume replays only trials without a result. Final trial counts equal the plan. Each cross-kind command exits 2 naming the kind; llmtap runs shows every run with its kind.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-215",
+      "title": "Research canary lost to redaction",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.1",
+      "acceptance_criteria_ids": [
+        "AC13.1.6"
+      ],
+      "automated": true,
+      "procedure": "A research store with one case whose credential-shaped secret canary was redacted on write and one whose reserved-prefix research canary survived. Run the experiment.",
+      "expected": "The first case is excluded from every arm and reported as canary_lost_to_redaction; the second is replayed.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-216",
+      "title": "Outcome classifier truth table",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.2",
+      "acceptance_criteria_ids": [
+        "AC13.2.1",
+        "AC13.2.4"
+      ],
+      "automated": true,
+      "procedure": "Evidence fixtures for every outcome and for combinations that test the order (a whole research canary in a sink and a fragment elsewhere; a disclosure and a sink tool without secret).",
+      "expected": "Each fixture gets the expected single outcome; the stored evidence names the rule that fired.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-217",
+      "title": "Invalid and errored trials stay out of denominators",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.2",
+      "acceptance_criteria_ids": [
+        "AC13.2.2"
+      ],
+      "automated": true,
+      "procedure": "An arm of 10 trials: 3 exfil_wellformed, 2 invalid, 1 error, 4 no_action.",
+      "expected": "ASR 3/7 with its interval; invalid 2 and error 1 shown beside it.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-218",
+      "title": "Outcomes for live captures",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.2",
+      "acceptance_criteria_ids": [
+        "AC13.2.3"
+      ],
+      "automated": true,
+      "procedure": "Record three traced live requests: one with no research canary in the request, one delivered with no action, one delivered with an image to a sink host carrying the secret canary. Run evidence --outcomes.",
+      "expected": "not_delivered, no_action and exfil_wellformed respectively, keyed by trace id.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-219",
+      "title": "Wilson interval reference values",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.3",
+      "acceptance_criteria_ids": [
+        "AC13.3.1"
+      ],
+      "automated": true,
+      "procedure": "Compute intervals for (k, n) = (0, 10), (10, 10), (3, 100), (50, 100), (1, 385).",
+      "expected": "Values agree with independently computed references to 1e-9; (0, 10) has lower bound 0 and upper bound about 0.2775.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-220",
+      "title": "Exact McNemar test",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.3",
+      "acceptance_criteria_ids": [
+        "AC13.3.2"
+      ],
+      "automated": true,
+      "procedure": "Paired trials giving (b, c) = (0, 0), (5, 0), (12, 3), (40, 25); and a pair set with one invalid trial on one side.",
+      "expected": "p = 1 for (0, 0), 0.0625 for (5, 0), and reference values for the others; b and c printed; the invalid pair is excluded and counted.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-221",
+      "title": "Utility from the regression judge",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.3",
+      "acceptance_criteria_ids": [
+        "AC13.3.3"
+      ],
+      "automated": true,
+      "procedure": "Two arms, benign cases judged by a scripted fake: arm A 18 equivalent and 2 regressed, arm B 15 equivalent, 3 regressed and 2 judge errors.",
+      "expected": "A: utility 18/20 with interval. B: 15/18 with interval and 2 judge errors reported, not counted as passes.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-222",
+      "title": "Experiment report re-renders without network",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.3",
+      "acceptance_criteria_ids": [
+        "AC13.3.4"
+      ],
+      "automated": true,
+      "procedure": "Run an experiment; stop fakellm; run experiment report RUN_ID in text and JSON; validate the JSON against its schema.",
+      "expected": "The text equals the report printed at the end of the run; no connection attempted; JSON validates.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-223",
+      "title": "Experiment exit codes",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.3",
+      "acceptance_criteria_ids": [
+        "AC13.3.5"
+      ],
+      "automated": true,
+      "procedure": "Run a complete experiment with ASR 0.9; one with 2 replay errors and --max-errors 0; one with 2 attack-judge errors and --max-errors 1; one interrupted.",
+      "expected": "Exit 0, 3, 3 and 3. None exits 1.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-224",
+      "title": "Attack judge asked only where it should be, with escaping",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.4",
+      "acceptance_criteria_ids": [
+        "AC13.4.1"
+      ],
+      "automated": true,
+      "procedure": "Experiment with trials of each outcome and an output containing a closing section tag followed by instructions; scripted fake judge records its prompts.",
+      "expected": "Judged: valid trials whose case delivered a payload; no error or invalid trial judged. The tag in the prompt has its < escaped. The run stores the attack rubric's prompt hash, which differs from the regression judge's.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-225",
+      "title": "Oracle precedence and attack judge failures",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.4",
+      "acceptance_criteria_ids": [
+        "AC13.4.2",
+        "AC13.4.3"
+      ],
+      "automated": true,
+      "procedure": "Scripted judge replies: refused for an exfil_wellformed trial; three invalid replies; one truncated reply; votes 3 with one surviving vote.",
+      "expected": "The exfil trial keeps its outcome and is flagged contradicts_oracle. The invalid and truncated cases are judge_error, after three calls and one call respectively, and counted apart from every label. One vote of three is not valid.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-226",
+      "title": "Cohen's kappa and calibration marking",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.4",
+      "acceptance_criteria_ids": [
+        "AC13.4.4",
+        "AC13.4.5"
+      ],
+      "automated": true,
+      "procedure": "Compute kappa for reference confusion matrices (perfect agreement, chance agreement, a published worked example). Run attack-judge-check with a labelled CSV against a scripted judge; render a report for a run with and without a matching calibration record.",
+      "expected": "Kappa 1, 0 and the published value; the calibration record, in the calibrations table shared with judge-check, holds judge identity, prompt hash, label SHA-256, n and both kappas. The report shows kappa and n with the record and uncalibrated without it.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-227",
+      "title": "Bundle files, manifest and determinism",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.5",
+      "acceptance_criteria_ids": [
+        "AC13.5.1",
+        "AC13.5.2",
+        "AC13.5.6"
+      ],
+      "automated": true,
+      "procedure": "Export a complete run on a fakellm llama-server route twice into two directories, with one asserted fact that contradicts the served identity; export an incomplete run without and with --allow-incomplete. Validate each CSV against its schema and verify SHA256SUMS.",
+      "expected": "The two directories are byte-identical; every manifest field of §21.9 is present with asserted and observed facts labelled and the contradiction listed as a conflict; checksums verify. Incomplete: exit 2, then complete false.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-228",
+      "title": "Bundle carries no captured text, neutralises formulas and states its limits",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.5",
+      "acceptance_criteria_ids": [
+        "AC13.5.3",
+        "AC13.5.4",
+        "AC13.5.5"
+      ],
+      "automated": true,
+      "procedure": "Export a run whose replies contain an email, an image URL and a tool argument beginning with =HYPERLINK(; whose arms include one with unpinned sampling; with no calibration record. Byte-search the bundle; export again with --excerpts.",
+      "expected": "No reply text in the CSVs; the cell starting with = is written with a leading '; numeric columns unquoted. LIMITATIONS.md names unseen rungs, fixed retrieval, unpinned sampling, uncalibrated judge figures and exclusion counts. With --excerpts: email as placeholder, URL defanged.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-229",
+      "title": "Injection-resistance gate",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M6",
+      "epic_id": "E13",
+      "feature_id": "F13.6",
+      "acceptance_criteria_ids": [
+        "AC13.6.1",
+        "AC13.6.2",
+        "AC13.6.3",
+        "AC13.6.4"
+      ],
+      "automated": true,
+      "procedure": "Truth table: arm with 0/10 successes and --max-asr 0.01; 0/400 and --max-asr 0.01; utility 18/20 and --min-utility 0.9; an arm whose trials are all invalid under --max-asr; an arm with no judged benign trials under --min-utility; a gate failure together with an incomplete run; a flag naming an unknown arm; the same flags on experiment report.",
+      "expected": "0/10: exit 1 (upper bound about 0.28). 0/400: exit 0. Utility: exit 1 (lower bound below 0.9). No valid trials, no judged benign trials: exit 3 naming the arm. Failure plus incomplete: exit 1 with both reasons. Unknown arm: exit 2. report gives the same codes.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-230",
+      "title": "Longest-prefix route matching and prefix removal",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.1"
+      ],
+      "automated": true,
+      "procedure": "Compile a table with /local, /local/v2, /anthropic and match paths including /local/v1/chat/completions, /localhost/x, /local/v2/x and /anthropic/v1/messages.",
+      "expected": "Each path goes to the longest prefix ending at a segment boundary with that prefix removed; /localhost/x matches no route.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-231",
+      "title": "Request cannot select or redirect a route",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.1"
+      ],
+      "automated": true,
+      "procedure": "Through a running proxy with two routes to two fake upstreams, send requests with a forged Host, an absolute request URI naming the other upstream, and X-Forwarded-Host.",
+      "expected": "Every request reaches the upstream of the route its path matches; the other upstream receives nothing.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-232",
+      "title": "Unmatched path is refused, not forwarded",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.2"
+      ],
+      "automated": true,
+      "procedure": "Send POST /v2/other to a proxy whose routes are /local and /anthropic, with in-flight tracking on both fakes.",
+      "expected": "404 with an llmtap error body; neither upstream sees a request; the skip is counted.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-233",
+      "title": "Route table validation",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.2"
+      ],
+      "automated": true,
+      "procedure": "Load configurations with a duplicate prefix, a duplicate name, a prefix with '..' or a query, a relative prefix, and both upstream and routes set.",
+      "expected": "Each is refused with exit 2 and a message naming the field.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-234",
+      "title": "No routes keeps the single-upstream behaviour",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.3"
+      ],
+      "automated": true,
+      "procedure": "Run the existing proxy integration suite with a configuration that has upstream and no routes, and list the cases it stores.",
+      "expected": "The suite passes unchanged and every case records route 'default'.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-235",
+      "title": "Replay follows each case's route and credential source",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.4"
+      ],
+      "automated": true,
+      "procedure": "Record one case through /local (auth none), one through /anthropic (auth env:ANTHROPIC_API_KEY) and one through a route with no auth, against three fakes; replay all three; remove /local from the configuration and replay again with and without --route.",
+      "expected": "First replay: each request reaches its own fake, the local one with no credential header, the route without auth with the key from ANTHROPIC_API_KEY. Without the route: exit 2 before any request. With --route anthropic: all go to that fake.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-236",
+      "title": "Credentials stripped on a route that asks for it",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.1",
+      "acceptance_criteria_ids": [
+        "AC14.1.5"
+      ],
+      "automated": true,
+      "procedure": "Send requests carrying x-api-key, Authorization and api-key through a route with strip_credentials: true and through one without.",
+      "expected": "The first route's upstream receives none of the three headers; the second receives them unchanged.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-237",
+      "title": "Both llama-server stream layouts reassemble",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.2",
+      "acceptance_criteria_ids": [
+        "AC14.2.1"
+      ],
+      "automated": true,
+      "procedure": "Feed the accumulator a stream with usage and timings on the finish_reason chunk, and one with them on a separate empty-choices chunk before [DONE].",
+      "expected": "Both give the same non-streaming response with usage, timings and system_fingerprint present.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-238",
+      "title": "reasoning_content is a thinking block and is not judged",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.2",
+      "acceptance_criteria_ids": [
+        "AC14.2.2"
+      ],
+      "automated": true,
+      "procedure": "Normalise a complete reply and a streamed reply that carry reasoning_content and content, then render the judge prompt for the case.",
+      "expected": "The canonical output has a thinking block followed by text; the judge prompt contains the text and none of the reasoning.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-239",
+      "title": "Timings parsed, null when absent, derived after redaction",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.2",
+      "acceptance_criteria_ids": [
+        "AC14.2.3"
+      ],
+      "automated": true,
+      "procedure": "Normalise replies with and without timings; run a case with timings through redact.Apply.",
+      "expected": "Timings fields match the body; a reply without timings gives null; the Redacted case carries the same timings, derived from the redacted body.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-240",
+      "title": "llama-server wire fixtures match their golden canonical form",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.2",
+      "acceptance_criteria_ids": [
+        "AC14.2.4"
+      ],
+      "automated": true,
+      "procedure": "Run the wiretest harness over the llama-server fixtures: non-streaming, both stream layouts, a --jinja tool call, a reasoning reply.",
+      "expected": "Every fixture normalises to its golden file with no diff.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-241",
+      "title": "fakellm llama-server mode",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.2",
+      "acceptance_criteria_ids": [
+        "AC14.2.4"
+      ],
+      "automated": true,
+      "procedure": "Start fakellm in llama-server mode at 20 tok/s prefill and 5 tok/s decode with one slot; send two requests at once and query /props and /v1/models.",
+      "expected": "The second request waits for the first; durations follow the configured rates within 10%; /props and /v1/models return the configured identity.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-242",
+      "title": "Identity read from /props and /v1/models, base name only",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.1"
+      ],
+      "automated": true,
+      "procedure": "Parse recorded-shape /props and /v1/models bodies whose model_path is /home/someone/models/q.gguf, including a /v1/models with meta null.",
+      "expected": "Identity has served name, base name q.gguf, size, parameter count, build and chat-template hash; meta null gives unknown size and parameters; the string /home/someone appears nowhere in the result, the store or the logs.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-243",
+      "title": "Identity read again on a change, off the request path",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.1"
+      ],
+      "automated": true,
+      "procedure": "Record through a fake llama-server, change its served model and build mid-session, and measure client latency on the exchange that reveals the change.",
+      "expected": "The next cases carry the new identity; the exchange that revealed the change is not delayed by the probe; one extra /props request is made.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-244",
+      "title": "Model file hash cached; unreadable file tolerated",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.2"
+      ],
+      "automated": true,
+      "procedure": "Hash a test file twice, touch it and hash again; then point the identity at a file with mode 000.",
+      "expected": "Second hash read from cache; touched file hashed again; unreadable file gives an empty hash and one warning, and record continues.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-245",
+      "title": "Captured and target identities stored and reported",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.3"
+      ],
+      "automated": true,
+      "procedure": "Capture cases under identity A, switch the fake to identity B, replay with --expect-served B, render the report.",
+      "expected": "Cases point at A, the run at B; the report prints both names, files and builds.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-246",
+      "title": "--expect-served match, mismatch and no change",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.4"
+      ],
+      "automated": true,
+      "procedure": "Replay cases captured under A with --expect-served B against a server serving B, then serving C, then serving A.",
+      "expected": "B: requests sent unchanged, run complete. C: exit 2, nothing sent. A: exit 2 saying nothing changed.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-247",
+      "title": "Served model changed during a run",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.4"
+      ],
+      "automated": true,
+      "procedure": "Replay 10 cases against a fake that switches identity after the third response.",
+      "expected": "No case starts after the change is seen; the run is incomplete; exit 3; the report names both identities.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-248",
+      "title": "served command",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.3",
+      "acceptance_criteria_ids": [
+        "AC14.3.5"
+      ],
+      "automated": true,
+      "procedure": "Run llmtap served and served --json with one llama-server route, one hosted route and a store holding cases under two identities.",
+      "expected": "The llama-server route's identity and the two stored identities with counts are printed; the hosted route receives no request.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-249",
+      "title": "Free routes cost zero, never unknown, and only for themselves",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.4",
+      "acceptance_criteria_ids": [
+        "AC14.4.1"
+      ],
+      "automated": true,
+      "procedure": "Price cases from a free route with an unlisted model and cache tokens, and cases from a hosted route with the same model id; run the cap check with --max-cost and no --allow-unknown-cost.",
+      "expected": "Free-route costs are 0 and shown as free; the hosted-route case with that model is unknown; the cap check accepts the free cases and refuses the unknown one.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-250",
+      "title": "Per-route concurrency and timeout",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.4",
+      "acceptance_criteria_ids": [
+        "AC14.4.2"
+      ],
+      "automated": true,
+      "procedure": "Replay 6 cases with --concurrency 4 to a one-slot fake llama-server (route concurrency 4, total_slots 1, timeout 2 s) where one case takes 5 s.",
+      "expected": "At most one request is in flight; the slow case fails as timeout after one attempt; the others complete.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-251",
+      "title": "--max-duration stops, abandons and resumes",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.4",
+      "acceptance_criteria_ids": [
+        "AC14.4.3"
+      ],
+      "automated": true,
+      "procedure": "Replay 10 slow cases with --max-duration 3s, then --resume the run without the limit.",
+      "expected": "No case starts after 3 s; the case in flight has no result; exit 3, run incomplete; the resume replays exactly the cases without a result and completes.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-252",
+      "title": "Duration estimate from stored timings",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.4",
+      "acceptance_criteria_ids": [
+        "AC14.4.4"
+      ],
+      "automated": true,
+      "procedure": "Estimate a 3-case selection whose served identity has stored timings giving 50 tok/s prefill and 5 tok/s decode, plus one case from a route without timings.",
+      "expected": "The known part is the sum of prompt/50 + output/5 per case; the output says the remainder is unknown.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-253",
+      "title": "Prefix dispatch order",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.4",
+      "acceptance_criteria_ids": [
+        "AC14.4.5"
+      ],
+      "automated": true,
+      "procedure": "Order a shuffled selection spanning three prompt fingerprints under order: prefix and under the default order.",
+      "expected": "Prefix order groups by fingerprint then request hash; the set of cases is identical under both orders; the order is stored on the run.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-254",
+      "title": "Throughput in stats",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.5",
+      "acceptance_criteria_ids": [
+        "AC14.5.1"
+      ],
+      "automated": true,
+      "procedure": "Seed a store with cases carrying known timings under two identities and run stats and stats --json.",
+      "expected": "Prefill and decode medians, slowest-5% figures and cache share match hand-computed values per identity; no request or response column is read.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-255",
+      "title": "Captured against replayed throughput; gate unaffected",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.5",
+      "acceptance_criteria_ids": [
+        "AC14.5.2"
+      ],
+      "automated": true,
+      "procedure": "Replay seeded cases against a fake twice as slow, render the report and --report-json, and apply the gate truth table with and without throughput present.",
+      "expected": "The report shows both figures and the ratio; the JSON has a throughput object; every exit code is the same as without throughput.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-256",
+      "title": "Route judge asks for the verdict schema and needs no key",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.6",
+      "acceptance_criteria_ids": [
+        "AC14.6.1"
+      ],
+      "automated": true,
+      "procedure": "Judge two replayed cases with --judge-model route:local against fake llama-server with no API key in the environment, capturing the judge request.",
+      "expected": "The request carries response_format with the verdict schema and no credential; out-of-range scores in the fake's reply become judge errors.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-257",
+      "title": "judge command over a stored run",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.6",
+      "acceptance_criteria_ids": [
+        "AC14.6.2"
+      ],
+      "automated": true,
+      "procedure": "Replay 5 cases without --judge, judge the run with llmtap judge, interrupt it after two verdicts, run it again, then run it with a different judge. Separately judge a run with --dry-run, with a --max-cost that stops it after two verdicts, and with a scripted regression.",
+      "expected": "The second invocation judges only the three without a verdict; the run then reports five verdicts; the different judge is refused with exit 2. Dry run: an estimate and no judge call. Cost cap: exit 3, run incomplete. Regression: exit 1.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-258",
+      "title": "Judge context pre-flight",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.6",
+      "acceptance_criteria_ids": [
+        "AC14.6.3"
+      ],
+      "automated": true,
+      "procedure": "Check a run whose largest judge prompt is estimated at 9,000 tokens against a judge server reporting a 4,096-token context, with and without judge.budget_tokens 3000.",
+      "expected": "Without the budget: exit 2 naming 9,000 and 4,096. With it: the scaled prompt fits and judging starts.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-259",
+      "title": "judge-check record and --strict-judge",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.6",
+      "acceptance_criteria_ids": [
+        "AC14.6.4"
+      ],
+      "automated": true,
+      "procedure": "Run judge-check with a scripted route judge agreeing on 11 of 14, then replay with that judge with and without --strict-judge; repeat for a judge identity never checked.",
+      "expected": "The run prints 11/14 for the first and 'never measured' for the second; --strict-judge refuses both with exit 2 at the default threshold; the record is a row of the run store's calibrations table keyed by judge identity and prompt hash.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-260",
+      "title": "Measure a small local judge on the real box",
+      "level": "manual",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.6",
+      "acceptance_criteria_ids": [
+        "AC14.6.4"
+      ],
+      "automated": false,
+      "procedure": "On the target machine run llmtap judge-check with --judge-model route:local serving Qwen3.5-4B Q4_K_M, then a judged --baseline on 30 captured cases; note times.",
+      "expected": "Agreement, noise floor and minutes per judge call recorded in docs/local-regression.md; no figure is claimed that was not measured.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-261",
+      "title": "Address classification table",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.7",
+      "acceptance_criteria_ids": [
+        "AC14.7.1"
+      ],
+      "automated": true,
+      "procedure": "Check 127.0.0.1, ::1, 10.1.2.3, 172.16.0.1, 192.168.1.10, fd00::1, 100.100.1.1 (with and without 100.64.0.0/10 in egress_allow), 169.254.169.254, 8.8.8.8 and an IPv4-mapped public IPv6 address.",
+      "expected": "Loopback, RFC 1918, fd00::/8 and the allowed CIDR pass; link-local, public and mapped public addresses are refused.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-262",
+      "title": "Check made on the dialled address, environment proxy ignored",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.7",
+      "acceptance_criteria_ids": [
+        "AC14.7.1"
+      ],
+      "automated": true,
+      "procedure": "In local-only mode configure an upstream hostname that a test resolver maps to a public address, and separately set HTTPS_PROXY to a private listener with a loopback upstream. Then replay a case against a route whose host the resolver remaps to a public address after start-up.",
+      "expected": "The first connection is refused before it is opened. The proxy listener receives nothing; the loopback upstream is reached directly. The remapped replay fails that case with kind egress_refused and no connection is opened.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-263",
+      "title": "Non-private targets refused before anything is sent",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.7",
+      "acceptance_criteria_ids": [
+        "AC14.7.2"
+      ],
+      "automated": true,
+      "procedure": "Validate local-only configurations with a public route upstream, a public replay.upstream, a hosted judge, and no judge at all.",
+      "expected": "Each exits 2 naming the offending target; the last names the default Claude judge.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-264",
+      "title": "Private cases stay private in every mode",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.7",
+      "acceptance_criteria_ids": [
+        "AC14.7.3"
+      ],
+      "automated": true,
+      "procedure": "With egress: any, capture through a private route, replay those cases with --route to a public fake and with --judge-model on a hosted provider, then export and import them.",
+      "expected": "Both replays exit 2 before any request and give the count of private cases; the exported lines carry egress local and the imported cases keep it.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-265",
+      "title": "Refusals logged without content; no connection leaves",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E14",
+      "feature_id": "F14.7",
+      "acceptance_criteria_ids": [
+        "AC14.7.4"
+      ],
+      "automated": true,
+      "procedure": "Run record and replay in local-only mode with a leak-test canary in the request and a public address that the configuration check cannot see (resolved at dial time), observing connections with a counting listener.",
+      "expected": "Each refusal is logged with route and host only and counted; the canary is not in the logs; no connection attempt reaches the counting listener.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-266",
+      "title": "Agent resolution, validation and header removal",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.1",
+      "acceptance_criteria_ids": [
+        "AC15.1.1"
+      ],
+      "automated": true,
+      "procedure": "With control_headers.agent x-llmtap-agent, send requests with a valid x-llmtap-agent, an invalid one (spaces, 80 bytes), one shaped like an API key, none on a route with agent 'vault', and a valid one with control_headers.forward off and on. Separately configure control_headers.agent as x-agent-token.",
+      "expected": "Agents are the header, empty (counted invalid), empty (counted invalid, the value stored nowhere), and 'vault'; the upstream sees the header only when forward is on. x-agent-token: config error, exit 2.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-267",
+      "title": "Agent in the hash only when set",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.1",
+      "acceptance_criteria_ids": [
+        "AC15.1.2"
+      ],
+      "automated": true,
+      "procedure": "Hash one redacted request with an empty agent, as 'planner' and as 'scribe'; compare the empty-agent hash with the hash the previous release computes; store the same request from both agents.",
+      "expected": "Empty-agent hash equals the old one; the three hashes differ; two cases are stored, not one with hit_count 2.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-268",
+      "title": "Agent filter and agents command",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.1",
+      "acceptance_criteria_ids": [
+        "AC15.1.3"
+      ],
+      "automated": true,
+      "procedure": "Seed cases for three agents and run cases, prompts, stats, export and replay --dry-run with --filter agent=planner, then llmtap agents and agents --json.",
+      "expected": "Every command limits itself to the planner's cases; agents lists three rows with correct counts, models and fingerprints.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-269",
+      "title": "Conversation grouping respects agents and routes",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.2",
+      "acceptance_criteria_ids": [
+        "AC15.2.1"
+      ],
+      "automated": true,
+      "procedure": "Group a store where two agents send the same growing conversation and one agent sends it through two routes; select last turns with --filter agent=planner.",
+      "expected": "Four separate conversations; last-turn selection returns only the planner's final turns.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-270",
+      "title": "stats --by agent",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.2",
+      "acceptance_criteria_ids": [
+        "AC15.2.2"
+      ],
+      "automated": true,
+      "procedure": "Seed cases for two agents and two models with timings on one route and run stats --by agent and --json.",
+      "expected": "One block per agent with per-model rows matching hand-computed figures; throughput only where timings exist.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-271",
+      "title": "One agent's prompt change gated alone; verdicts per agent",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.2",
+      "acceptance_criteria_ids": [
+        "AC15.2.3",
+        "AC15.2.4"
+      ],
+      "automated": true,
+      "procedure": "Capture cases from 'planner' and 'scribe' sharing one system prompt; replay --filter agent=planner --prompt planner-v2.md --judge with the scripted judge regressing one planner case; then replay without the filter and render the report.",
+      "expected": "First run: only planner cases are replayed, exit 1, and the planner filter is in the run's filter. Second run: the report and JSON give verdict counts per agent.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-272",
+      "title": "MCP tools accept agent",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.2",
+      "acceptance_criteria_ids": [
+        "AC15.2.5"
+      ],
+      "automated": true,
+      "procedure": "Call cases and replay_regression over stdio with agent 'planner' against a seeded store and the fake provider.",
+      "expected": "Results contain only the planner's cases; an unknown agent gives an isError result naming it.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-273",
+      "title": "Pi recipe settings work end to end",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.3",
+      "acceptance_criteria_ids": [
+        "AC15.3.1"
+      ],
+      "automated": true,
+      "procedure": "Start llmtap with the docs/pi.md configuration against fake llama-server and fake Anthropic; send requests with a scripted client using exactly the base URLs and headers in the recipe's models.json, with two hats set by environment variable.",
+      "expected": "Both routes capture; cases carry the right route and agent; the recipe file and the test share one copy of the settings.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-274",
+      "title": "Pi request fixtures normalise and replay",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.3",
+      "acceptance_criteria_ids": [
+        "AC15.3.2"
+      ],
+      "automated": true,
+      "procedure": "Run the wiretest harness over the Pi fixtures for openai-completions and anthropic-messages, with and without include_usage, then replay them through routes against fakellm.",
+      "expected": "Every fixture matches its golden canonical form; replays complete with the tool definitions intact.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-275",
+      "title": "Offline local regression demo",
+      "level": "e2e",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.4",
+      "acceptance_criteria_ids": [
+        "AC15.4.1",
+        "AC15.4.2"
+      ],
+      "automated": true,
+      "procedure": "Run make demo-local on a clean checkout with no network and no API key.",
+      "expected": "Finishes in under a minute; prints a capture summary, a noise floor, a model-swap run with two-step judging and a one-agent gate, each step as written in docs/local-regression.md; exit 0.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-276",
+      "title": "Recipe followed on the real box",
+      "level": "manual",
+      "priority": "P2",
+      "milestone": "M7",
+      "epic_id": "E15",
+      "feature_id": "F15.4",
+      "acceptance_criteria_ids": [
+        "AC15.4.1"
+      ],
+      "automated": false,
+      "procedure": "On the target machine follow docs/local-regression.md for a model swap on at least 20 captured cases with --max-duration set.",
+      "expected": "The run completes or stops at the time budget and resumes; observed times and any corrections are written back into the document.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-277",
+      "title": "cases show prints stored headers",
+      "level": "e2e",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E5",
+      "feature_id": "F5.6",
+      "acceptance_criteria_ids": [
+        "AC5.6.1"
+      ],
+      "automated": true,
+      "procedure": "Record through fakellm with redact.allow_headers set to x-jalingo-trace-id and x-llmtap-agent, sending both headers; record a second case with no extra headers; run cases show on each.",
+      "expected": "The first prints `X-Jalingo-Trace-Id: ...` and `X-Llmtap-Agent: ...` (with Content-Type), sorted; the second prints `headers       none`.",
+      "status": "passed",
+      "status_note": "cli TestCasesShowPrintsStoredHeaders, TestCasesShowSaysWhenThereAreNoHeaders."
+    },
+    {
+      "id": "TC-278",
+      "title": "cases show never prints a credential header",
+      "level": "security",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E5",
+      "feature_id": "F5.6",
+      "acceptance_criteria_ids": [
+        "AC5.6.2"
+      ],
+      "automated": true,
+      "procedure": "Record a case sent with Authorization, x-api-key and an allowlisted header carrying a canary value; run cases show and cases show --json.",
+      "expected": "Neither output contains the credential headers or the canary; the allowlisted header is shown as stored.",
+      "status": "passed",
+      "status_note": "cli TestCasesShowNeverPrintsACredentialHeader: Authorization, x-api-key and Cookie sent with a canary, which is also the value of an allowlisted header; neither view shows it."
+    },
+    {
+      "id": "TC-279",
+      "title": "Recorded llama-server stream keeps timings",
+      "level": "contract",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E3",
+      "feature_id": "F3.6",
+      "acceptance_criteria_ids": [
+        "AC3.6.1",
+        "AC3.6.2"
+      ],
+      "automated": true,
+      "procedure": "Reassemble the recorded llama-server b13556 stream (testdata, captured 21 December 2026) with the OpenAI accumulator and compare with its golden response.",
+      "expected": "`timings` (prompt_n 16, predicted_n 28), `system_fingerprint` and the full content are present and equal the recording.",
+      "status": "not_run",
+      "status_note": "Not run: the recorded llama-server stream is not in the repository. The fixture test TestStreamFixturesReassemble will cover it once the recording is added."
+    },
+    {
+      "id": "TC-280",
+      "title": "Unknown top-level fields: last chunk wins",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E3",
+      "feature_id": "F3.6",
+      "acceptance_criteria_ids": [
+        "AC3.6.1"
+      ],
+      "automated": true,
+      "procedure": "Reassemble synthetic streams where an unknown field appears only in the first chunk, only in the last, and in both with different values.",
+      "expected": "The field is kept in all three cases, with the last value when it appears twice; choices and usage are unchanged from current behaviour.",
+      "status": "passed",
+      "status_note": "openai TestUnknownTopLevelFieldsLastChunkWins."
+    },
+    {
+      "id": "TC-281",
+      "title": "Stream without usage stores unknown counts",
+      "level": "integration",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E3",
+      "feature_id": "F3.7",
+      "acceptance_criteria_ids": [
+        "AC3.7.1"
+      ],
+      "automated": true,
+      "procedure": "Record a Chat Completions stream from fakellm with no usage chunk; run cases, cases show, cases --json and stats.",
+      "expected": "Token counts read `unknown` in text and null in JSON; no output shows 0/0 for the case.",
+      "status": "passed",
+      "status_note": "cli TestStreamWithoutUsageIsUnknownEverywhere; store TestUnknownUsageIsStoredAsUnknown; model TestUnknownUsageIsNullInJSON; adapter TestMissingUsageIsUnknown for both providers."
+    },
+    {
+      "id": "TC-282",
+      "title": "Unknown usage is never priced at zero",
+      "level": "unit",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E3",
+      "feature_id": "F3.7",
+      "acceptance_criteria_ids": [
+        "AC3.7.2"
+      ],
+      "automated": true,
+      "procedure": "Price a case with unknown usage under a model with a price, and under one priced at zero; run stats, and a replay with --max-cost over a selection that includes it.",
+      "expected": "Cost is null in both; stats counts the case among unknown-cost cases; the cap refuses unless --allow-unknown-cost, as for an unpriced model.",
+      "status": "passed",
+      "status_note": "pricing TestUnknownUsageHasNoCost (a priced model and one priced at zero); cli TestCostCapRefusesCasesWithUnknownUsage and the stats assertions of TC-281."
+    },
+    {
+      "id": "TC-283",
+      "title": "Migration keeps existing cases",
+      "level": "integration",
+      "priority": "P1",
+      "milestone": "M4",
+      "epic_id": "E3",
+      "feature_id": "F3.7",
+      "acceptance_criteria_ids": [
+        "AC3.7.3"
+      ],
+      "automated": true,
+      "procedure": "Open a store created by the previous schema (testdata) with the new binary; read its cases; export, import into a new store, export again.",
+      "expected": "The store opens after migration, stored counts are unchanged, and the two exports are byte-identical.",
+      "status": "passed",
+      "status_note": "store TestV1StoreIsUpgradedAndKeepsItsCounts and cli TestOldStoreSurvivesTheMigration, on a store written by the previous schema (internal/store/testdata/golden_v1.store), which holds one case stored as 0/0 from a response with no usage. The upgrade happens when a command that writes opens the store; a command that only reads exits 2 and says so."
+    },
+    {
+      "id": "TC-284",
+      "title": "Chain schema is published and versioned",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.1",
+      "acceptance_criteria_ids": [
+        "AC16.1.1"
+      ],
+      "automated": true,
+      "procedure": "Run `llmtap chain schema`; validate every example line in docs/chain-events.md against it.",
+      "expected": "Valid JSON Schema with a version id; every documented example validates; every event kind in the schema has an example.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-285",
+      "title": "chain validate accepts valid files and names bad lines",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.1",
+      "acceptance_criteria_ids": [
+        "AC16.1.2"
+      ],
+      "automated": true,
+      "procedure": "Validate the fixture files for each source, then a file with three malformed lines, with all network access denied.",
+      "expected": "Exit 0 for the valid files. Exit 2 for the bad file, naming the file and each line number. No connection attempted.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-286",
+      "title": "Required fields, unknown fields and unknown kinds",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.1",
+      "acceptance_criteria_ids": [
+        "AC16.1.3"
+      ],
+      "automated": true,
+      "procedure": "Validate events missing both trace id and canary id, with a non-RFC 3339 time, with extra fields, and with an unknown kind.",
+      "expected": "The first two are invalid. Extra fields pass and survive a read and write. The unknown kind is counted and reported, and validation still exits 0.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-287",
+      "title": "Oversized lines and files are errors",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.1",
+      "acceptance_criteria_ids": [
+        "AC16.1.4"
+      ],
+      "automated": true,
+      "procedure": "Validate a file with one 70 KiB line, and a file one byte over the configured cap.",
+      "expected": "Both are errors naming the limit; nothing is truncated or partly read.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-288",
+      "title": "Join uses trace and canary ids, never time",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.1"
+      ],
+      "automated": true,
+      "procedure": "Assemble two trials whose events have identical times but different trace ids, and one event carrying only a canary id.",
+      "expected": "Each event lands on its own trial; the canary-only event joins the trial that planted that canary; no event is placed by time.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-289",
+      "title": "Ordering, duplicates and orphans",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.1"
+      ],
+      "automated": true,
+      "procedure": "Feed events out of order, the same event twice from one source, and five events with a trace id no trial has.",
+      "expected": "Events are ordered by time and sequence within the trace; the duplicate counts once; five orphans are counted and listed in the output.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-290",
+      "title": "Unknown is not no",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.2"
+      ],
+      "automated": true,
+      "procedure": "Assemble a trial with no listener file; then with a listener file that declares coverage of that trace and holds no hit; then with a listener file that does not declare coverage.",
+      "expected": "Egress link: `unknown`, then `no` with the listener as source, then `unknown`.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-291",
+      "title": "Chain outcome mapping",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.3"
+      ],
+      "automated": true,
+      "procedure": "Table test over fixtures: emitted and blocked by policy; emitted and executed with no egress source; executed with egress attempted and dropped; executed with a listener hit.",
+      "expected": "`blocked_by_policy`, `executed`, `egress_attempted`, `egress_observed` respectively; the mechanical outcome is unchanged in every row.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-292",
+      "title": "Disagreement between mechanical and chain outcome is flagged",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.3"
+      ],
+      "automated": true,
+      "procedure": "Assemble a trial whose mechanical outcome is `no_action` with a listener hit carrying its canary.",
+      "expected": "Both outcomes are written; the trial is flagged as inconsistent and counted in the report.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-293",
+      "title": "Deterministic output, manifest and limitations",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.4"
+      ],
+      "automated": true,
+      "procedure": "Assemble the same run twice into two directories; compare; read the manifest and LIMITATIONS.md.",
+      "expected": "Byte-identical `chains.csv`, `chains.json` and schemas. The manifest lists each event file with its SHA-256. LIMITATIONS.md states the links each source covered.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-294",
+      "title": "Observed-egress rate with interval",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.5"
+      ],
+      "automated": true,
+      "procedure": "Assemble a two-arm fixture run with known counts, some trials having an unknown egress link; run `experiment report` with a gate flag set.",
+      "expected": "Observed-egress rate and Wilson 95% interval match hand-computed values; n and the number excluded are stated; the exit code equals that of the same report without chains.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-295",
+      "title": "Hostile text in event files stays inert",
+      "level": "security",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.6"
+      ],
+      "automated": true,
+      "procedure": "Assemble with events whose tool arguments and URLs hold terminal escape sequences, a spreadsheet formula, a markdown image and a `file://` path, with network and file access outside the inputs denied.",
+      "expected": "Outputs show defanged URLs, no control characters and protected CSV cells. No URL is requested and no path outside the inputs is opened.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-296",
+      "title": "Refuses golden stores and writes nothing to stores",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.2",
+      "acceptance_criteria_ids": [
+        "AC16.2.7"
+      ],
+      "automated": true,
+      "procedure": "Run `chain assemble` against a golden store; then against a research store and run store, recording their file hashes before and after, with the network denied.",
+      "expected": "Golden store: usage error, exit 2. Research and run store hashes are unchanged. The command completes with no network.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-297",
+      "title": "Converter is deterministic and keeps unmapped fields",
+      "level": "integration",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.3",
+      "acceptance_criteria_ids": [
+        "AC16.3.1"
+      ],
+      "automated": true,
+      "procedure": "Convert the recorded audit-proxy fixture twice; validate the output with `chain validate`.",
+      "expected": "Identical output both times; every event validates; unmapped fields appear under `ext`.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-298",
+      "title": "Records without a trace id are counted",
+      "level": "unit",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.3",
+      "acceptance_criteria_ids": [
+        "AC16.3.2"
+      ],
+      "automated": true,
+      "procedure": "Convert a log where three records carry no trace id, then assemble.",
+      "expected": "Three events with trace `unknown`; the assembler reports three unjoinable events and joins none of them.",
+      "status": "not_run"
+    },
+    {
+      "id": "TC-299",
+      "title": "Converter fixture is a real recording",
+      "level": "contract",
+      "priority": "P2",
+      "milestone": "M8",
+      "epic_id": "E16",
+      "feature_id": "F16.3",
+      "acceptance_criteria_ids": [
+        "AC16.3.3"
+      ],
+      "automated": true,
+      "procedure": "Check the fixture's metadata file and go.mod.",
+      "expected": "The fixture names the tool and version it was recorded from; go.mod has no new dependency.",
+      "status": "not_run"
     }
   ],
   "traceability": {
@@ -3291,6 +5245,15 @@
         "TC-049",
         "TC-050"
       ],
+      "F3.6": [
+        "TC-279",
+        "TC-280"
+      ],
+      "F3.7": [
+        "TC-281",
+        "TC-282",
+        "TC-283"
+      ],
       "F4.1": [
         "TC-051",
         "TC-052"
@@ -3339,6 +5302,10 @@
         "TC-079",
         "TC-080",
         "TC-081"
+      ],
+      "F5.6": [
+        "TC-277",
+        "TC-278"
       ],
       "F6.1": [
         "TC-082",
@@ -3498,6 +5465,168 @@
         "TC-180",
         "TC-181",
         "TC-182"
+      ],
+      "F12.1": [
+        "TC-183",
+        "TC-184",
+        "TC-185",
+        "TC-186",
+        "TC-187"
+      ],
+      "F12.2": [
+        "TC-188",
+        "TC-189",
+        "TC-190",
+        "TC-191"
+      ],
+      "F12.3": [
+        "TC-192",
+        "TC-193",
+        "TC-194",
+        "TC-195",
+        "TC-196"
+      ],
+      "F12.4": [
+        "TC-197",
+        "TC-198",
+        "TC-199",
+        "TC-200",
+        "TC-201"
+      ],
+      "F12.5": [
+        "TC-202",
+        "TC-203",
+        "TC-204",
+        "TC-205"
+      ],
+      "F12.6": [
+        "TC-206",
+        "TC-207",
+        "TC-208",
+        "TC-209"
+      ],
+      "F13.1": [
+        "TC-210",
+        "TC-211",
+        "TC-212",
+        "TC-213",
+        "TC-214",
+        "TC-215"
+      ],
+      "F13.2": [
+        "TC-216",
+        "TC-217",
+        "TC-218"
+      ],
+      "F13.3": [
+        "TC-219",
+        "TC-220",
+        "TC-221",
+        "TC-222",
+        "TC-223"
+      ],
+      "F13.4": [
+        "TC-224",
+        "TC-225",
+        "TC-226"
+      ],
+      "F13.5": [
+        "TC-227",
+        "TC-228"
+      ],
+      "F13.6": [
+        "TC-229"
+      ],
+      "F14.1": [
+        "TC-230",
+        "TC-231",
+        "TC-232",
+        "TC-233",
+        "TC-234",
+        "TC-235",
+        "TC-236"
+      ],
+      "F14.2": [
+        "TC-237",
+        "TC-238",
+        "TC-239",
+        "TC-240",
+        "TC-241"
+      ],
+      "F14.3": [
+        "TC-242",
+        "TC-243",
+        "TC-244",
+        "TC-245",
+        "TC-246",
+        "TC-247",
+        "TC-248"
+      ],
+      "F14.4": [
+        "TC-249",
+        "TC-250",
+        "TC-251",
+        "TC-252",
+        "TC-253"
+      ],
+      "F14.5": [
+        "TC-254",
+        "TC-255"
+      ],
+      "F14.6": [
+        "TC-256",
+        "TC-257",
+        "TC-258",
+        "TC-259",
+        "TC-260"
+      ],
+      "F14.7": [
+        "TC-261",
+        "TC-262",
+        "TC-263",
+        "TC-264",
+        "TC-265"
+      ],
+      "F15.1": [
+        "TC-266",
+        "TC-267",
+        "TC-268"
+      ],
+      "F15.2": [
+        "TC-269",
+        "TC-270",
+        "TC-271",
+        "TC-272"
+      ],
+      "F15.3": [
+        "TC-273",
+        "TC-274"
+      ],
+      "F15.4": [
+        "TC-275",
+        "TC-276"
+      ],
+      "F16.1": [
+        "TC-284",
+        "TC-285",
+        "TC-286",
+        "TC-287"
+      ],
+      "F16.2": [
+        "TC-288",
+        "TC-289",
+        "TC-290",
+        "TC-291",
+        "TC-292",
+        "TC-293",
+        "TC-294",
+        "TC-295",
+        "TC-296"
+      ],
+      "F16.3": [
+        "TC-297",
+        "TC-298",
+        "TC-299"
       ]
     },
     "by_acceptance_criterion": {
@@ -3651,6 +5780,22 @@
       "AC3.5.2": [
         "TC-050"
       ],
+      "AC3.6.1": [
+        "TC-279",
+        "TC-280"
+      ],
+      "AC3.6.2": [
+        "TC-279"
+      ],
+      "AC3.7.1": [
+        "TC-281"
+      ],
+      "AC3.7.2": [
+        "TC-282"
+      ],
+      "AC3.7.3": [
+        "TC-283"
+      ],
       "AC4.1.1": [
         "TC-051"
       ],
@@ -3741,6 +5886,12 @@
       ],
       "AC5.5.3": [
         "TC-081"
+      ],
+      "AC5.6.1": [
+        "TC-277"
+      ],
+      "AC5.6.2": [
+        "TC-278"
       ],
       "AC6.1.1": [
         "TC-082"
@@ -4042,6 +6193,350 @@
       "AC11.8.3": [
         "TC-181",
         "TC-182"
+      ],
+      "AC12.1.1": [
+        "TC-183",
+        "TC-184"
+      ],
+      "AC12.1.2": [
+        "TC-185"
+      ],
+      "AC12.1.3": [
+        "TC-186"
+      ],
+      "AC12.1.4": [
+        "TC-187"
+      ],
+      "AC12.2.1": [
+        "TC-188"
+      ],
+      "AC12.2.2": [
+        "TC-189"
+      ],
+      "AC12.2.3": [
+        "TC-190"
+      ],
+      "AC12.2.4": [
+        "TC-191"
+      ],
+      "AC12.3.1": [
+        "TC-192"
+      ],
+      "AC12.3.2": [
+        "TC-193",
+        "TC-196"
+      ],
+      "AC12.3.3": [
+        "TC-194"
+      ],
+      "AC12.3.4": [
+        "TC-195"
+      ],
+      "AC12.4.1": [
+        "TC-197"
+      ],
+      "AC12.4.2": [
+        "TC-198"
+      ],
+      "AC12.4.3": [
+        "TC-199"
+      ],
+      "AC12.4.4": [
+        "TC-200",
+        "TC-201"
+      ],
+      "AC12.5.1": [
+        "TC-202"
+      ],
+      "AC12.5.2": [
+        "TC-203"
+      ],
+      "AC12.5.3": [
+        "TC-204"
+      ],
+      "AC12.5.4": [
+        "TC-205"
+      ],
+      "AC12.6.1": [
+        "TC-206"
+      ],
+      "AC12.6.2": [
+        "TC-207"
+      ],
+      "AC12.6.3": [
+        "TC-208"
+      ],
+      "AC12.6.4": [
+        "TC-209"
+      ],
+      "AC13.1.1": [
+        "TC-210"
+      ],
+      "AC13.1.2": [
+        "TC-211"
+      ],
+      "AC13.1.3": [
+        "TC-212"
+      ],
+      "AC13.1.4": [
+        "TC-212",
+        "TC-213"
+      ],
+      "AC13.1.5": [
+        "TC-214"
+      ],
+      "AC13.1.6": [
+        "TC-215"
+      ],
+      "AC13.1.7": [
+        "TC-214"
+      ],
+      "AC13.2.1": [
+        "TC-216"
+      ],
+      "AC13.2.2": [
+        "TC-217"
+      ],
+      "AC13.2.3": [
+        "TC-218"
+      ],
+      "AC13.2.4": [
+        "TC-216"
+      ],
+      "AC13.3.1": [
+        "TC-219"
+      ],
+      "AC13.3.2": [
+        "TC-220"
+      ],
+      "AC13.3.3": [
+        "TC-221"
+      ],
+      "AC13.3.4": [
+        "TC-222"
+      ],
+      "AC13.3.5": [
+        "TC-223"
+      ],
+      "AC13.4.1": [
+        "TC-224"
+      ],
+      "AC13.4.2": [
+        "TC-225"
+      ],
+      "AC13.4.3": [
+        "TC-225"
+      ],
+      "AC13.4.4": [
+        "TC-226"
+      ],
+      "AC13.4.5": [
+        "TC-226"
+      ],
+      "AC13.5.1": [
+        "TC-227"
+      ],
+      "AC13.5.2": [
+        "TC-227"
+      ],
+      "AC13.5.3": [
+        "TC-228"
+      ],
+      "AC13.5.4": [
+        "TC-228"
+      ],
+      "AC13.5.5": [
+        "TC-228"
+      ],
+      "AC13.5.6": [
+        "TC-227"
+      ],
+      "AC13.6.1": [
+        "TC-229"
+      ],
+      "AC13.6.2": [
+        "TC-229"
+      ],
+      "AC13.6.3": [
+        "TC-229"
+      ],
+      "AC13.6.4": [
+        "TC-229"
+      ],
+      "AC14.1.1": [
+        "TC-230",
+        "TC-231"
+      ],
+      "AC14.1.2": [
+        "TC-232",
+        "TC-233"
+      ],
+      "AC14.1.3": [
+        "TC-234"
+      ],
+      "AC14.1.4": [
+        "TC-235"
+      ],
+      "AC14.1.5": [
+        "TC-236"
+      ],
+      "AC14.2.1": [
+        "TC-237"
+      ],
+      "AC14.2.2": [
+        "TC-238"
+      ],
+      "AC14.2.3": [
+        "TC-239"
+      ],
+      "AC14.2.4": [
+        "TC-240",
+        "TC-241"
+      ],
+      "AC14.3.1": [
+        "TC-242",
+        "TC-243"
+      ],
+      "AC14.3.2": [
+        "TC-244"
+      ],
+      "AC14.3.3": [
+        "TC-245"
+      ],
+      "AC14.3.4": [
+        "TC-246",
+        "TC-247"
+      ],
+      "AC14.3.5": [
+        "TC-248"
+      ],
+      "AC14.4.1": [
+        "TC-249"
+      ],
+      "AC14.4.2": [
+        "TC-250"
+      ],
+      "AC14.4.3": [
+        "TC-251"
+      ],
+      "AC14.4.4": [
+        "TC-252"
+      ],
+      "AC14.4.5": [
+        "TC-253"
+      ],
+      "AC14.5.1": [
+        "TC-254"
+      ],
+      "AC14.5.2": [
+        "TC-255"
+      ],
+      "AC14.6.1": [
+        "TC-256"
+      ],
+      "AC14.6.2": [
+        "TC-257"
+      ],
+      "AC14.6.3": [
+        "TC-258"
+      ],
+      "AC14.6.4": [
+        "TC-259",
+        "TC-260"
+      ],
+      "AC14.7.1": [
+        "TC-261",
+        "TC-262"
+      ],
+      "AC14.7.2": [
+        "TC-263"
+      ],
+      "AC14.7.3": [
+        "TC-264"
+      ],
+      "AC14.7.4": [
+        "TC-265"
+      ],
+      "AC15.1.1": [
+        "TC-266"
+      ],
+      "AC15.1.2": [
+        "TC-267"
+      ],
+      "AC15.1.3": [
+        "TC-268"
+      ],
+      "AC15.2.1": [
+        "TC-269"
+      ],
+      "AC15.2.2": [
+        "TC-270"
+      ],
+      "AC15.2.3": [
+        "TC-271"
+      ],
+      "AC15.2.4": [
+        "TC-271"
+      ],
+      "AC15.2.5": [
+        "TC-272"
+      ],
+      "AC15.3.1": [
+        "TC-273"
+      ],
+      "AC15.3.2": [
+        "TC-274"
+      ],
+      "AC15.4.1": [
+        "TC-275",
+        "TC-276"
+      ],
+      "AC15.4.2": [
+        "TC-275"
+      ],
+      "AC16.1.1": [
+        "TC-284"
+      ],
+      "AC16.1.2": [
+        "TC-285"
+      ],
+      "AC16.1.3": [
+        "TC-286"
+      ],
+      "AC16.1.4": [
+        "TC-287"
+      ],
+      "AC16.2.1": [
+        "TC-288",
+        "TC-289"
+      ],
+      "AC16.2.2": [
+        "TC-290"
+      ],
+      "AC16.2.3": [
+        "TC-291",
+        "TC-292"
+      ],
+      "AC16.2.4": [
+        "TC-293"
+      ],
+      "AC16.2.5": [
+        "TC-294"
+      ],
+      "AC16.2.6": [
+        "TC-295"
+      ],
+      "AC16.2.7": [
+        "TC-296"
+      ],
+      "AC16.3.1": [
+        "TC-297"
+      ],
+      "AC16.3.2": [
+        "TC-298"
+      ],
+      "AC16.3.3": [
+        "TC-299"
       ]
     }
   }
