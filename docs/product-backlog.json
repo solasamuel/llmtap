@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 58,
+      "done": 59,
       "in_progress": 5,
-      "todo": 18
+      "todo": 17
     },
-    "hours_done": 225.0,
+    "hours_done": 229.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -5094,7 +5094,7 @@
           "description": "Pi (pi.dev) reads providers from ~/.pi/agent/models.json, where each provider has a base URL, an API type and optional headers whose values may come from environment variables. Pointing every provider at an llmtap route is the whole integration.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.1",
@@ -5118,27 +5118,28 @@
               "title": "docs/pi.md recipe",
               "estimate_hours": 1.5,
               "type": "docs",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.3.2",
               "title": "Pi request fixtures for both APIs",
               "estimate_hours": 1.5,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.3.3",
               "title": "End-to-end test of the recipe settings",
               "estimate_hours": 1.0,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
             "TC-273",
             "TC-274"
-          ]
+          ],
+          "status_note": "Done. The fixtures are hand-written from Pi's source and documentation and listed as such in the README beside them. How Pi joins a base URL and the Messages path was not verified against a live Pi; docs/pi.md says so."
         },
         {
           "id": "F15.4",

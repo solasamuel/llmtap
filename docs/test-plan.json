@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 223,
-      "not_run": 76
+      "passed": 225,
+      "not_run": 74
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4780,7 +4780,8 @@
       "automated": true,
       "procedure": "Start llmtap with the docs/pi.md configuration against fake llama-server and fake Anthropic; send requests with a scripted client using exactly the base URLs and headers in the recipe's models.json, with two hats set by environment variable.",
       "expected": "Both routes capture; cases carry the right route and agent; the recipe file and the test share one copy of the settings.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestPiRecipeSettingsWorkEndToEnd (reads the models.json and llmtap.yaml blocks of docs/pi.md)"
     },
     {
       "id": "TC-274",
@@ -4796,7 +4797,8 @@
       "automated": true,
       "procedure": "Run the wiretest harness over the Pi fixtures for openai-completions and anthropic-messages, with and without include_usage, then replay them through routes against fakellm.",
       "expected": "Every fixture matches its golden canonical form; replays complete with the tool definitions intact.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/adapter/openai and internal/adapter/anthropic TestWireFixturesNormalise (pi_* fixtures); internal/cli TestPiFixturesReplayThroughRoutes"
     },
     {
       "id": "TC-275",
