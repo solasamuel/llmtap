@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/solasamuel/llmtap/internal/stats"
 )
 
 // PricingHint says how to give a model a price.
@@ -281,6 +283,9 @@ func Text(w io.Writer, r Report, o TextOptions) {
 		}
 		fmt.Fprintf(w, "  %s\n", line)
 	})
+	for _, line := range throughputLines(r.Throughput) {
+		fmt.Fprintf(w, "  %s\n", line)
+	}
 	for _, warning := range r.Warnings {
 		fmt.Fprintf(w, "  %s\n", paint(yellow, "Warning: "+warning+"."))
 	}
@@ -448,4 +453,45 @@ func servedLines(s *Served, line func(text string, warn bool)) {
 	if s.ChangedTo != nil {
 		line("the served model changed during the run to "+printable(s.ChangedTo.String())+": its answers were not kept and no further case was started", true)
 	}
+}
+
+// throughputLine says one side's rates in words.
+func throughputLine(t *stats.Throughput) string {
+	var parts []string
+	if t.PrefillTimed > 0 {
+		parts = append(parts, fmt.Sprintf("prefill %.1f tokens/s (slowest 5%%: %.1f)", t.PrefillP50, t.PrefillP95))
+	}
+	if t.DecodeTimed > 0 {
+		parts = append(parts, fmt.Sprintf("decode %.1f tokens/s (slowest 5%%: %.1f)", t.DecodeP50, t.DecodeP95))
+	}
+	if t.PromptTokens > 0 {
+		parts = append(parts, fmt.Sprintf("%.0f%% of prompt tokens from the cache", 100*t.CacheShare))
+	}
+	return strings.Join(append(parts, Plural(t.Timed, "timed call")), ", ")
+}
+
+// throughputLines gives the lines that set the captured speed beside the
+// replayed speed. They inform; no exit code depends on them.
+func throughputLines(t *stats.ThroughputComparison) []string {
+	if t == nil {
+		return nil
+	}
+	var lines []string
+	if t.Captured != nil {
+		lines = append(lines, "throughput, captured: "+throughputLine(t.Captured))
+	}
+	if t.Replayed != nil {
+		lines = append(lines, "throughput, replayed: "+throughputLine(t.Replayed))
+	}
+	var ratios []string
+	if t.PrefillRatio != nil {
+		ratios = append(ratios, fmt.Sprintf("prefill %.2fx", *t.PrefillRatio))
+	}
+	if t.DecodeRatio != nil {
+		ratios = append(ratios, fmt.Sprintf("decode %.2fx", *t.DecodeRatio))
+	}
+	if len(ratios) > 0 {
+		lines = append(lines, "throughput, replayed against captured: "+strings.Join(ratios, ", ")+" (not gated)")
+	}
+	return lines
 }

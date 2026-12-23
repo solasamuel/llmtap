@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/solasamuel/llmtap/internal/adapter/openai"
 	"github.com/solasamuel/llmtap/internal/exit"
 	"github.com/solasamuel/llmtap/internal/fakellm"
 	"github.com/solasamuel/llmtap/internal/model"
@@ -45,10 +46,19 @@ func TestStatsShowsThroughput(t *testing.T) {
 	q4 := &model.ServedModel{ServedName: "qwen3.5-4b", FileBase: "q4.gguf", FileSize: &size, Build: "b100-aaaa"}
 	q8 := &model.ServedModel{ServedName: "qwen3.5-4b", FileBase: "q8.gguf", FileSize: &size, Build: "b100-aaaa"}
 	var cases []model.Case
+	// The timings of a case are read from its response, as they are when
+	// it is captured.
 	add := func(id *model.ServedModel, timings ...model.Timings) {
 		for _, tm := range timings {
-			c := seed{provider: "openai", model: "qwen3.5-4b", system: sysCareful, user: fmt.Sprintf("question %d", len(cases)), reply: "an answer", at: time.Now()}.build(t)
-			c.ServedModel, c.Timings = id, &tm
+			req := fmt.Sprintf(`{"model":"qwen3.5-4b","messages":[{"role":"user","content":"question %d"}]}`, len(cases))
+			resp := fmt.Sprintf(`{"object":"chat.completion","model":"qwen3.5-4b","choices":[{"index":0,"finish_reason":"stop","message":{"role":"assistant","content":"an answer"}}],`+
+				`"usage":{"prompt_tokens":%d,"completion_tokens":%d},"timings":{"prompt_n":%d,"prompt_ms":%g,"predicted_n":%d,"predicted_ms":%g,"cache_n":%d}}`,
+				tm.PromptN+tm.CacheN, tm.PredictedN, tm.PromptN, tm.PromptMs, tm.PredictedN, tm.PredictedMs, tm.CacheN)
+			c, err := openai.Adapter{}.Normalise([]byte(req), []byte(resp))
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.Provider, c.Endpoint, c.CapturedAt, c.LatencyMs, c.ServedModel = "openai", "/v1/chat/completions", time.Now(), 840, id
 			cases = append(cases, c)
 		}
 	}

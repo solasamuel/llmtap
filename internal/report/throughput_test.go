@@ -42,7 +42,8 @@ func TestReportComparesThroughput(t *testing.T) {
 	text := render(r, TextOptions{})
 	var md strings.Builder
 	Markdown(&md, r)
-	for name, out := range map[string]string{"text": text, "markdown": md.String()} {
+	// Markdown starts each line with a capital.
+	for name, out := range map[string]string{"text": text, "markdown": strings.ToLower(md.String())} {
 		for _, want := range []string{"throughput, captured", "throughput, replayed", "prefill 400", "prefill 200", "decode 40", "decode 20", "0.50x", "20% of prompt tokens"} {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s report does not print %q:\n%s", name, want, out)

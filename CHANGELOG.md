@@ -28,6 +28,7 @@ The first release, 0.1.0, will be cut from this section.
 - llama-server support in the OpenAI adapter: `timings` are parsed and stored with each case and each replayed answer (golden store schema v4, run store v5), both stream layouts for usage reassemble, and `reasoning_content` is kept as thinking that the judge never sees.
 - Served-model identity for routes of `kind: llama-server`: read from `/props` and `/v1/models` off the request path, stored with each case and each run (golden store schema v5, run store v6), printed in the report; `replay --expect-served NAME|SHA256`; `llmtap served`; optional model file hash with `identity.gguf_sha256`.
 - Local replay profile: `price: free`, `timeout` and `concurrency` on a route (concurrency capped by a llama-server's `total_slots`); `replay --max-duration` (`replay.max_duration`, `LLMTAP_MAX_DURATION`); a duration estimate in `--dry-run` from stored timings; `replay.order: prefix`, the default for llama-server routes, recorded with the run (run store v7).
+- Prefill and decode throughput from the timings a llama-server reports: `llmtap stats` shows the median and the slowest 5% in tokens a second and the prompt-cache share for each model and served identity; `stats --run` and the run report set captured against replayed throughput with their ratio, and the JSON report gains a `throughput` object. Nothing is gated on it.
 
 ### Fixed
 

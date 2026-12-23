@@ -35,11 +35,14 @@ func (a *app) statsCmd() *cobra.Command {
 		Short: "Show cost and latency statistics",
 		Long: `Stats shows, for each model in the golden store: how many cases, their
 tokens, what they cost, and how long the calls took (median and 95th
-percentile; for streamed calls also the time to the first byte).
+percentile; for streamed calls also the time to the first byte). Where a
+server reported timings, as llama-server does, it also shows for each
+model and served identity how fast prompts were read and answers written.
 
 With --run it sets the cases of a run beside their replayed answers: what
 they cost and took when captured, and what they cost and took in the run.
-Only cases the run has an answer for are compared.
+Only cases the run has an answer for are compared. Throughput is shown
+for both where there are timings; nothing is gated on it.
 
 ` + costNote,
 		Args: cobra.NoArgs,
@@ -89,11 +92,13 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD), Free: routed.Free(m.Route)}
 	}
 	groups, total := stats.Summarise(samples), stats.Total(samples)
+	throughput := throughputByServed(metrics)
 	if asJSON {
 		return printJSON(a.stdout, struct {
-			Models []stats.Group `json:"models"`
-			Total  stats.Group   `json:"total"`
-		}{groups, total})
+			Models     []stats.Group      `json:"models"`
+			Total      stats.Group        `json:"total"`
+			Throughput []servedThroughput `json:"throughput"`
+		}{groups, total, throughput})
 	}
 	if len(samples) == 0 {
 		fmt.Fprintf(a.stdout, "No cases in %s.\n", a.cfg.Store)
@@ -121,7 +126,7 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 	if total.Free > 0 && total.Free < total.Cases {
 		fmt.Fprintf(a.stdout, "%s through a free route: counted at exactly $0.00, with or without token counts.\n", verbPlural(total.Free, "call went", "calls went"))
 	}
-	return nil
+	return printThroughput(a.stdout, throughput)
 }
 
 // usageNote explains the marks left by calls that carried no usage.
@@ -233,12 +238,19 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 	before, after := map[pair][]stats.Sample{}, map[pair][]stats.Sample{}
 	var order []pair
 	compared := 0
+	var capturedTimings, replayedTimings []model.Timings
 	for _, res := range results {
 		m, ok := captured[res.CaseID]
 		if !ok || res.Status != store.ResultOK {
 			continue
 		}
 		compared++
+		if m.Timings != nil {
+			capturedTimings = append(capturedTimings, *m.Timings)
+		}
+		if res.Timings != nil {
+			replayedTimings = append(replayedTimings, *res.Timings)
+		}
 		key := pair{m.Model, replay.ReplayModel(model.Case{Model: m.Model}, run.Override)}
 		if _, seen := before[key]; !seen {
 			order = append(order, key)
@@ -249,6 +261,7 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 	}
 	rows := []comparison{}
 	var allBefore, allAfter []stats.Sample
+	throughput := stats.CompareThroughput(capturedTimings, replayedTimings)
 	for _, key := range order {
 		rows = append(rows, comparison{Model: key.model, ReplayModel: key.replayed,
 			Captured: stats.Total(before[key]), Replayed: stats.Total(after[key])})
@@ -262,7 +275,9 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 			Compared int          `json:"compared"`
 			Models   []comparison `json:"models"`
 			Total    comparison   `json:"total"`
-		}{run.ID, len(run.CaseIDs), compared, rows, total})
+			// Throughput is absent when no compared call carries timings.
+			Throughput *stats.ThroughputComparison `json:"throughput,omitempty"`
+		}{run.ID, len(run.CaseIDs), compared, rows, total, throughput})
 	}
 	fmt.Fprintf(a.stdout, "Run %s (%s): %d of %s compared; a case is compared when the run has an answer for it.\n\n",
 		run.ID, describeOverride(run.Override), compared, plural(len(run.CaseIDs), "case"))
@@ -291,5 +306,5 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 	if total.Captured.UnknownCost+total.Replayed.UnknownCost > 0 {
 		fmt.Fprintf(a.stdout, "Where a cost is unknown or has \"+?\", some calls are on a model with no price; %s.\n", pricingHint)
 	}
-	return nil
+	return printComparedThroughput(a.stdout, throughput)
 }

@@ -53,9 +53,9 @@ func TestMetrics(t *testing.T) {
 func TestMetricsCarryTimingsAndIdentityWithoutBodies(t *testing.T) {
 	g, e := newGolden(t), testEngine(t)
 	a := servedA()
-	want := model.Timings{PromptN: 120, PromptMs: 600, PredictedN: 30, PredictedMs: 1500, CacheN: 40}
-	timed := redactRaw(t, e, "openai", "/v1/chat/completions", []byte(strings.Replace(llamaReq, "write to someone@example.com", "one", 1)), []byte(llamaUntimed),
-		func(c *model.Case) { c.ServedModel, c.Timings = &a, &want })
+	want := model.Timings{PromptN: 16, PromptMs: 412.5, PredictedN: 6, PredictedMs: 1200, CacheN: 4} // as in llamaTimed
+	timed := redactRaw(t, e, "openai", "/v1/chat/completions", []byte(strings.Replace(llamaReq, "write to someone@example.com", "one", 1)), []byte(llamaTimed),
+		func(c *model.Case) { c.ServedModel = &a })
 	if _, err := g.SaveCases(ctx, []redact.Redacted{timed, servedCase(t, e, "two", nil)}, SaveOptions{}); err != nil {
 		t.Fatal(err)
 	}

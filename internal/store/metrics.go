@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
 
 	"github.com/solasamuel/llmtap/internal/model"
 )
@@ -17,6 +19,10 @@ type Metric struct {
 	Usage     model.Usage
 	CostUSD   *float64 // nil: no cost was stored with the case
 	Route     string   // the route it came through; "default" without a route table
+	// Timings are what the server reported about its speed, and Served
+	// the model it was serving; nil when the case has none.
+	Timings *model.Timings
+	Served  *model.ServedModel
 }
 
 // Metrics returns the figures of the cases the filter selects, ordered by
@@ -28,7 +34,8 @@ func (g *Golden) Metrics(ctx context.Context, f Filter) ([]Metric, error) {
 		return nil, err
 	}
 	rows, err := g.db.r.QueryContext(ctx, `SELECT id, model, stream, latency_ms, ttfb_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, route FROM cases`+where+" ORDER BY id", args...)
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, route, timings,
+  (`+servedJSON+` WHERE s.id = cases.served_model) FROM cases`+where+" ORDER BY id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -36,12 +43,22 @@ func (g *Golden) Metrics(ctx context.Context, f Filter) ([]Metric, error) {
 	var out []Metric
 	for rows.Next() {
 		var (
-			m     Metric
-			cost  sql.NullFloat64
-			usage usageColumns
+			m               Metric
+			cost            sql.NullFloat64
+			usage           usageColumns
+			timings, served sql.NullString
 		)
-		if err := rows.Scan(append(append([]any{&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs}, usage.dest()...), &cost, &m.Route)...); err != nil {
+		if err := rows.Scan(append(append([]any{&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs}, usage.dest()...), &cost, &m.Route, &timings, &served)...); err != nil {
 			return nil, err
+		}
+		if m.Timings, err = scanTimings(timings); err != nil {
+			return nil, fmt.Errorf("case %d: timings: %w", m.ID, err)
+		}
+		if served.Valid {
+			m.Served = &model.ServedModel{}
+			if err := json.Unmarshal([]byte(served.String), m.Served); err != nil {
+				return nil, fmt.Errorf("case %d: served model: %w", m.ID, err)
+			}
 		}
 		usage.into(&m.Usage)
 		if cost.Valid {

@@ -189,6 +189,9 @@ func Markdown(w io.Writer, r Report) {
 		}
 		fmt.Fprintf(w, "\n%s\n", cell(strings.ToUpper(line[:1])+line[1:]))
 	})
+	for _, line := range throughputLines(r.Throughput) {
+		fmt.Fprintf(w, "\n%s\n", cell(strings.ToUpper(line[:1])+line[1:]))
+	}
 	if left := n.NotAttempted; left > 0 {
 		fmt.Fprintf(w, "\n%s not attempted.", Plural(left, "case"))
 		if r.Run.Judged && n.NotJudged > 0 {
