@@ -31,6 +31,8 @@ type choice struct {
 	hasContent   bool
 	refusal      strings.Builder
 	hasRefusal   bool
+	reasoning    strings.Builder // reasoning_content, from compatible servers
+	hasReasoning bool
 	toolCalls    []*toolCall
 	finishReason any
 }
@@ -100,6 +102,9 @@ func (Adapter) ReassembleStream(events []sse.Event) (json.RawMessage, error) {
 		if c.hasRefusal {
 			msg["refusal"] = c.refusal.String()
 		}
+		if c.hasReasoning {
+			msg["reasoning_content"] = c.reasoning.String()
+		}
 		if len(c.toolCalls) > 0 {
 			calls := make([]any, len(c.toolCalls))
 			for j, tc := range c.toolCalls {
@@ -139,6 +144,10 @@ func (c *choice) apply(chunk map[string]any) error {
 	if s, ok := delta["refusal"].(string); ok && s != "" {
 		c.refusal.WriteString(s)
 		c.hasRefusal = true
+	}
+	if s, ok := delta["reasoning_content"].(string); ok && s != "" {
+		c.reasoning.WriteString(s)
+		c.hasReasoning = true
 	}
 	calls, _ := delta["tool_calls"].([]any)
 	for _, raw := range calls {

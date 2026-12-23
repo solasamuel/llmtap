@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 50,
+      "done": 51,
       "in_progress": 5,
-      "todo": 26
+      "todo": 25
     },
-    "hours_done": 182.0,
+    "hours_done": 187.5,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4506,7 +4506,7 @@
           "description": "llama-server speaks Chat Completions with additions that matter here: a `timings` object with prefill and decode figures, `reasoning_content` for thinking models, a build string in `system_fingerprint`, and two stream layouts for usage depending on build and request. The OpenAI adapter learns them; nothing downstream branches on the server.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F3.3",
@@ -4538,35 +4538,35 @@
               "title": "Accumulator: both usage layouts, timings and system_fingerprint carried over",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.2.2",
               "title": "reasoning_content as thinking blocks, complete and streamed",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.2.3",
               "title": "model.Timings and its parsing in Normalise and ParseResponse",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.2.4",
               "title": "llama-server wire fixtures (hand-written from the documented shapes, marked for replacement by recordings)",
               "estimate_hours": 1.0,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.2.5",
               "title": "fakellm llama-server mode: rates, one slot, /props, /v1/models",
               "estimate_hours": 1.5,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4576,7 +4576,7 @@
             "TC-240",
             "TC-241"
           ],
-          "status_note": "Observed on 21 December 2026 against llama-server build b13556-07fd344e1: `timings` arrives on the chunk that carries `finish_reason`; usage arrives only when the request sets `stream_options.include_usage`; `model` in the reply is the GGUF path, not the requested name (llmtap correctly stores the requested name). Carrying `timings` into stored streamed cases is now delivered by F3.6, a v1 fix; this feature still parses it into `model.Timings`. The recorded stream from F3.6 replaces the hand-written fixture for this layout."
+          "status_note": "Observed on 21 December 2026 against llama-server build b13556-07fd344e1: `timings` arrives on the chunk that carries `finish_reason`; usage arrives only when the request sets `stream_options.include_usage`; `model` in the reply is the GGUF path, not the requested name (llmtap correctly stores the requested name). Carrying `timings` into stored streamed cases is now delivered by F3.6, a v1 fix; this feature still parses it into `model.Timings`. The recorded stream from F3.6 replaces the hand-written fixture for this layout. Delivered: timings parsed into model.Timings by Normalise and ParseResponse and stored per case (golden store schema v4) and per result (run store v5); both stream layouts reassemble; reasoning_content is a thinking block; llama-server wire fixtures are hand-written and listed in testdata/README.md for replacement by recordings; fakellm llama-server mode."
         },
         {
           "id": "F14.3",

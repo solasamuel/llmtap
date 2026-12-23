@@ -392,6 +392,10 @@ func showCase(w io.Writer, c model.Case, cost string) error {
 		fmt.Fprintf(tw, "tokens\tinput %d, output %d, cache read %d, cache write %d\n",
 			c.Usage.InputTokens, c.Usage.OutputTokens, c.Usage.CacheReadTokens, c.Usage.CacheWriteTokens)
 	}
+	if t := c.Timings; t != nil {
+		fmt.Fprintf(tw, "timings\tprompt %d tokens in %.0f ms (%d from the cache), output %d tokens in %.0f ms, as the server reported\n",
+			t.PromptN, t.PromptMs, t.CacheN, t.PredictedN, t.PredictedMs)
+	}
 	fmt.Fprintf(tw, "cost\t%s\n", cost)
 	fmt.Fprintf(tw, "tags\t%s\n", dash(strings.Join(c.Tags, ", ")))
 	if notes := featureNotes(c.Canonical.ProviderFeatures); len(notes) > 0 {

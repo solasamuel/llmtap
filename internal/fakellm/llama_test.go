@@ -66,7 +66,7 @@ func TestLlamaServerMode(t *testing.T) {
 	docs := make([]map[string]any, 2)
 	start := time.Now()
 	for i := range 2 {
-		wg.Go(func() { docs[i], took[i] = post(t, s.URL+"/v1/chat/completions", body) })
+		wg.Go(func() { docs[i], took[i] = llamaPost(t, s.URL+"/v1/chat/completions", body) })
 	}
 	wg.Wait()
 	total := time.Since(start).Seconds()
@@ -118,18 +118,18 @@ func TestLlamaServerMode(t *testing.T) {
 func TestLlamaServerStreamLayouts(t *testing.T) {
 	s := New(t)
 	s.ServeLlama(Llama{Reply: "closed now", Reasoning: "they ask"})
-	plain, _ := post(t, s.URL+"/v1/chat/completions", `{"stream":true,"messages":[{"role":"user","content":"open?"}]}`)
+	plain, _ := llamaPost(t, s.URL+"/v1/chat/completions", `{"stream":true,"messages":[{"role":"user","content":"open?"}]}`)
 	stream := plain["stream"].(string)
 	if !strings.Contains(stream, `"timings"`) || strings.Contains(stream, `"usage"`) || !strings.Contains(stream, `"reasoning_content":"they ask"`) || !strings.HasSuffix(stream, "data: [DONE]\n\n") {
 		t.Errorf("stream without include_usage:\n%s", stream)
 	}
-	asked, _ := post(t, s.URL+"/v1/chat/completions", `{"stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"open?"}]}`)
+	asked, _ := llamaPost(t, s.URL+"/v1/chat/completions", `{"stream":true,"stream_options":{"include_usage":true},"messages":[{"role":"user","content":"open?"}]}`)
 	stream = asked["stream"].(string)
 	if !strings.Contains(stream, `"choices":[],`) || !strings.Contains(stream, `"usage"`) {
 		t.Errorf("stream with include_usage has no separate usage chunk:\n%s", stream)
 	}
 	s.ServeLlama(Llama{Reply: "closed now", UsageOnFinishChunk: true})
-	old, _ := post(t, s.URL+"/v1/chat/completions", `{"stream":true,"messages":[{"role":"user","content":"open?"}]}`)
+	old, _ := llamaPost(t, s.URL+"/v1/chat/completions", `{"stream":true,"messages":[{"role":"user","content":"open?"}]}`)
 	stream = old["stream"].(string)
 	if strings.Contains(stream, `"choices":[]`) || !strings.Contains(stream, `"usage"`) || !strings.Contains(stream, `"timings"`) {
 		t.Errorf("older layout:\n%s", stream)

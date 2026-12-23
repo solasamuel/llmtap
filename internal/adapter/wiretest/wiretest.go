@@ -114,11 +114,12 @@ type View struct {
 	Canonical model.Conversation         `json:"canonical"`
 	Output    model.Output               `json:"output"`
 	Usage     model.Usage                `json:"usage"`
+	Timings   *model.Timings             `json:"timings,omitempty"`
 }
 
 // ViewOf returns the golden view of a case.
 func ViewOf(c model.Case) View {
-	return View{c.Model, c.Params, c.Stream, c.Canonical, c.Output, c.Usage}
+	return View{c.Model, c.Params, c.Stream, c.Canonical, c.Output, c.Usage, c.Timings}
 }
 
 // RoundTrips checks that a case marshals, unmarshals and marshals again to

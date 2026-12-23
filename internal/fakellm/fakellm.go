@@ -57,6 +57,7 @@ type Server struct {
 	inFlight    int
 	maxInFlight int
 	respond     func(Request) *Response
+	llama       *llamaState // nil unless the server stands in for llama-server
 }
 
 // TB is the part of testing.TB the server needs; it lets the demo use the
@@ -145,6 +146,11 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			write(w, r, *reply)
 			return
 		}
+	}
+	if reply, release := s.llamaReply(r, rec); reply != nil {
+		defer release()
+		write(w, r, *reply)
+		return
 	}
 	s.mu.Lock()
 	key := r.Method + " " + r.URL.Path

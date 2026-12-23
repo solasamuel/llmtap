@@ -38,6 +38,7 @@ func shownCase(t *testing.T, store string, id int) model.Case {
 // AC14.2.1 to AC14.2.3, through `record` and `replay`: a streamed
 // llama-server exchange is stored with its timings and build, its
 // reasoning as a thinking block, and a replayed answer keeps its timings.
+// The fake counts a word as a token, reasoning included.
 func TestLlamaServerExchangeIsRecordedWithTimings(t *testing.T) {
 	local := fakellm.New(t)
 	local.ServeLlama(fakellm.Llama{Model: "qwen3.5-4b", Build: "b13556-07fd344e1", Reply: "closed now", Reasoning: "they ask about it"})
@@ -59,17 +60,18 @@ func TestLlamaServerExchangeIsRecordedWithTimings(t *testing.T) {
 	}
 
 	bare, counted := shownCase(t, s.store, 1), shownCase(t, s.store, 2)
-	if bare.Timings == nil || bare.Timings.PromptN != 4 || bare.Timings.PredictedN != 5 || !bare.Usage.Unknown {
+	if bare.Timings == nil || bare.Timings.PromptN != 4 || bare.Timings.PredictedN != 6 || !bare.Usage.Unknown {
 		t.Errorf("stream without usage: timings %+v usage %+v", bare.Timings, bare.Usage)
 	}
-	if counted.Timings == nil || counted.Timings.PromptN != 6 || counted.Usage.Unknown || counted.Usage.InputTokens != 6 || counted.Usage.OutputTokens != 5 {
+	if counted.Timings == nil || counted.Timings.PromptN != 6 || counted.Usage.Unknown || counted.Usage.InputTokens != 6 || counted.Usage.OutputTokens != 6 {
 		t.Errorf("stream with usage: timings %+v usage %+v", counted.Timings, counted.Usage)
 	}
 	for _, c := range []model.Case{bare, counted} {
 		if c.Model != "qwen-requested" {
 			t.Errorf("model %q: the requested model is what a case records", c.Model)
 		}
-		if !strings.Contains(string(c.Response), `"system_fingerprint":"b13556-07fd344e1"`) {
+		var resp map[string]any
+		if err := json.Unmarshal(c.Response, &resp); err != nil || resp["system_fingerprint"] != "b13556-07fd344e1" {
 			t.Errorf("the stored response lost the build: %s", c.Response)
 		}
 		if len(c.Output.Blocks) != 2 || c.Output.Blocks[0].Type != model.BlockThinking || c.Output.Text() != "closed now" {
@@ -87,7 +89,7 @@ func TestLlamaServerExchangeIsRecordedWithTimings(t *testing.T) {
 		t.Fatalf("%d results", len(results))
 	}
 	for _, res := range results {
-		if res.Timings == nil || res.Timings.PredictedN != 5 || res.Timings.PromptN == 0 {
+		if res.Timings == nil || res.Timings.PredictedN != 6 || res.Timings.PromptN == 0 {
 			t.Errorf("case %d: replayed timings %+v", res.CaseID, res.Timings)
 		}
 	}

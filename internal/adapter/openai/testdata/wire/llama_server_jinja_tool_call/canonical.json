@@ -1,0 +1,63 @@
+{
+  "model": "qwen3.5-4b",
+  "params": null,
+  "stream": false,
+  "canonical": {
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Read notes/today.md"
+          }
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "name": "read",
+        "description": "Read a file",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "path"
+          ]
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  },
+  "output": {
+    "blocks": [
+      {
+        "type": "tool_use",
+        "id": "call_0",
+        "name": "read",
+        "input": {
+          "path": "notes/today.md"
+        }
+      }
+    ],
+    "stop_reason": "tool_use",
+    "provider_stop_reason": "tool_calls"
+  },
+  "usage": {
+    "input_tokens": 40,
+    "output_tokens": 12,
+    "cache_read_tokens": 0,
+    "cache_write_tokens": 0
+  },
+  "timings": {
+    "prompt_n": 40,
+    "predicted_n": 12,
+    "cache_n": 24,
+    "prompt_ms": 412.5,
+    "predicted_ms": 1200
+  }
+}

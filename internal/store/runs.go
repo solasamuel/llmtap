@@ -138,6 +138,9 @@ type Result struct {
 	// Adapted lists what was rewritten in the request so that the model
 	// would accept it. Empty when it was sent as the override left it.
 	Adapted []string `json:"adapted,omitempty"`
+	// Timings are the server's prefill and decode figures for the answer,
+	// or nil when it reported none.
+	Timings *model.Timings `json:"timings,omitempty"`
 }
 
 // Verdict statuses, outcomes and sources.
@@ -358,11 +361,15 @@ func (r *Runs) SaveResult(ctx context.Context, res Result) error {
 	if err != nil {
 		return fmt.Errorf("store: encode result of case %d: %w", res.CaseID, err)
 	}
+	timings, err := timingsColumn(res.Timings)
+	if err != nil {
+		return fmt.Errorf("store: encode result of case %d: %w", res.CaseID, err)
+	}
 	_, err = r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
-  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		res.RunID, res.CaseID, res.Status, response, res.ErrorKind, res.Error, res.LatencyMs,
-		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON), res.Usage.Unknown)
+		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON), res.Usage.Unknown, timings)
 	if err != nil {
 		return fmt.Errorf("store: save result of case %d in run %s: %w", res.CaseID, res.RunID, err)
 	}
@@ -372,7 +379,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // Results returns a run's results, ordered by case id.
 func (r *Runs) Results(ctx context.Context, runID string) ([]Result, error) {
 	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error_kind, error, latency_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings
 FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
 		return nil, err
@@ -384,9 +391,13 @@ FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 		var response sql.NullString
 		var cost sql.NullFloat64
 		var adapted string
+		var timings sql.NullString
 		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.ErrorKind, &res.Error, &res.LatencyMs,
-			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted, &res.Usage.Unknown); err != nil {
+			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted, &res.Usage.Unknown, &timings); err != nil {
 			return nil, err
+		}
+		if res.Timings, err = scanTimings(timings); err != nil {
+			return nil, fmt.Errorf("result of case %d in run %s: timings: %w", res.CaseID, runID, err)
 		}
 		if err := json.Unmarshal([]byte(adapted), &res.Adapted); err != nil {
 			return nil, fmt.Errorf("result of case %d in run %s: adapted: %w", res.CaseID, runID, err)
