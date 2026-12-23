@@ -31,6 +31,7 @@ func TestFreeRouteCostsNothing(t *testing.T) {
 	if code := s.post("/plain/v1/chat/completions", `{"model":"qwen-requested","messages":[{"role":"user","content":"three"}]}`, nil); code != 200 {
 		t.Fatalf("status %d", code)
 	}
+	s.settle(3)
 	// A stream without usage: no token counts, and still free.
 	if code := s.post("/local/v1/chat/completions", `{"model":"qwen-requested","stream":true,"messages":[{"role":"user","content":"four"}]}`, nil); code != 200 {
 		t.Fatalf("status %d", code)
@@ -144,7 +145,8 @@ func TestRouteConcurrencyAndTimeout(t *testing.T) {
 			code, stdout, stderr := s.replay("--baseline", "--concurrency", "4")
 			rig := &replayRig{t: t, state: s.state}
 			run, results := rig.last()
-			if code != exit.OK || run.Status != store.RunComplete || len(results) != 6 {
+			// A case that could not be replayed fails the gate: exit 3.
+			if code != exit.Runtime || run.Status != store.RunComplete || len(results) != 6 {
 				t.Fatalf("exit %d, run %s, %d results\n%s\n%s", code, run.Status, len(results), stdout, stderr)
 			}
 			timeouts, attempts := 0, 0

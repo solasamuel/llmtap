@@ -76,6 +76,13 @@ type Route struct {
 	Kind string `yaml:"kind,omitempty"`
 	// Identity says what more to read about the served model.
 	Identity RouteIdentity `yaml:"identity,omitempty"`
+	// Price is table, or free: every token kind costs exactly zero.
+	Price string `yaml:"price,omitempty"`
+	// Timeout bounds each attempt of a replay or judge call on the route.
+	Timeout time.Duration `yaml:"timeout,omitempty"`
+	// Concurrency is how many replay requests are in flight on the route
+	// at once; never more than the server's slots. 0: replay.concurrency.
+	Concurrency int `yaml:"concurrency,omitempty"`
 }
 
 // RouteIdentity is the identity block of a route.
@@ -118,8 +125,11 @@ func (c *Config) compileRoutes() error {
 		if err != nil {
 			return exit.Usagef("routes[%d].auth: %v", i, err)
 		}
+		if r.Price != "" && r.Price != "table" && r.Price != "free" {
+			return exit.Usagef("routes[%d].price: %q must be table or free", i, r.Price)
+		}
 		routes[i] = route.Route{Name: r.Name, Prefix: r.Prefix, Upstream: u, Auth: auth, StripCredentials: r.StripCredentials,
-			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256}
+			Kind: r.Kind, HashModelFile: r.Identity.GGUFSHA256, Free: r.Price == "free", Timeout: r.Timeout, Concurrency: r.Concurrency}
 	}
 	table, err := route.New(routes)
 	if err != nil {
@@ -168,6 +178,13 @@ type Replay struct {
 	// Upstream sends replayed requests to a gateway or a test server
 	// instead of the providers' own APIs. Empty: the providers' APIs.
 	Upstream string `yaml:"upstream"`
+	// MaxDuration is a wall-clock limit for a run: once it has passed, no
+	// new case starts and requests in flight are abandoned. 0: no limit.
+	MaxDuration time.Duration `yaml:"max_duration"`
+	// Order is the order cases are dispatched in: default (by case id) or
+	// prefix (grouped by prompt fingerprint, then by request). Empty:
+	// prefix for cases on a llama-server route, default otherwise.
+	Order string `yaml:"order"`
 }
 
 type Judge struct {
@@ -291,7 +308,12 @@ var setters = map[string]func(*Config, string) error{
 		c.Replay.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
 	},
-	"replay.rps":      func(c *Config, v string) (err error) { c.Replay.RPS, err = strconv.ParseFloat(v, 64); return },
+	"replay.rps": func(c *Config, v string) (err error) { c.Replay.RPS, err = strconv.ParseFloat(v, 64); return },
+	"replay.max_duration": func(c *Config, v string) (err error) {
+		c.Replay.MaxDuration, err = time.ParseDuration(v)
+		return
+	},
+	"replay.order":    func(c *Config, v string) error { c.Replay.Order = v; return nil },
 	"replay.upstream": func(c *Config, v string) error { c.Replay.Upstream = v; return nil },
 	"judge.temperature_zero": func(c *Config, v string) (err error) {
 		c.Judge.TemperatureZero, err = strconv.ParseBool(v)
@@ -305,6 +327,10 @@ var setters = map[string]func(*Config, string) error{
 		return
 	},
 }
+
+// envAliases are environment variables that set a key under a shorter
+// name than EnvName gives it.
+var envAliases = map[string]string{"LLMTAP_MAX_DURATION": "replay.max_duration"}
 
 // ScalarKeys lists the keys settable through the environment and flags, sorted.
 func ScalarKeys() []string {
@@ -339,6 +365,14 @@ func Load(o Options) (*Config, error) {
 		if v, ok := env(name); ok {
 			if err := setters[key](c, v); err != nil {
 				return nil, exit.Usagef("%s: invalid value %q: %v", name, v, cause(err))
+			}
+		}
+	}
+	// Short names for settings that are usually given per invocation.
+	for name, key := range envAliases {
+		if v, ok := env(name); ok {
+			if err := setters[key](c, v); err != nil {
+				return nil, exit.Usagef("%s (%s): invalid value %q: %v", name, key, v, cause(err))
 			}
 		}
 	}
@@ -458,6 +492,8 @@ func (c *Config) Validate() error {
 		{"replay.timeout", c.Replay.Timeout > 0, "greater than 0"},
 		{"replay.max_cost_usd", c.Replay.MaxCostUSD >= 0, "0 or more"},
 		{"replay.rps", c.Replay.RPS >= 0, "0 or more"},
+		{"replay.max_duration", c.Replay.MaxDuration >= 0, "0 or more"},
+		{"replay.order", oneOf(c.Replay.Order, "", "default", "prefix"), "default or prefix"},
 		{"judge.votes", c.Judge.Votes >= 1 && c.Judge.Votes <= 9, "from 1 to 9"},
 		{"mcp.max_cases", c.MCP.MaxCases > 0, "greater than 0"},
 		{"mcp.max_cost_usd", c.MCP.MaxCostUSD >= 0, "0 or more"},

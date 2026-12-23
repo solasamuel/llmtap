@@ -72,6 +72,9 @@ type Run struct {
 	// ChangedIdentity is what the target was found to be serving instead,
 	// when that changed during the run and stopped it.
 	ChangedIdentity *model.ServedModel `json:"changed_identity,omitempty"`
+	// DispatchOrder is the order the cases are sent in: "default" or
+	// "prefix". It never changes which cases the run covers.
+	DispatchOrder string `json:"dispatch_order"`
 }
 
 // Compat records how a run deals with what its model does not accept. It
@@ -147,6 +150,9 @@ type Result struct {
 	// Timings are the server's prefill and decode figures for the answer,
 	// or nil when it reported none.
 	Timings *model.Timings `json:"timings,omitempty"`
+	// Free: the answer cost nothing because its route is free. CostUSD is
+	// then exactly zero.
+	Free bool `json:"free,omitempty"`
 }
 
 // Verdict statuses, outcomes and sources.
@@ -224,10 +230,13 @@ func (r *Runs) CreateRun(ctx context.Context, run Run) (Run, error) {
 	if err != nil {
 		return Run{}, fmt.Errorf("store: encode run: %w", err)
 	}
+	if run.DispatchOrder == "" {
+		run.DispatchOrder = "default"
+	}
 	_, err = r.db.w.ExecContext(ctx, `INSERT INTO runs
-  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2], enc[4], target)
+  (id, started_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity, dispatch_order)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		run.ID, formatTime(run.StartedAt), run.Status, enc[0], enc[1], enc[3], run.JudgeModel, run.JudgePromptHash, run.Version, enc[2], enc[4], target, run.DispatchOrder)
 	if err != nil {
 		return Run{}, fmt.Errorf("store: create run %s: %w", run.ID, err)
 	}
@@ -296,13 +305,13 @@ func (r *Runs) ServedChanged(ctx context.Context, id string, to *model.ServedMod
 	return nil
 }
 
-const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity, changed_identity FROM runs`
+const selectRun = `SELECT id, started_at, finished_at, status, override, filter, case_ids, judge_model, judge_prompt_hash, llmtap_version, totals, compat, target_identity, changed_identity, dispatch_order FROM runs`
 
 func scanRun(s scanner) (Run, error) {
 	var run Run
 	var started, override, filter, caseIDs, totals, compat string
 	var finished, target, changed sql.NullString
-	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals, &compat, &target, &changed); err != nil {
+	if err := s.Scan(&run.ID, &started, &finished, &run.Status, &override, &filter, &caseIDs, &run.JudgeModel, &run.JudgePromptHash, &run.Version, &totals, &compat, &target, &changed, &run.DispatchOrder); err != nil {
 		return Run{}, err
 	}
 	var err error
@@ -403,10 +412,10 @@ func (r *Runs) SaveResult(ctx context.Context, res Result) error {
 		return fmt.Errorf("store: encode result of case %d: %w", res.CaseID, err)
 	}
 	_, err = r.db.w.ExecContext(ctx, `INSERT OR REPLACE INTO results
-  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  (run_id, case_id, status, response, error_kind, error, latency_ms, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings, free)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		res.RunID, res.CaseID, res.Status, response, res.ErrorKind, res.Error, res.LatencyMs,
-		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON), res.Usage.Unknown, timings)
+		res.Usage.InputTokens, res.Usage.OutputTokens, res.Usage.CacheReadTokens, res.Usage.CacheWriteTokens, cost, string(adaptedJSON), res.Usage.Unknown, timings, res.Free)
 	if err != nil {
 		return fmt.Errorf("store: save result of case %d in run %s: %w", res.CaseID, res.RunID, err)
 	}
@@ -416,7 +425,7 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // Results returns a run's results, ordered by case id.
 func (r *Runs) Results(ctx context.Context, runID string) ([]Result, error) {
 	rows, err := r.reader().QueryContext(ctx, `SELECT run_id, case_id, status, response, error_kind, error, latency_ms,
-  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings
+  input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, adapted, usage_unknown, timings, free
 FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 	if err != nil {
 		return nil, err
@@ -430,7 +439,7 @@ FROM results WHERE run_id = ? ORDER BY case_id`, runID)
 		var adapted string
 		var timings sql.NullString
 		if err := rows.Scan(&res.RunID, &res.CaseID, &res.Status, &response, &res.ErrorKind, &res.Error, &res.LatencyMs,
-			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted, &res.Usage.Unknown, &timings); err != nil {
+			&res.Usage.InputTokens, &res.Usage.OutputTokens, &res.Usage.CacheReadTokens, &res.Usage.CacheWriteTokens, &cost, &adapted, &res.Usage.Unknown, &timings, &res.Free); err != nil {
 			return nil, err
 		}
 		if res.Timings, err = scanTimings(timings); err != nil {

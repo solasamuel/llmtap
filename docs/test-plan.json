@@ -251,8 +251,8 @@
       "M8": 16
     },
     "by_status": {
-      "passed": 200,
-      "not_run": 99
+      "passed": 205,
+      "not_run": 94
     },
     "acceptance_criteria_total": 291,
     "acceptance_criteria_covered": 291
@@ -4371,7 +4371,8 @@
       "automated": true,
       "procedure": "Price cases from a free route with an unlisted model and cache tokens, and cases from a hosted route with the same model id; run the cap check with --max-cost and no --allow-unknown-cost.",
       "expected": "Free-route costs are 0 and shown as free; the hosted-route case with that model is unknown; the cap check accepts the free cases and refuses the unknown one.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/pricing TestFreeRoutesCostZeroAndOnlyForThemselves, internal/replay TestEstimateCountsFreeCasesAsPriced, internal/cli TestFreeRouteCostsNothing"
     },
     {
       "id": "TC-250",
@@ -4387,7 +4388,8 @@
       "automated": true,
       "procedure": "Replay 6 cases with --concurrency 4 to a one-slot fake llama-server (route concurrency 4, total_slots 1, timeout 2 s) where one case takes 5 s.",
       "expected": "At most one request is in flight; the slow case fails as timeout after one attempt; the others complete.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestRouteConcurrencyAndTimeout"
     },
     {
       "id": "TC-251",
@@ -4403,7 +4405,8 @@
       "automated": true,
       "procedure": "Replay 10 slow cases with --max-duration 3s, then --resume the run without the limit.",
       "expected": "No case starts after 3 s; the case in flight has no result; exit 3, run incomplete; the resume replays exactly the cases without a result and completes.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/cli TestMaxDurationStopsAndResumes"
     },
     {
       "id": "TC-252",
@@ -4419,7 +4422,8 @@
       "automated": true,
       "procedure": "Estimate a 3-case selection whose served identity has stored timings giving 50 tok/s prefill and 5 tok/s decode, plus one case from a route without timings.",
       "expected": "The known part is the sum of prompt/50 + output/5 per case; the output says the remainder is unknown.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/replay TestDurationEstimateFromStoredTimings, internal/store TestStoredTimingsByServedIdentity, internal/cli TestDryRunEstimatesDuration"
     },
     {
       "id": "TC-253",
@@ -4435,7 +4439,8 @@
       "automated": true,
       "procedure": "Order a shuffled selection spanning three prompt fingerprints under order: prefix and under the default order.",
       "expected": "Prefix order groups by fingerprint then request hash; the set of cases is identical under both orders; the order is stored on the run.",
-      "status": "not_run"
+      "status": "passed",
+      "status_note": "internal/replay TestPrefixDispatchOrder, internal/store TestRunKeepsItsDispatchOrderAndFreeResults, internal/cli TestDispatchOrderIsRecorded"
     },
     {
       "id": "TC-254",

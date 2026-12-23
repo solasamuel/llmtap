@@ -62,8 +62,12 @@ func recordLlama(t *testing.T, local *fakellm.Server, more string, args ...strin
 	return s
 }
 
+// ask sends one question and waits for its case to be stored, so that
+// cases have the ids of the order they were asked in.
 func (s *routedSession) ask(question string) {
 	s.t.Helper()
+	before := s.stored()
+	defer func() { s.settle(before + 1) }()
 	body := fmt.Sprintf(`{"model":"qwen-requested","messages":[{"role":"user","content":%q}]}`, question)
 	if code := s.post("/local/v1/chat/completions", body, nil); code != 200 {
 		s.t.Fatalf("status %d", code)
@@ -110,11 +114,16 @@ func TestServedIdentityFollowsTheServer(t *testing.T) {
 	b := llamaB()
 	b.PropsDelay = propsDelay
 	local.ServeLlama(b)
+	// Timed without waiting for the case to be stored: that is the part
+	// that waits for the reading, and the client is not kept for it.
 	start := time.Now()
-	s.ask("three")
+	if code := s.post("/local/v1/chat/completions", `{"model":"qwen-requested","messages":[{"role":"user","content":"three"}]}`, nil); code != 200 {
+		t.Fatalf("status %d", code)
+	}
 	if took := time.Since(start); took > propsDelay/2 {
 		t.Errorf("the exchange that revealed the change took %s: it waited for the identity to be read", took)
 	}
+	s.settle(3)
 	s.ask("four")
 	logs := s.stop()
 	if !strings.Contains(logs, "captured      4") {

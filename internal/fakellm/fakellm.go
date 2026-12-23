@@ -45,6 +45,7 @@ type Request struct {
 	Body                         []byte
 	FirstByteAt                  time.Time // first byte of the body read (or headers, if no body)
 	DoneAt                       time.Time // body fully read
+	EndedAt                      time.Time // the handler returned; zero while it has not
 }
 
 // Server is the fake provider.
@@ -139,8 +140,14 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 
 	s.mu.Lock()
 	s.requests = append(s.requests, rec)
+	index := len(s.requests) - 1
 	respond := s.respond
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.requests[index].EndedAt = time.Now()
+		s.mu.Unlock()
+	}()
 	if respond != nil {
 		if reply := respond(rec); reply != nil {
 			write(w, r, *reply)

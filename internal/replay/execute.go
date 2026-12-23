@@ -36,6 +36,8 @@ const (
 const (
 	StoppedInterrupted = "interrupted"
 	StoppedBudget      = "budget"
+	// StoppedDuration: the run reached its time limit.
+	StoppedDuration = "max_duration"
 	// StoppedServedChanged: the server began serving another model.
 	StoppedServedChanged = "served_changed"
 )
@@ -77,6 +79,17 @@ type Options struct {
 	// MaxCostUSD stops the run once the replies so far have cost this
 	// much. 0 means no cap.
 	MaxCostUSD float64
+	// Free reports a case whose reply costs exactly zero because the
+	// route it is sent through is free. Price is not asked about it.
+	Free func(model.Case) bool
+	// MaxDuration stops the run once it has taken this long: no new case
+	// starts and requests in flight are abandoned, as on an interrupt.
+	// 0 means no limit.
+	MaxDuration time.Duration
+	// Limit names what a case's requests must share, such as its route,
+	// and how many of them may be in flight at once there. A limit of 0,
+	// or a nil Limit, leaves only Concurrency.
+	Limit func(model.Case) (key string, n int)
 
 	// Judge, if set, compares each answer with the captured one as it
 	// arrives and stores the verdict beside it. Its cost counts towards
@@ -138,8 +151,44 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 		spent    float64
 		overCap  bool
 		halted   bool // the target changed under the run
+		timedOut bool // the run reached its time limit
 		progress = Progress{Total: len(o.Cases)}
 	)
+	if o.MaxDuration > 0 {
+		// The limit cancels the run, as an interrupt would: a deadline on
+		// the context would make abandoned requests look like timeouts.
+		limit := time.AfterFunc(o.MaxDuration, func() {
+			mu.Lock()
+			timedOut = true
+			mu.Unlock()
+			cancel()
+		})
+		defer limit.Stop()
+	}
+	// One gate for each key of Limit, made as the keys are met.
+	gates := map[string]chan struct{}{}
+	enter := func(c model.Case) (leave func(), ok bool) {
+		if o.Limit == nil {
+			return func() {}, true
+		}
+		key, n := o.Limit(c)
+		if n < 1 {
+			return func() {}, true
+		}
+		mu.Lock()
+		gate, known := gates[key]
+		if !known {
+			gate = make(chan struct{}, n)
+			gates[key] = gate
+		}
+		mu.Unlock()
+		select {
+		case gate <- struct{}{}:
+			return func() { <-gate }, true
+		case <-run.Done():
+			return nil, false
+		}
+	}
 	// A case that has its answer but no verdict is judged from the stored
 	// answer; it is not sent to the provider again.
 	stored := map[int64]store.Result{}
@@ -202,7 +251,12 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 				}
 				res := j.answer
 				if res == nil {
+					leave, entered := enter(j.c)
+					if !entered {
+						continue // the run stopped while the case waited its turn
+					}
 					fresh, ok := o.replay(run, j.c)
+					leave()
 					if !ok {
 						continue // abandoned: the case stays without a result
 					}
@@ -340,9 +394,14 @@ dispatch:
 	}
 	if owed > 0 {
 		out.Status = store.RunIncomplete
+		mu.Lock()
+		limit := timedOut
+		mu.Unlock()
 		switch {
 		case ctx.Err() != nil:
 			out.Stopped = StoppedInterrupted
+		case limit:
+			out.Stopped = StoppedDuration
 		case halted:
 			out.Stopped = StoppedServedChanged
 		case overCap:
@@ -411,6 +470,11 @@ func (o Options) replay(ctx context.Context, c model.Case) (res store.Result, ok
 		return fail(KindBadResponse, "the provider's reply could not be read: "+err.Error())
 	}
 	res.Status, res.Response, res.Usage, res.Timings = store.ResultOK, resp.Body, usage, answer.Timings
+	if o.Free != nil && o.Free(c) {
+		zero := 0.0
+		res.CostUSD, res.Free = &zero, true
+		return res, true
+	}
 	if o.Price != nil {
 		if cost, known := o.Price(ReplayModel(c, o.Override), usage); known {
 			res.CostUSD = &cost
@@ -437,6 +501,9 @@ type Estimated struct {
 	// model: their cost is not known, which is not the same as nothing.
 	CostUSD float64
 	Priced  int
+	// Free counts the cases, among Priced, that cost nothing because
+	// their route is free.
+	Free    int
 	Unknown map[string]int
 	// NoUsage counts the cases, among Unknown, whose captured response
 	// carried no token counts: their size cannot be estimated at all.
@@ -448,8 +515,24 @@ type Estimated struct {
 // a cache, and writes as many as it did then. A changed prompt or model
 // will move the real figure; this is an order of magnitude, not a quote.
 func Estimate(cases []model.Case, o model.Override, price func(string, model.Usage) (float64, bool)) Estimated {
+	return EstimateWith(cases, o, price, nil)
+}
+
+// EstimateWith is Estimate where some cases go through a free route:
+// those cost exactly zero whatever their model, even when their token
+// counts are unknown, and price is not asked about them.
+func EstimateWith(cases []model.Case, o model.Override, price func(string, model.Usage) (float64, bool), free func(model.Case) bool) Estimated {
 	est := Estimated{Cases: len(cases), Unknown: map[string]int{}}
 	for _, c := range cases {
+		if free != nil && free(c) {
+			est.Priced++
+			est.Free++
+			if !c.Usage.Unknown {
+				est.InputTokens += c.Usage.InputTokens + c.Usage.CacheReadTokens + c.Usage.CacheWriteTokens
+				est.OutputTokens += c.Usage.OutputTokens
+			}
+			continue
+		}
 		if c.Usage.Unknown {
 			est.Unknown[ReplayModel(c, o)]++
 			est.NoUsage++

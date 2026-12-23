@@ -47,7 +47,7 @@ func (a *app) dispatch(cases []model.Case) (dispatch, error) {
 		if t, ok := targets[r.Name]; ok {
 			return t, nil
 		}
-		t := &provider.Target{BaseURL: r.Upstream}
+		t := &provider.Target{BaseURL: r.Upstream, Timeout: r.Timeout}
 		switch r.Auth.Mode {
 		case route.AuthNone:
 			t.NoAuth = true

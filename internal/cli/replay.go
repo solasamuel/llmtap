@@ -137,6 +137,7 @@ pass --baseline to send the cases exactly as they were captured.`,
 	bind(fs, "rps", "replay.rps", "start at most this many requests a second (default: no limit)")
 	bind(fs, "timeout", "replay.timeout", "give up on a request after this long (default 2m)")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "say what would be replayed and what it would cost, and send nothing")
+	bind(fs, "max-duration", "replay.max_duration", "stop once the run has taken this long, such as 8h: no new case starts and requests in flight are abandoned; --resume carries on (default: no limit)")
 	bind(fs, "max-cost", "replay.max_cost_usd", "stop starting new cases once the replies have cost this many `USD` (default: no cap)")
 	fs.BoolVar(&f.allowUnknownCost, "allow-unknown-cost", false, "with --max-cost, replay models that have no price; their replies do not count towards the cap")
 	fs.BoolVar(&f.judge, "judge", false, "compare each answer with the captured one and report regressions; a regression exits 1 (see --fail-on)")
@@ -402,13 +403,17 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 		}
 	}
 	prices := a.prices()
-	est := replay.Estimate(cases, override, prices.Cost)
+	est := replay.EstimateWith(cases, override, prices.Cost, a.freeReplay)
 	judging := estimateJudge(cases, jm, prices, a.cfg.Judge.Votes)
 	if err := a.checkCap(est, judging, f.allowUnknownCost); err != nil {
 		return err
 	}
 	if f.dryRun {
-		printDryRun(a.stdout, cases, override, est, judging)
+		duration, err := a.durationLine(ctx, cases, override)
+		if err != nil {
+			return err
+		}
+		printDryRun(a.stdout, cases, override, est, judging, duration)
 		if len(compat.Skipped) > 0 {
 			fmt.Fprintf(a.stdout, "  %s left out as incompatible with the model: %s\n", plural(len(compat.Skipped), "case"), skippedSummary(compat.Skipped))
 			if !f.adapt {
@@ -449,7 +454,7 @@ func (a *app) replay(ctx context.Context, f replayFlags) error {
 	for i, c := range cases {
 		ids[i] = c.ID
 	}
-	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat}
+	run := store.Run{Override: override, Filter: sel.Filter, CaseIDs: ids, Version: Version, Compat: compat, DispatchOrder: a.dispatchOrder(cases)}
 	if serving != nil {
 		run.TargetIdentity = &serving.identity
 	}
@@ -669,7 +674,7 @@ func (a *app) resume(ctx context.Context, f replayFlags) error {
 		return a.execute(ctx, se)
 	}
 	judging := estimateJudge(append(append([]model.Case(nil), todo...), unjudged...), jm, se.prices, a.cfg.Judge.Votes)
-	if err := a.checkCap(replay.Estimate(todo, run.Override, se.prices.Cost), judging, f.allowUnknownCost); err != nil {
+	if err := a.checkCap(replay.EstimateWith(todo, run.Override, se.prices.Cost, a.freeReplay), judging, f.allowUnknownCost); err != nil {
 		return err
 	}
 	if se.client, se.target, err = a.client(ctx, todo, jm); err != nil {
@@ -738,7 +743,7 @@ func countedNames(counts map[string]int) string {
 const pricingHint = report.PricingHint
 
 // printDryRun says what a replay would do, without doing it.
-func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.Estimated, judging judgeEstimate) {
+func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.Estimated, judging judgeEstimate, duration string) {
 	providers := map[string]int{}
 	for _, c := range cases {
 		providers[c.Provider]++
@@ -750,6 +755,8 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 		fmt.Fprintf(w, "  %s no token counts from capture: %s in neither estimate\n", verbPlural(est.NoUsage, "case has", "cases have"), itOrThem(est.NoUsage)+" "+isOrAre(est.NoUsage))
 	}
 	switch {
+	case est.Free > 0 && est.Free == est.Cases:
+		fmt.Fprintf(w, "  estimated replay cost: %s\n", report.FreeCost)
 	case len(est.Unknown) == 0:
 		fmt.Fprintf(w, "  estimated replay cost: %s (prices as of %s)\n", formatUSD(est.CostUSD), pricing.AsOf)
 	case est.Priced == 0:
@@ -767,6 +774,9 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 		fmt.Fprintf(w, "  estimated judge cost: up to %s (%s to %s; answers identical to the captured ones are not sent)\n",
 			formatUSD(judging.costUSD), plural(judging.calls, "call"), judging.model)
 	}
+	if duration != "" {
+		fmt.Fprintf(w, "  estimated duration: %s\n", duration)
+	}
 	if lines := changeLines(o, cases, nil); len(lines) == 0 {
 		fmt.Fprintln(w, "\nSent as captured: nothing was changed.")
 	} else {
@@ -775,6 +785,26 @@ func printDryRun(w io.Writer, cases []model.Case, o model.Override, est replay.E
 			fmt.Fprintf(w, "  %s\n", line)
 		}
 	}
+}
+
+// durationLine says, for a dry run, how long the replay is expected to
+// take, or "" where the store holds nothing to estimate it from.
+func (a *app) durationLine(ctx context.Context, cases []model.Case, o model.Override) (string, error) {
+	golden, err := a.readGolden(ctx)
+	if err != nil {
+		return "", err
+	}
+	stored, err := golden.ServedTimings(ctx)
+	if cerr := golden.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return "", err
+	}
+	if d, shown := estimateDuration(cases, stored, o.ExpectServed); shown {
+		return d.String(), nil
+	}
+	return "", nil
 }
 
 // execute carries out a run, prints its summary and turns how it ended
@@ -792,6 +822,8 @@ func (a *app) execute(ctx context.Context, se session) error {
 		lead = "interrupted: "
 	case replay.StoppedServedChanged:
 		lead = "the served model changed during the run: "
+	case replay.StoppedDuration:
+		lead = fmt.Sprintf("stopped at the time limit of %s: ", a.cfg.Replay.MaxDuration)
 	case replay.StoppedBudget:
 		lead = fmt.Sprintf("stopped at the cost cap of %s, having spent %s in all: ", formatUSD(se.maxCost), formatUSD(rep.Cost.ReplayUSD+rep.Cost.JudgeUSD))
 	}
@@ -803,7 +835,8 @@ func (a *app) execute(ctx context.Context, se session) error {
 func (a *app) carryOut(ctx context.Context, se session, policy gate.Policy) (report.Report, replay.Outcome, error) {
 	run, runs := se.run, se.runs
 	opts := replay.Options{
-		Cases: se.cases, Override: run.Override, Adapters: adapters(), Client: se.client, Target: se.target, Runs: runs, RunID: run.ID,
+		Free: a.freeReplay, MaxDuration: a.cfg.Replay.MaxDuration, Limit: a.routeLimit(ctx, se.cases),
+		Cases: replay.InOrder(se.cases, run.DispatchOrder), Override: run.Override, Adapters: adapters(), Client: se.client, Target: se.target, Runs: runs, RunID: run.ID,
 		Concurrency: a.cfg.Replay.Concurrency, RPS: a.cfg.Replay.RPS,
 		Price: se.prices.Cost, MaxCostUSD: se.maxCost, Done: se.done, Judged: se.judged,
 		Progress: se.progress, Headers: a.versionHeaders, Caps: a.accepts(), Compat: run.Compat,

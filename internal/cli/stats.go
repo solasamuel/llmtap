@@ -16,6 +16,7 @@ import (
 	"github.com/solasamuel/llmtap/internal/model"
 	"github.com/solasamuel/llmtap/internal/pricing"
 	"github.com/solasamuel/llmtap/internal/replay"
+	"github.com/solasamuel/llmtap/internal/report"
 	"github.com/solasamuel/llmtap/internal/stats"
 	"github.com/solasamuel/llmtap/internal/store"
 )
@@ -81,11 +82,11 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	prices := a.prices()
+	prices, routed := a.prices(), a.routed()
 	samples := make([]stats.Sample, len(metrics))
 	for i, m := range metrics {
 		samples[i] = stats.Sample{Model: m.Model, Stream: m.Stream, LatencyMs: m.LatencyMs, TTFBMs: m.TTFBMs, Usage: m.Usage,
-			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD)}
+			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD), Free: routed.Free(m.Route)}
 	}
 	groups, total := stats.Summarise(samples), stats.Total(samples)
 	if asJSON {
@@ -117,6 +118,9 @@ func (a *app) storeStats(ctx context.Context, asJSON bool) error {
 	}
 	a.statsNotes(a.stdout, total.UnknownCost > total.UnknownUsage)
 	usageNote(a.stdout, total.UnknownUsage)
+	if total.Free > 0 && total.Free < total.Cases {
+		fmt.Fprintf(a.stdout, "%s through a free route: counted at exactly $0.00, with or without token counts.\n", verbPlural(total.Free, "call went", "calls went"))
+	}
 	return nil
 }
 
@@ -153,6 +157,8 @@ func groupCost(g stats.Group) string {
 	switch {
 	case g.Cases == 0:
 		return "-"
+	case g.Free == g.Cases:
+		return report.FreeCost
 	case g.UnknownCost == g.Cases:
 		return "unknown"
 	case g.UnknownCost > 0:
@@ -222,7 +228,7 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 
 	// A case is compared only if the run has an answer for it and it is
 	// still in the golden store: both columns then cover the same cases.
-	prices := a.prices()
+	prices, routed := a.prices(), a.routed()
 	type pair struct{ model, replayed string }
 	before, after := map[pair][]stats.Sample{}, map[pair][]stats.Sample{}
 	var order []pair
@@ -238,8 +244,8 @@ func (a *app) runStats(ctx context.Context, id string, asJSON bool) error {
 			order = append(order, key)
 		}
 		before[key] = append(before[key], stats.Sample{Model: m.Model, Stream: m.Stream, LatencyMs: m.LatencyMs, TTFBMs: m.TTFBMs, Usage: m.Usage,
-			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD)})
-		after[key] = append(after[key], stats.Sample{Model: key.replayed, LatencyMs: res.LatencyMs, Usage: res.Usage, CostUSD: res.CostUSD})
+			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD), Free: routed.Free(m.Route)})
+		after[key] = append(after[key], stats.Sample{Model: key.replayed, LatencyMs: res.LatencyMs, Usage: res.Usage, CostUSD: res.CostUSD, Free: res.Free})
 	}
 	rows := []comparison{}
 	var allBefore, allAfter []stats.Sample

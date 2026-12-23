@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/solasamuel/llmtap/internal/model"
 )
@@ -74,6 +75,15 @@ type Route struct {
 	// HashModelFile adds the SHA-256 of the model file to the identity of
 	// a llama-server route.
 	HashModelFile bool
+	// Free prices every token of the route's cases, replies and judge
+	// calls at exactly zero.
+	Free bool
+	// Timeout bounds each attempt of a replay or judge call on the route.
+	// 0: the replay timeout.
+	Timeout time.Duration
+	// Concurrency is how many requests a replay keeps in flight on the
+	// route. 0: the replay concurrency.
+	Concurrency int
 }
 
 // The kinds of server a route can lead to.
@@ -148,6 +158,12 @@ func New(routes []Route) (*Table, error) {
 		case KindGeneric, KindLlamaServer:
 		default:
 			return nil, &FieldError{field("kind"), fmt.Sprintf("%q must be %s or %s", r.Kind, KindGeneric, KindLlamaServer)}
+		}
+		switch {
+		case r.Timeout < 0:
+			return nil, &FieldError{field("timeout"), "must be 0 or more"}
+		case r.Concurrency < 0:
+			return nil, &FieldError{field("concurrency"), "must be 0 or more"}
 		}
 		if r.HashModelFile && r.Kind != KindLlamaServer {
 			return nil, &FieldError{field("identity.gguf_sha256"), "needs kind: " + KindLlamaServer}
