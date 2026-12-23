@@ -11,7 +11,8 @@ import (
 // Conversations groups cases that are turns of one conversation. An agent
 // sends, at every step, the whole conversation so far; so one case is a
 // later turn of another when its messages begin with all of the other's,
-// under the same provider and system prompt.
+// under the same provider and system prompt, from the same agent and
+// through the same route.
 //
 // Each group is in turn order, shortest request first, and the groups
 // are ordered by their first case. A case that extends no other and is
@@ -79,15 +80,18 @@ func LastTurns(cases []model.Case) []model.Case {
 // most directly: the one with the longest run of messages that is a
 // proper prefix of its own. -1 means none.
 //
-// A conversation is named by a running hash: of the provider and system
-// prompt, then of each message in turn. Two requests with the same hash
+// A conversation is named by a running hash: of the provider, the agent,
+// the route and the system prompt, then of each message in turn. Two requests with the same hash
 // after n messages agree on those n.
 func parents(cases []model.Case) []int {
 	type hash = [sha256.Size]byte
 	whole := map[hash]int{} // the hash of a case's whole conversation → the case
 	chains := make([][]hash, len(cases))
 	for i, c := range cases {
-		h := sha256.Sum256([]byte(c.Provider + "\x00" + c.Canonical.SystemText()))
+		// The agent and the route are part of the name: two agents, or
+		// one agent on two routes, saying the same things are having two
+		// conversations.
+		h := sha256.Sum256([]byte(c.Provider + "\x00" + c.Agent + "\x00" + c.RouteName() + "\x00" + c.Canonical.SystemText()))
 		chain := make([]hash, 0, len(c.Canonical.Messages))
 		for _, m := range c.Canonical.Messages {
 			raw, _ := json.Marshal(m)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strconv"
 	"text/tabwriter"
 	"time"
@@ -30,6 +31,7 @@ func (a *app) statsCmd() *cobra.Command {
 		asJSON  bool
 		runID   string
 		filters []string
+		by      string
 	)
 	cmd := &cobra.Command{
 		Use:   "stats",
@@ -52,18 +54,25 @@ for both where there are timings; nothing is gated on it.
 			if err := applyFilters(&f, filters, time.Now()); err != nil {
 				return err
 			}
+			if by != "" && by != "agent" {
+				return exit.Usagef("--by: %q is not a grouping; use agent", by)
+			}
+			if runID != "" && by != "" {
+				return exit.Usagef("--by groups the cases of the store; --run compares the cases of a run")
+			}
 			if runID != "" {
 				if len(filters) > 0 {
 					return exit.Usagef("--filter selects cases of the store; --run compares the cases of a run, all of them")
 				}
 				return a.runStats(cmd.Context(), runID, asJSON)
 			}
-			return a.storeStats(cmd.Context(), f, len(filters) > 0, asJSON)
+			return a.storeStats(cmd.Context(), f, len(filters) > 0, by == "agent", asJSON)
 		}),
 	}
 	bind(cmd.Flags(), "store", "store", "golden store to read")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print JSON")
 	filterFlag(cmd.Flags(), &filters)
+	cmd.Flags().StringVar(&by, "by", "", "group the statistics: `agent` prints the per-model rows once for each agent")
 	cmd.Flags().StringVar(&runID, "run", "", "compare the cases of run `RUN_ID` with their replayed answers")
 	return cmd
 }
@@ -82,7 +91,74 @@ func priced(prices pricing.Table, name string, u model.Usage, stored *float64) *
 	return nil
 }
 
-func (a *app) storeStats(ctx context.Context, f store.Filter, filtered, asJSON bool) error {
+// storeSummary is the statistics of a set of cases: a row per model, a
+// total, and throughput where the cases carry timings.
+type storeSummary struct {
+	Models     []stats.Group      `json:"models"`
+	Total      stats.Group        `json:"total"`
+	Throughput []servedThroughput `json:"throughput"`
+}
+
+// agentSummary is storeSummary for one agent's cases.
+type agentSummary struct {
+	Agent string `json:"agent"` // "" for the cases without a label
+	storeSummary
+}
+
+func (a *app) summarise(metrics []store.Metric) storeSummary {
+	prices, routed := a.prices(), a.routed()
+	samples := make([]stats.Sample, len(metrics))
+	for i, m := range metrics {
+		samples[i] = stats.Sample{Model: m.Model, Stream: m.Stream, LatencyMs: m.LatencyMs, TTFBMs: m.TTFBMs, Usage: m.Usage,
+			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD), Free: routed.Free(m.Route)}
+	}
+	return storeSummary{Models: stats.Summarise(samples), Total: stats.Total(samples), Throughput: throughputByServed(metrics)}
+}
+
+// print writes the summary as the table of `llmtap stats`.
+func (s storeSummary) print(w io.Writer) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "MODEL\tCASES\tINPUT\tOUTPUT\tCOST\tP50\tP95\tSTREAMS\tTTFB P50\tTTFB P95")
+	row := func(name string, g stats.Group) {
+		ttfb50, ttfb95 := "-", "-"
+		if g.Streams > 0 {
+			ttfb50, ttfb95 = ms(g.TTFBP50Ms), ms(g.TTFBP95Ms)
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", name, g.Cases, groupTokens(g, g.InputTokens), groupTokens(g, g.OutputTokens),
+			groupCost(g), ms(g.LatencyP50Ms), ms(g.LatencyP95Ms), g.Streams, ttfb50, ttfb95)
+	}
+	for _, g := range s.Models {
+		row(g.Model, g)
+	}
+	row("total", s.Total)
+	return tw.Flush()
+}
+
+// byAgent splits metrics by agent: labelled agents by name, then the
+// cases without a label.
+func (a *app) byAgent(metrics []store.Metric) []agentSummary {
+	grouped := map[string][]store.Metric{}
+	for _, m := range metrics {
+		grouped[m.Agent] = append(grouped[m.Agent], m)
+	}
+	names := make([]string, 0, len(grouped))
+	for name := range grouped {
+		names = append(names, name)
+	}
+	sort.Slice(names, func(i, j int) bool {
+		if (names[i] == "") != (names[j] == "") {
+			return names[j] == ""
+		}
+		return names[i] < names[j]
+	})
+	out := make([]agentSummary, len(names))
+	for i, name := range names {
+		out[i] = agentSummary{Agent: name, storeSummary: a.summarise(grouped[name])}
+	}
+	return out
+}
+
+func (a *app) storeStats(ctx context.Context, f store.Filter, filtered, byAgent, asJSON bool) error {
 	golden, err := a.readGolden(ctx)
 	if err != nil {
 		return err
@@ -94,52 +170,52 @@ func (a *app) storeStats(ctx context.Context, f store.Filter, filtered, asJSON b
 	if err != nil {
 		return err
 	}
-	prices, routed := a.prices(), a.routed()
-	samples := make([]stats.Sample, len(metrics))
-	for i, m := range metrics {
-		samples[i] = stats.Sample{Model: m.Model, Stream: m.Stream, LatencyMs: m.LatencyMs, TTFBMs: m.TTFBMs, Usage: m.Usage,
-			CostUSD: priced(prices, m.Model, m.Usage, m.CostUSD), Free: routed.Free(m.Route)}
+	all := a.summarise(metrics)
+	var agents []agentSummary
+	if byAgent {
+		agents = a.byAgent(metrics)
 	}
-	groups, total := stats.Summarise(samples), stats.Total(samples)
-	throughput := throughputByServed(metrics)
-	if asJSON {
+	switch {
+	case asJSON && byAgent:
 		return printJSON(a.stdout, struct {
-			Models     []stats.Group      `json:"models"`
-			Total      stats.Group        `json:"total"`
-			Throughput []servedThroughput `json:"throughput"`
-		}{groups, total, throughput})
-	}
-	if len(samples) == 0 {
-		if filtered {
-			fmt.Fprintf(a.stdout, "No cases in %s match.\n", a.cfg.Store)
-			return nil
-		}
+			storeSummary
+			Agents []agentSummary `json:"agents"`
+		}{all, agents})
+	case asJSON:
+		return printJSON(a.stdout, all)
+	case len(metrics) == 0 && filtered:
+		fmt.Fprintf(a.stdout, "No cases in %s match.\n", a.cfg.Store)
+		return nil
+	case len(metrics) == 0:
 		fmt.Fprintf(a.stdout, "No cases in %s.\n", a.cfg.Store)
 		return nil
 	}
-	tw := tabwriter.NewWriter(a.stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "MODEL\tCASES\tINPUT\tOUTPUT\tCOST\tP50\tP95\tSTREAMS\tTTFB P50\tTTFB P95")
-	row := func(name string, g stats.Group) {
-		ttfb50, ttfb95 := "-", "-"
-		if g.Streams > 0 {
-			ttfb50, ttfb95 = ms(g.TTFBP50Ms), ms(g.TTFBP95Ms)
+	if byAgent {
+		// Each agent's block is the whole of stats for its cases: the
+		// table, then throughput where its cases carry timings.
+		for _, s := range agents {
+			fmt.Fprintf(a.stdout, "Agent %s\n", report.AgentName(s.Agent))
+			if err := s.print(a.stdout); err != nil {
+				return err
+			}
+			if err := printThroughput(a.stdout, s.Throughput); err != nil {
+				return err
+			}
+			fmt.Fprintln(a.stdout)
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%d\t%s\t%s\n", name, g.Cases, groupTokens(g, g.InputTokens), groupTokens(g, g.OutputTokens),
-			groupCost(g), ms(g.LatencyP50Ms), ms(g.LatencyP95Ms), g.Streams, ttfb50, ttfb95)
-	}
-	for _, g := range groups {
-		row(g.Model, g)
-	}
-	row("total", total)
-	if err := tw.Flush(); err != nil {
+	} else if err := all.print(a.stdout); err != nil {
 		return err
 	}
+	total := all.Total
 	a.statsNotes(a.stdout, total.UnknownCost > total.UnknownUsage)
 	usageNote(a.stdout, total.UnknownUsage)
 	if total.Free > 0 && total.Free < total.Cases {
 		fmt.Fprintf(a.stdout, "%s through a free route: counted at exactly $0.00, with or without token counts.\n", verbPlural(total.Free, "call went", "calls went"))
 	}
-	return printThroughput(a.stdout, throughput)
+	if byAgent {
+		return nil
+	}
+	return printThroughput(a.stdout, all.Throughput)
 }
 
 // usageNote explains the marks left by calls that carried no usage.

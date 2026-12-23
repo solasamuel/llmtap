@@ -77,6 +77,7 @@ type ReplayInput struct {
 	Model       string  `json:"model,omitempty" jsonschema:"also replay on this model instead of the captured one"`
 	PromptID    string  `json:"prompt_id,omitempty" jsonschema:"only cases whose captured system prompt has this fingerprint; needed with prompt when the store holds more than one system prompt"`
 	Filter      *Filter `json:"filter,omitempty" jsonschema:"only matching cases"`
+	Agent       string  `json:"agent,omitempty" jsonschema:"only cases captured from this agent label (see the agent of each case in the cases tool); use it to check a change to one agent's prompt on that agent's traffic alone"`
 	Limit       int     `json:"limit,omitempty" jsonschema:"replay at most this many cases; default 25, and the server may lower it"`
 }
 
@@ -135,6 +136,7 @@ type CasesInput struct {
 	Model    string `json:"model,omitempty" jsonschema:"only cases captured on this model, exact id"`
 	PromptID string `json:"prompt_id,omitempty" jsonschema:"only cases whose system prompt has this fingerprint"`
 	Text     string `json:"text,omitempty" jsonschema:"only cases where this text was said, by anyone; case-insensitive"`
+	Agent    string `json:"agent,omitempty" jsonschema:"only cases captured from this agent label, exact"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"return at most this many cases; default 10, at most 50"`
 }
 
@@ -152,6 +154,7 @@ type Case struct {
 	Provider   string    `json:"provider"`
 	Model      string    `json:"model"`
 	PromptID   string    `json:"prompt_id" jsonschema:"fingerprint of the system prompt"`
+	Agent      string    `json:"agent,omitempty" jsonschema:"the agent label the case was captured with, if any"`
 	Tags       []string  `json:"tags,omitempty"`
 	System     string    `json:"system,omitempty" jsonschema:"the system prompt"`
 	Messages   []Message `json:"messages" jsonschema:"the conversation that was sent"`

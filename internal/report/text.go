@@ -267,6 +267,12 @@ func Text(w io.Writer, r Report, o TextOptions) {
 		}
 		fmt.Fprintf(w, " (judge %s, prompt %s)\n", r.Run.JudgeModel, r.Run.JudgePromptHash)
 	}
+	if len(r.Agents) > 0 {
+		fmt.Fprintln(w, "  by agent:")
+		for _, a := range r.Agents {
+			fmt.Fprintf(w, "    %s: %s\n", printable(AgentName(a.Agent)), agentLine(a.Counts, r.Run.Judged))
+		}
+	}
 	if cost := r.ReplayCost(); cost != "" {
 		if r.Run.Judged {
 			fmt.Fprintf(w, "  cost: replay %s, judge %s\n", cost, r.JudgeCost())
@@ -494,4 +500,20 @@ func throughputLines(t *stats.ThroughputComparison) []string {
 		lines = append(lines, "throughput, replayed against captured: "+strings.Join(ratios, ", ")+" (not gated)")
 	}
 	return lines
+}
+
+// agentLine is one agent's counts on one line.
+func agentLine(n Counts, judged bool) string {
+	line := fmt.Sprintf("%s, %d replayed, %d failed", Plural(n.Cases, "case"), n.Replayed, n.ReplayErrors)
+	if n.NotAttempted > 0 {
+		line += fmt.Sprintf(", %d not attempted", n.NotAttempted)
+	}
+	if !judged {
+		return line
+	}
+	line += fmt.Sprintf("; %d equivalent, %d improved, %d regressed, %s", n.Equivalent, n.Improved, n.Regressed, Plural(n.JudgeErrors, "judge error"))
+	if n.NotJudged > 0 {
+		line += fmt.Sprintf(", %d not judged yet", n.NotJudged)
+	}
+	return line
 }

@@ -23,6 +23,7 @@ type Metric struct {
 	// the model it was serving; nil when the case has none.
 	Timings *model.Timings
 	Served  *model.ServedModel
+	Agent   string // the agent label, or ""
 }
 
 // Metrics returns the figures of the cases the filter selects, ordered by
@@ -35,7 +36,7 @@ func (g *Golden) Metrics(ctx context.Context, f Filter) ([]Metric, error) {
 	}
 	rows, err := g.db.r.QueryContext(ctx, `SELECT id, model, stream, latency_ms, ttfb_ms,
   input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, route, timings,
-  (`+servedJSON+` WHERE s.id = cases.served_model) FROM cases`+where+" ORDER BY id", args...)
+  (`+servedJSON+` WHERE s.id = cases.served_model), agent FROM cases`+where+" ORDER BY id", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +49,7 @@ func (g *Golden) Metrics(ctx context.Context, f Filter) ([]Metric, error) {
 			usage           usageColumns
 			timings, served sql.NullString
 		)
-		if err := rows.Scan(append(append([]any{&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs}, usage.dest()...), &cost, &m.Route, &timings, &served)...); err != nil {
+		if err := rows.Scan(append(append([]any{&m.ID, &m.Model, &m.Stream, &m.LatencyMs, &m.TTFBMs}, usage.dest()...), &cost, &m.Route, &timings, &served, &m.Agent)...); err != nil {
 			return nil, err
 		}
 		if m.Timings, err = scanTimings(timings); err != nil {

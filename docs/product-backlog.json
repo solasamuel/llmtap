@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 57,
+      "done": 58,
       "in_progress": 5,
-      "todo": 19
+      "todo": 18
     },
-    "hours_done": 220.0,
+    "hours_done": 225.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -5011,7 +5011,7 @@
           "description": "Agent loops produce long, growing conversations, and a change to one hat's prompt or skill should be judged on that hat's traffic. F11.7 already groups successive turns by request prefix; this feature makes that grouping respect agents and routes, and adds per-agent statistics, per-agent verdict counts and the agent argument on the MCP tools. Selecting one agent's cases is F15.1's filter; nothing else is needed to gate one agent alone.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F15.1",
@@ -5049,35 +5049,35 @@
               "title": "Grouping key extended with agent and route",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.2.2",
               "title": "stats --by agent",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.2.3",
               "title": "Per-agent verdict counts in the report and the JSON report",
               "estimate_hours": 1.0,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.2.4",
               "title": "End-to-end test of a one-agent gate",
               "estimate_hours": 1.0,
               "type": "test",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T15.2.5",
               "title": "agent argument on the MCP tools",
               "estimate_hours": 0.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -5085,7 +5085,8 @@
             "TC-270",
             "TC-271",
             "TC-272"
-          ]
+          ],
+          "status_note": "Done. The report's per-agent counts appear only when a run's cases come from more than one agent (cases without a label count as one). stats --by agent adds an agents array to --json beside the unchanged models/total/throughput."
         },
         {
           "id": "F15.3",
