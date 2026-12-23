@@ -193,6 +193,10 @@ type Usage struct {
 	// Fast: the provider ran the request in its fast mode, at that
 	// mode's price.
 	Fast bool `json:"fast,omitempty"`
+	// Unknown: the response carried no usage, so the counts above are not
+	// known. They are zero in memory and must not be read as zero tokens:
+	// such a call has no cost, and JSON writes its counts as null.
+	Unknown bool `json:"-"`
 }
 
 // SystemText is the text of the system prompt, one line per text block.

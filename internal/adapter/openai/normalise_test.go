@@ -195,7 +195,7 @@ func TestUsage(t *testing.T) {
 		`{"prompt_tokens":10,"completion_tokens":0,"prompt_tokens_details":null}`:                   {InputTokens: 10},
 		// A server that reports more cached tokens than prompt tokens is wrong; never go negative.
 		`{"prompt_tokens":5,"completion_tokens":1,"prompt_tokens_details":{"cached_tokens":9}}`: {InputTokens: 0, OutputTokens: 1, CacheReadTokens: 9},
-		`null`: {},
+		`null`: {Unknown: true}, // no usage: unknown, not zero (F3.7)
 	} {
 		_, u, err := Adapter{}.ParseResponse([]byte(`{"choices":[{"message":{"content":"x"},"finish_reason":"stop"}],"usage":` + resp + `}`))
 		if err != nil || u != want {

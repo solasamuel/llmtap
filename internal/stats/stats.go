@@ -43,22 +43,29 @@ type Group struct {
 	CacheWriteTokens int64   `json:"cache_write_tokens"`
 	CostUSD          float64 `json:"cost_usd"`     // of the samples that have a cost
 	UnknownCost      int     `json:"unknown_cost"` // samples that have none
-	LatencyP50Ms     int64   `json:"latency_p50_ms"`
-	LatencyP95Ms     int64   `json:"latency_p95_ms"`
-	Streams          int     `json:"streams"`
-	TTFBP50Ms        int64   `json:"ttfb_p50_ms"` // over the streams; 0 when there are none
-	TTFBP95Ms        int64   `json:"ttfb_p95_ms"`
+	// UnknownUsage counts the samples whose response carried no token
+	// counts. They are in none of the token sums, and have no cost.
+	UnknownUsage int   `json:"unknown_usage"`
+	LatencyP50Ms int64 `json:"latency_p50_ms"`
+	LatencyP95Ms int64 `json:"latency_p95_ms"`
+	Streams      int   `json:"streams"`
+	TTFBP50Ms    int64 `json:"ttfb_p50_ms"` // over the streams; 0 when there are none
+	TTFBP95Ms    int64 `json:"ttfb_p95_ms"`
 }
 
 func summarise(name string, samples []Sample) Group {
 	g := Group{Model: name, Cases: len(samples)}
 	var latency, ttfb []int64
 	for _, s := range samples {
-		g.InputTokens += s.Usage.InputTokens
-		g.OutputTokens += s.Usage.OutputTokens
-		g.CacheReadTokens += s.Usage.CacheReadTokens
-		g.CacheWriteTokens += s.Usage.CacheWriteTokens
-		if s.CostUSD != nil {
+		if s.Usage.Unknown {
+			g.UnknownUsage++
+		} else {
+			g.InputTokens += s.Usage.InputTokens
+			g.OutputTokens += s.Usage.OutputTokens
+			g.CacheReadTokens += s.Usage.CacheReadTokens
+			g.CacheWriteTokens += s.Usage.CacheWriteTokens
+		}
+		if s.CostUSD != nil && !s.Usage.Unknown {
 			g.CostUSD += *s.CostUSD
 		} else {
 			g.UnknownCost++

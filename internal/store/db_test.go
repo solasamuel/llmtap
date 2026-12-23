@@ -61,7 +61,7 @@ func TestOpenCreatesSchemaWithPragmas(t *testing.T) {
 			t.Errorf("PRAGMA %s = %s, want %s", name, got, want)
 		}
 	}
-	if got, want := pragma(t, g, "user_version"), "1"; got != want {
+	if got, want := pragma(t, g, "user_version"), "2"; got != want {
 		t.Errorf("user_version = %s, want %s", got, want)
 	}
 	if v, err := g.SchemaVersion(ctx); err != nil || v != len(goldenSchema.migrations) {

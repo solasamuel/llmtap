@@ -188,10 +188,15 @@ func TestUsageIncludesCacheTokens(t *testing.T) {
 	if want := (model.Usage{InputTokens: 11, OutputTokens: 22, CacheWriteTokens: 33, CacheReadTokens: 44}); u != want {
 		t.Errorf("usage = %+v, want %+v", u, want)
 	}
-	// A response with no usage, or null counts, is zero and not an error.
-	for _, resp := range []string{`{"content":[]}`, `{"content":[],"usage":null}`, `{"content":[],"usage":{"input_tokens":null}}`} {
-		if _, u, err := (Adapter{}).ParseResponse([]byte(resp)); err != nil || u != (model.Usage{}) {
-			t.Errorf("%s: usage %+v, err %v", resp, u, err)
+	// A response with no usage is not an error, and its counts are unknown,
+	// not zero (F3.7). A usage object with a null count has that count at zero.
+	for resp, want := range map[string]model.Usage{
+		`{"content":[]}`:                               {Unknown: true},
+		`{"content":[],"usage":null}`:                  {Unknown: true},
+		`{"content":[],"usage":{"input_tokens":null}}`: {},
+	} {
+		if _, u, err := (Adapter{}).ParseResponse([]byte(resp)); err != nil || u != want {
+			t.Errorf("%s: usage %+v, err %v; want %+v", resp, u, err, want)
 		}
 	}
 }

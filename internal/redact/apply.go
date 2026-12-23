@@ -85,7 +85,13 @@ func (e *Engine) Apply(c model.Case) (Redacted, error) {
 	out := c // capture metadata: id, time, provider, stream flag, timings, cost
 	out.Request, out.Response = bytes.Clone(req), bytes.Clone(resp)
 	out.Model, out.Params = derived.Model, derived.Params
-	out.Canonical, out.Output, out.Usage = derived.Canonical, derived.Output, derived.Usage
+	out.Canonical, out.Output = derived.Canonical, derived.Output
+	// Token counts are numbers, not captured text. They come from the
+	// response; when it carries none, counts the case already has (an
+	// exported case from before counts could be unknown) are kept.
+	if !derived.Usage.Unknown || c.Usage.Unknown {
+		out.Usage = derived.Usage
+	}
 	// Where the request was sent is not in its body, so deriving the view
 	// again cannot recover it. It is a platform name, never captured text.
 	out.Canonical.Platform = c.Canonical.Platform

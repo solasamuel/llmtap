@@ -411,6 +411,9 @@ type Estimated struct {
 	CostUSD float64
 	Priced  int
 	Unknown map[string]int
+	// NoUsage counts the cases, among Unknown, whose captured response
+	// carried no token counts: their size cannot be estimated at all.
+	NoUsage int
 }
 
 // Estimate sizes a replay without sending anything. It assumes each
@@ -420,6 +423,11 @@ type Estimated struct {
 func Estimate(cases []model.Case, o model.Override, price func(string, model.Usage) (float64, bool)) Estimated {
 	est := Estimated{Cases: len(cases), Unknown: map[string]int{}}
 	for _, c := range cases {
+		if c.Usage.Unknown {
+			est.Unknown[ReplayModel(c, o)]++
+			est.NoUsage++
+			continue
+		}
 		u := model.Usage{
 			InputTokens:  c.Usage.InputTokens + c.Usage.CacheReadTokens + c.Usage.CacheWriteTokens,
 			OutputTokens: c.Usage.OutputTokens,
