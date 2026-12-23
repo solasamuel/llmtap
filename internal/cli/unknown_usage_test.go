@@ -35,6 +35,7 @@ func noUsageSession(t *testing.T) (store, cfg string) {
 		return &fakellm.Response{Body: fakellm.OpenAIChat("Order 7 has shipped.")}
 	})
 	platformPost(t, r, "/v1/chat/completions", `{"model":"local-model","stream":true,"messages":[{"role":"user","content":"Streamed, no usage"}]}`, nil)
+	r.settle(1)
 	platformPost(t, r, "/v1/chat/completions", `{"model":"local-model","messages":[{"role":"user","content":"Plain, with usage"}]}`, nil)
 	if log := r.stop(); !strings.Contains(log, "captured      2") {
 		t.Fatalf("capture summary:\n%s", log)

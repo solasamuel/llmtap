@@ -74,10 +74,13 @@ func platformSession(t *testing.T) (*recording, string) {
 		return `{"anthropic_version":"` + version + `","max_tokens":64,"system":"You track orders.","messages":[{"role":"user","content":"` + q + `"}]}`
 	}
 	platformPost(t, r, "/model/"+bedrockID+"/invoke", body("bedrock-2023-05-31", "Where is order 7?"), aws)
+	r.settle(1)
 	platformPost(t, r, "/model/"+bedrockID+"/invoke-with-response-stream", body("bedrock-2023-05-31", "Stream: where is order 7?"), aws)
+	r.settle(2)
 	platformPost(t, r, "/model/"+bedrockID+"/invoke-with-response-stream", body("bedrock-2023-05-31", "unknown framing"), aws)
 	vertex := "/v1/projects/p-1/locations/global/publishers/anthropic/models/claude-opus-5-5"
 	platformPost(t, r, vertex+":rawPredict", body("vertex-2023-10-16", "Vertex: where is order 7?"), gcp)
+	r.settle(3)
 	platformPost(t, r, vertex+":streamRawPredict", body("vertex-2023-10-16", "Vertex stream: where is order 7?"), gcp)
 	return r, r.stop()
 }
