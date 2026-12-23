@@ -246,13 +246,13 @@ func TestDefaultJudgeDiffersFromGenerationModel(t *testing.T) {
 
 func TestParseModel(t *testing.T) {
 	for in, want := range map[string]Model{
-		"claude-haiku-5-5":           {"anthropic", "claude-haiku-5-5"},
-		"anthropic: claude-opus-5-5": {"anthropic", "claude-opus-5-5"},
-		"gpt-4o-mini":                {"openai", "gpt-4o-mini"},
-		"o3":                         {"openai", "o3"},
-		"chatgpt-4o-latest":          {"openai", "chatgpt-4o-latest"},
-		"OpenAI:my-finetune:v2":      {"openai", "my-finetune:v2"},
-		"anthropic:some-gateway-id":  {"anthropic", "some-gateway-id"},
+		"claude-haiku-5-5":           {Provider: "anthropic", Name: "claude-haiku-5-5"},
+		"anthropic: claude-opus-5-5": {Provider: "anthropic", Name: "claude-opus-5-5"},
+		"gpt-4o-mini":                {Provider: "openai", Name: "gpt-4o-mini"},
+		"o3":                         {Provider: "openai", Name: "o3"},
+		"chatgpt-4o-latest":          {Provider: "openai", Name: "chatgpt-4o-latest"},
+		"OpenAI:my-finetune:v2":      {Provider: "openai", Name: "my-finetune:v2"},
+		"anthropic:some-gateway-id":  {Provider: "anthropic", Name: "some-gateway-id"},
 	} {
 		if got, err := ParseModel(in); err != nil || got != want {
 			t.Errorf("ParseModel(%q) = %v, %v; want %v", in, got, err, want)
@@ -263,7 +263,7 @@ func TestParseModel(t *testing.T) {
 			t.Errorf("ParseModel(%q) = %v, want an error", bad, got)
 		}
 	}
-	if s := (Model{"openai", "gpt-4o"}).String(); s != "openai:gpt-4o" {
+	if s := (Model{Provider: "openai", Name: "gpt-4o"}).String(); s != "openai:gpt-4o" {
 		t.Errorf("String() = %q", s)
 	}
 }
@@ -272,7 +272,7 @@ func TestParseModel(t *testing.T) {
 // schema through structured output, and no parameter a current model
 // rejects (AC7.1.2).
 func TestJudgeRequestShape(t *testing.T) {
-	req, err := BuildRequest(Model{"anthropic", "claude-haiku-5-5"}, "PROMPT", true)
+	req, err := BuildRequest(Model{Provider: "anthropic", Name: "claude-haiku-5-5"}, "PROMPT", true)
 	if err != nil || req.Endpoint != "/v1/messages" {
 		t.Fatalf("%+v, %v", req, err)
 	}
@@ -318,12 +318,12 @@ func TestJudgeRequestShape(t *testing.T) {
 		t.Errorf("prefill or numeric bounds: %s", req.Body)
 	}
 	// A judge the user chose is not sent a setting it may not know.
-	other, _ := BuildRequest(Model{"anthropic", "claude-haiku-4-5"}, "P", true)
+	other, _ := BuildRequest(Model{Provider: "anthropic", Name: "claude-haiku-4-5"}, "P", true)
 	if strings.Contains(string(other.Body), "effort") {
 		t.Errorf("effort sent to a model not known to take it: %s", other.Body)
 	}
 
-	req, err = BuildRequest(Model{"openai", "gpt-4o-mini"}, "PROMPT", true)
+	req, err = BuildRequest(Model{Provider: "openai", Name: "gpt-4o-mini"}, "PROMPT", true)
 	if err != nil || req.Endpoint != "/v1/chat/completions" {
 		t.Fatalf("%+v, %v", req, err)
 	}
@@ -345,10 +345,10 @@ func TestJudgeRequestShape(t *testing.T) {
 	if o.Model != "gpt-4o-mini" || o.Temperature == nil || *o.Temperature != 0 || o.Format.Type != "json_schema" || !o.Format.Schema.Strict || o.Format.Schema.Name == "" || !json.Valid(o.Format.Schema.Schema) {
 		t.Errorf("openai request: %s", req.Body)
 	}
-	if req, _ = BuildRequest(Model{"openai", "o3"}, "P", false); strings.Contains(string(req.Body), "temperature") {
+	if req, _ = BuildRequest(Model{Provider: "openai", Name: "o3"}, "P", false); strings.Contains(string(req.Body), "temperature") {
 		t.Errorf("temperature sent when not asked for: %s", req.Body)
 	}
-	if _, err := BuildRequest(Model{"acme", "m"}, "P", true); err == nil {
+	if _, err := BuildRequest(Model{Provider: "acme", Name: "m"}, "P", true); err == nil {
 		t.Error("an unknown provider was given a request")
 	}
 }

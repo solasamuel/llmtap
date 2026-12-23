@@ -331,6 +331,20 @@ A free route's zero belongs to the route: the same model id on another route is 
 
 **Speed as a result.** On a CPU the question after "is the answer still right" is "how long did the prompt take". Where the server reported timings, `llmtap stats` adds a table with, for each model and served identity, the prefill and decode rates in tokens a second (the median, and the slowest 5% of calls as `P95`: 95% of the calls were at least that fast) and the share of prompt tokens the server took from its prompt cache. `llmtap stats --run RUN_ID` and the run report set the captured rates beside the replayed ones with their ratio, and the JSON report carries them in a `throughput` object (described in the report schema; the schema version is unchanged). Throughput is reported only: no exit code depends on it. Like everything in `stats`, it is read from stored figures, never from a request or a response.
 
+**A judge on the same box.** `--judge-model route:NAME` (or `route:NAME/MODEL` where the server behind the route serves several) judges through a configured route, with the route's credential, or none when its `auth` is `none`. The judge is asked for the verdict through `response_format` with the verdict schema, which llama-server enforces by grammar; llmtap still checks the outcome and the score itself. On a route marked `price: free` its calls cost exactly zero. Three limits of a small machine are dealt with openly:
+
+```yaml
+judge:
+  model: route:local
+  budget_tokens: 3000   # scale the judge prompt down to fit a small context; 0: the usual budgets
+  min_agreement: 12     # judge-check pairs out of 14 that --strict-judge requires
+```
+
+- *Memory.* A machine that holds one model at a time cannot replay under one and judge with another in the same run. `llmtap replay` without `--judge` stores the answers; load the judge, then `llmtap judge RUN_ID --judge-model route:local` judges the answers that have no verdict. It takes `--dry-run`, `--max-cost` and the gate flags, exits as `replay --judge` would, replays nothing, and can be run again after an interrupt or a cost cap. A run keeps one judge: a run already judged by another is refused.
+- *Context.* The usual judge prompt can reach about 14,000 tokens. Before the first judge call the largest judge prompt of the run is compared with the context size the judge's llama-server reports, leaving room for the verdict; one that cannot fit is refused (exit 2) with both numbers, and nothing is sent. `judge.budget_tokens` scales the budgets of the prompt's sections down in proportion.
+- *Quality.* A small model is a weak judge. `llmtap judge-check --judge-model route:local` records how many of the labelled pairs the judge agreed on, by judge and version of the judge prompt; for a judge on a route the judge is the route together with the model it is serving. A run with such a judge prints the last agreement recorded (`11/14`) or that it was never measured, and `--strict-judge` refuses a judge that was never measured, one below `judge.min_agreement`, and one that is the model under test.
+
+
 A request to `/local/v1/chat/completions` goes to the first server as `/v1/chat/completions`. Only the path chooses the route: the table is read at start-up, no header can change it, and a path that matches no route gets a 404 and is forwarded nowhere. Each case records its route (`llmtap cases show` prints it), and `llmtap replay` sends it back there with that route's credential: none, the named environment variable, or, with no `auth`, whatever the provider's own rules find. `--route NAME` sends every selected case through one route instead, which is also what a case needs when its route is no longer configured.
 
 ## Limitations

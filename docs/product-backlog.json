@@ -175,11 +175,11 @@
       }
     },
     "by_status": {
-      "done": 54,
+      "done": 55,
       "in_progress": 5,
-      "todo": 22
+      "todo": 21
     },
-    "hours_done": 204.0,
+    "hours_done": 211.0,
     "optional": {
       "epics": 5,
       "features": 26,
@@ -4803,7 +4803,7 @@
           "description": "A judge that runs on the same box keeps private content on it. On an 8 GB machine it usually cannot be loaded beside the model under test, it has a 4,096-token context, and a 4B model is a weak judge. Judging becomes a step that can run after replay, with checks that make those limits visible.",
           "priority": "P2",
           "milestone": "M7",
-          "status": "todo",
+          "status": "done",
           "optional": true,
           "depends_on": [
             "F14.3",
@@ -4835,28 +4835,28 @@
               "title": "Route judges with response_format json_schema",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.6.2",
               "title": "judge command over a stored run, with cost cap, dry run and gate",
               "estimate_hours": 2.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.6.3",
               "title": "Context-size pre-flight and judge.budget_tokens",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             },
             {
               "id": "T14.6.4",
               "title": "Calibrations table in the run store; judge-check record per judge identity; --strict-judge rule",
               "estimate_hours": 1.5,
               "type": "feat",
-              "status": "todo"
+              "status": "done"
             }
           ],
           "test_case_ids": [
@@ -4865,7 +4865,8 @@
             "TC-258",
             "TC-259",
             "TC-260"
-          ]
+          ],
+          "status_note": "A judge on a route speaks Chat Completions and is reached with the route's credential; on a free route its calls cost exactly zero (the judge half of AC14.4.1). llmtap judge RUN_ID judges only stored answers. The context pre-flight covers the regression rubric, the only one there is until E13. Calibrations are a table of the run store (schema v8); the calibration rule of --strict-judge applies to judges on a route, a provider judge keeps the same-model rule alone. TC-260 is a manual measurement on the target machine and was not run."
         },
         {
           "id": "F14.7",

@@ -307,6 +307,11 @@ func isTerminal(w io.Writer) bool {
 // sameModelWarning says when the judge is also the model under test, or
 // "" when it is not.
 func sameModelWarning(jm judge.Model, cases []model.Case, o model.Override) string {
+	if jm.Route != "" {
+		// Whether a judge on a route is the model under test depends on
+		// what the route was serving; the run keeps that as a note.
+		return ""
+	}
 	same := 0
 	for _, c := range cases {
 		if judge.SameModel(replay.ReplayModel(c, o), jm.Name) {

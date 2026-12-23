@@ -143,7 +143,7 @@ func (b *mcpBackend) Replay(ctx context.Context, in mcpserver.ReplayInput, progr
 	est := replay.Estimate(cases, override, prices.Cost)
 	unknown := map[string]int{}
 	maps.Copy(unknown, est.Unknown)
-	if judging := estimateJudge(cases, jm, prices, a.cfg.Judge.Votes); !judging.priced {
+	if judging := estimateJudge(cases, jm, a.judgePrice(jm), a.cfg.Judge.Votes); !judging.priced {
 		unknown[jm.Name+" (the judge)"] = judging.calls
 	}
 	if limit > 0 && len(unknown) > 0 {

@@ -98,6 +98,9 @@ type Options struct {
 	// Judged names the cases that already have a verdict in this run. A
 	// case in Done but not in Judged is judged from its stored answer.
 	Judged map[int64]bool
+	// JudgeOnly judges the stored answers and replays nothing: a case
+	// that is not in Done is left as it is.
+	JudgeOnly bool
 
 	// Changed is called with each answer before it is stored, and reports
 	// whether it shows that the target is no longer what the run started
@@ -210,7 +213,9 @@ func Execute(ctx context.Context, o Options) (Outcome, error) {
 	var todo []job
 	for _, c := range o.Cases {
 		if !o.Done[c.ID] {
-			todo = append(todo, job{c: c})
+			if !o.JudgeOnly {
+				todo = append(todo, job{c: c})
+			}
 			continue
 		}
 		progress.Done++

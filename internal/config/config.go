@@ -197,6 +197,13 @@ type Judge struct {
 	// Votes is how many verdicts the judge gives on each case; the
 	// majority decides.
 	Votes int `yaml:"votes"`
+	// BudgetTokens scales the judge prompt's section budgets down so that
+	// they add up to this many tokens, for a judge with a small context.
+	// 0: the budgets of the design.
+	BudgetTokens int `yaml:"budget_tokens"`
+	// MinAgreement is how many of the labelled judge-check pairs a route
+	// judge must have agreed on for --strict-judge to accept it.
+	MinAgreement int `yaml:"min_agreement"`
 }
 
 type MCP struct {
@@ -243,7 +250,7 @@ func Default() *Config {
 		Log:      Log{Level: "info", Format: "text"},
 		Capture:  Capture{MaxBytes: 8 << 20, Queue: 1024, Dedup: true, Tags: []string{}, DrainTimeout: 10 * time.Second, Models: []string{}, Rate: 1},
 		Replay:   Replay{Concurrency: 4, Timeout: 120 * time.Second},
-		Judge:    Judge{TemperatureZero: true, Votes: 1},
+		Judge:    Judge{TemperatureZero: true, Votes: 1, MinAgreement: 12},
 		MCP:      MCP{MaxCases: 50, MaxCostUSD: 1},
 	}
 }
@@ -319,9 +326,11 @@ var setters = map[string]func(*Config, string) error{
 		c.Judge.TemperatureZero, err = strconv.ParseBool(v)
 		return
 	},
-	"judge.votes":   func(c *Config, v string) (err error) { c.Judge.Votes, err = strconv.Atoi(v); return },
-	"judge.model":   func(c *Config, v string) error { c.Judge.Model = v; return nil },
-	"mcp.max_cases": func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
+	"judge.votes":         func(c *Config, v string) (err error) { c.Judge.Votes, err = strconv.Atoi(v); return },
+	"judge.model":         func(c *Config, v string) error { c.Judge.Model = v; return nil },
+	"judge.budget_tokens": func(c *Config, v string) (err error) { c.Judge.BudgetTokens, err = strconv.Atoi(v); return },
+	"judge.min_agreement": func(c *Config, v string) (err error) { c.Judge.MinAgreement, err = strconv.Atoi(v); return },
+	"mcp.max_cases":       func(c *Config, v string) (err error) { c.MCP.MaxCases, err = strconv.Atoi(v); return },
 	"mcp.max_cost_usd": func(c *Config, v string) (err error) {
 		c.MCP.MaxCostUSD, err = strconv.ParseFloat(v, 64)
 		return
@@ -495,6 +504,8 @@ func (c *Config) Validate() error {
 		{"replay.max_duration", c.Replay.MaxDuration >= 0, "0 or more"},
 		{"replay.order", oneOf(c.Replay.Order, "", "default", "prefix"), "default or prefix"},
 		{"judge.votes", c.Judge.Votes >= 1 && c.Judge.Votes <= 9, "from 1 to 9"},
+		{"judge.budget_tokens", c.Judge.BudgetTokens >= 0, "0 or more"},
+		{"judge.min_agreement", c.Judge.MinAgreement >= 0, "0 or more"},
 		{"mcp.max_cases", c.MCP.MaxCases > 0, "greater than 0"},
 		{"mcp.max_cost_usd", c.MCP.MaxCostUSD >= 0, "0 or more"},
 	} {

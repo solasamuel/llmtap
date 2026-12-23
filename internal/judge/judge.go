@@ -58,6 +58,9 @@ type Judge struct {
 	PinTemperature bool
 	Limits         Limits
 	Price          func(model string, u model.Usage) (float64, bool)
+	// Target is where a judge on a route is sent, with the route's
+	// credential or none. Nil: the provider's own API.
+	Target *provider.Target
 }
 
 // Judge asks the model about one pair. It returns an error only when the
@@ -86,7 +89,7 @@ func (j *Judge) ask(ctx context.Context, prompt string) (res Result, err error) 
 	var last error
 	for res.Calls < maxReplies {
 		res.Calls++
-		resp, err := j.Client.Do(ctx, provider.Request{Provider: j.Model.Provider, Endpoint: req.Endpoint, Body: req.Body})
+		resp, err := j.Client.Do(ctx, provider.Request{Provider: j.Model.Provider, Endpoint: req.Endpoint, Body: req.Body, Target: j.Target})
 		if err != nil {
 			var pe *provider.Error
 			if ctx.Err() != nil || (errors.As(err, &pe) && pe.Kind == provider.KindCancelled) {

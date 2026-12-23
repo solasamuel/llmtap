@@ -49,8 +49,13 @@ func BuildRequest(m Model, prompt string, pinTemperature bool) (Request, error) 
 		body = map[string]any{"model": m.Name, "max_tokens": maxTokens, "messages": messages, "output_config": config}
 	case "openai":
 		endpoint = "/v1/chat/completions"
-		body = map[string]any{"model": m.Name, "messages": messages, "response_format": map[string]any{
+		body = map[string]any{"messages": messages, "response_format": map[string]any{
 			"type": "json_schema", "json_schema": map[string]any{"name": "verdict", "strict": true, "schema": json.RawMessage(verdictSchema)}}}
+		// A judge on a route may name no model: a single-model server
+		// answers with the one it has loaded.
+		if m.Name != "" || m.Route == "" {
+			body["model"] = m.Name
+		}
 		if pinTemperature {
 			body["temperature"] = 0
 		}
